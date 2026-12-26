@@ -18,8 +18,24 @@ from mathutils import Matrix, Vector
 from . import unity_avatar as ua
 
 INCH = 0.0254
-ROOMS = (('control_center.grp', 'Control room'), ('tv_shop.grp', 'TV shop'), ('tv_shop01.grp', 'TV shop'),
-         ('tv_screens.grp', 'TV shop'), ('balcony.grp', 'Audience'), ('ceiling.grp', 'Audience'))
+# what differs from venue to venue. rooms: which parts are which (and get switched off by name in Unity). crowds: which of the
+# game's seat lists to fill, and how many triangles a girl keeps close up. out: things the game itself never shows with the set
+def _sullivan(chain, x):
+    # by where it stands, not by its group: the supports under Ringo's stand are filed with the control room
+    return ('TV shop' if x <= -1500 else 'Control room' if x < -1000 else
+            'Audience' if 'balcony.grp' in chain or 'ceiling.grp' in chain else 'Stage')
+
+
+VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700), ('crowd_top.crd', 450)), 'card': 75.0},
+          'shea': {'room': lambda chain, x: 'Hallway' if 'hallway.grp' in chain else 'Stadium',
+                   'crowds': (('crowd_main.crd', 600), ('crowd_left.crd', 600), ('crowd_right.crd', 600)), 'card': 85.0,
+                   # The game films its girls on platforms that hang over home plate, for close-ups only. Here they get the stand
+                   # behind home plate instead, one row for each painted row it replaces: (from, to) in metres
+                   'bank': ((-16, -1, 47), (16, 5.8, 62)),
+                   # Beams wider than this many metres are columns of haze you can walk through (TBRBAir.cginc), not cones
+                   'wide': 24.0,
+                   'flashes': 170,
+                   }}
 BAND = ('george', 'john', 'paul', 'ringo')
 
 
@@ -99,7 +115,47 @@ def spotlight(c, chunk):
         lens = m.group().decode()
         size, off = _f(chunk, p - 8, 2)
     return {'world': W, 'can': can, 'holder': holder, 'length': length if has else 0.0, 'top': top, 'bottom': bottom,
-            'lens': lens, 'size': size, 'offset': off}
+            'lens': lens, 'size': size, 'offset': off, 'color': _beam(chunk)}
+
+
+def _beam(chunk):
+    """the colour saved with a lamp's beam, times its strength"""
+    i = chunk.find(b'light_beam_x_section')
+    i = chunk.find(b'.tex', i) + 4
+    if i < 4 or i + 57 > len(chunk):
+        return (1.0, 1.0, 1.0)
+    v = _f(chunk, i + 37, 5)
+    return tuple(v[4] * x for x in v[:3]) if all(0 <= x < 20 for x in v) else (1.0, 1.0, 1.0)
+
+
+def _bank(me, box, rows):
+    """takes the painted strips inside a box out of a mesh and notes where each one's feet were, in Unity's metres"""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); todo = set(bm.faces); gone = []
+    T = lambda p: Vector((-p.x, p.z, -p.y))
+    while todo:
+        f = todo.pop(); one, look = {f}, [f]
+        while look:
+            for e in look.pop().edges:
+                for g in e.link_faces:
+                    if g in todo:
+                        todo.discard(g); one.add(g); look.append(g)
+        P = [T(v.co) for f in one for v in f.verts]; low = min(p.y for p in P)
+        if all(a <= x <= b for p in P for x, a, b in zip(p, *box)):
+            feet = [p for p in P if p.y < low + .3]; a = min(feet, key=lambda p: p.x); rows.append((a, max(feet, key=lambda p: (p - a).length))); gone += one
+    if gone:
+        bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.to_mesh(me)
+    bm.free()
+
+
+def _curve(keys, frames):
+    """a PropAnim's smooth keys (value, frame), one value per frame"""
+    out = []
+    for f in range(frames):
+        i = max(0, next((j for j, k in enumerate(keys) if k[1] > f), len(keys)) - 1); a, b = keys[i], keys[min(i + 1, len(keys) - 1)]
+        u = min(1, max(0, (f - a[1]) / (b[1] - a[1]))) if b[1] > a[1] else 0; u = u * u * (3 - 2 * u)
+        out.append(a[0] + (b[0] - a[0]) * u)
+    return out
 
 
 def _colours(mi, chunk, name):
@@ -110,6 +166,7 @@ def _colours(mi, chunk, name):
 def export_world(root, venue, folder, log=print):
     c = ua._core()
     mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
+    V = VENUES.get(venue, {'room': lambda chain, x: 'Stage'})
     path = os.path.join(root, 'world', venue, 'gen', venue + '.milo_xbox')
     hx = c.read_milo_set(path)
     os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
@@ -163,6 +220,20 @@ def export_world(root, venue, folder, log=print):
         o['milo_material'] = src.get('milo_material', ''); o['tbrb_milo'] = s['can']; o['tbrb_env'] = env_spots or ''
         objs.append(o)
 
+    # ---- what moves: pictures that slide (Shea's crowd) and pieces that shake (its banners)
+    slides, moves, hidden = {}, {}, {n for n, v in hx['showing'].items() if not v} - set(V.get('show', ())) | set(V.get('hide', ()))
+    for an, ks in hx['propanims'].items():
+        for what, prop, _, keys, *_ in ks:
+            if prop == 'tex_xfm y':
+                slides.setdefault(what, keys)
+    slide_ix = {n: i for i, n in enumerate(sorted(slides))}
+    for an, ks in hx['propanims'].items():
+        if 'banner' in an:
+            for what, prop, _, keys, *_ in ks:
+                if prop in ('position', 'rotation'):
+                    moves.setdefault(what, {})[prop] = keys
+    move_ix = {n: i for i, n in enumerate(sorted(moves))}
+
     chunks = {m[0]: m[1] for m in hx['meshes']}
     parts, skipped = {}, []
     for o in objs:
@@ -171,27 +242,25 @@ def export_world(root, venue, folder, log=print):
         chain = list(o.get('tbrb_chain') or [])
         if o.type != 'MESH' or not o.data.polygons:
             continue
-        if (n in cans and 'tbrb_env' not in o) or mn not in mats or 'Crowd_mesh.grp' in chain or 'Crowd_mesh_street.grp' in chain:
+        if (n in cans and 'tbrb_env' not in o) or mn not in mats or n in hidden or mn.startswith('cop_bone') or 'Crowd_mesh.grp' in chain or 'Crowd_mesh_street.grp' in chain:
             skipped.append(o.name); continue
         s = mats[mn]
         lk = s['lk']
         en = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
         if en is None and ('mic' in o.name or 'mic' in mn):
             en = 'mics.env'
-        # by where it stands, not by its group: the supports under Ringo's stand are filed with the control room
         x = sum((o.matrix_world @ Vector(b)).x for b in o.bound_box) / 8
-        room = ('TV shop' if x <= -1500 else 'Control room' if x < -1000 else
-                next((r for g, r in ROOMS if g in chain and r == 'Audience'), 'Stage'))
+        room = V['room'](chain, x)
         r3 = lambda v: tuple(round(x, 4) for x in v)
         key = (room, en if lk['env'] else '', s['diffuse'], s['normal'], s['specular'], s['emissive'], lk['blend'], lk['cull'],
                r3(s['specular_rgb']), round(s['specular_power'], 3), r3(s['rim_rgb']), round(s['rim_power'], 3),
                bool(s['rim_always_show']), bool(s['per_pixel_lit']), bool(s['proj_lights']), round(s['de_normal'], 3),
-               r3(lk['uv']) if lk['gen'] == 1 else (), bool(lk['repeat']), bool(s.get('environ_map')))
+               r3(lk['uv']) if lk['gen'] == 1 and mn not in slides else (), bool(lk['repeat']), bool(s.get('environ_map')), s.get('next_pass') or '', round(s.get('emissive_multiplier') or 0, 3) if s['emissive'] else 1, round(lk['cut_at'], 3) if lk['cut'] else 0, mn in slides, n in moves)
+        if mn in slides:                                               # one draw call a tier: where the picture sits goes into the mesh
+            key = key[:6] + (1,) + key[7:]
         # a clean copy in metres, with material colour x the mesh's own vertex colour baked into the vertices
         me = o.data.copy(); me.transform(o.matrix_world)
-        flip = o.matrix_world.determinant() < 0
-        if flip:
-            me.flip_normals()
+        # (a mirrored piece stays inside out: the game doesn't turn it back, and Shea's lit galleries only show because of that)
         vc = None
         if lk['prelit'] and chunks.get(n):
             try:
@@ -206,14 +275,20 @@ def export_world(root, venue, folder, log=print):
         vals = []
         for l in me.loops:
             k = lk['color']
-            if vc:
+            if vc:                                                     # 'prelit': the vertices' own colours instead of the material's (measured: Shea's stage)
                 u = vc[l.vertex_index]
-                k = (k[0] * (u >> 16 & 255) / 255, k[1] * (u >> 8 & 255) / 255, k[2] * (u & 255) / 255, k[3] * (u >> 24 & 255) / 255)
+                k = ((u >> 16 & 255) / 255, (u >> 8 & 255) / 255, (u & 255) / 255, k[3] * (u >> 24 & 255) / 255)
             vals += [min(1.0, max(0.0, x)) for x in k]
         a.data.foreach_set('color_srgb', vals)
         me.color_attributes.active_color = a
         if me.uv_layers:
             me.uv_layers[0].name = 'UVMap'
+        if mn in slides and lk['gen'] == 1:
+            for u in me.uv_layers[0].data:
+                u.uv = (u.uv[0] + lk['uv'][9], u.uv[1] - lk['uv'][10])
+        if mn in slides or n in moves:                                 # which curve, which moving piece
+            u2 = me.uv_layers.new(name='Which'); w2 = (slide_ix.get(mn, 0), move_ix.get(n, 0))
+            u2.data.foreach_set('uv', list(w2) * len(me.loops))
         q = bpy.data.objects.new(o.name, me); coll.objects.link(q)
         q.matrix_world = Matrix()
         parts.setdefault(key, []).append((q, mn))
@@ -223,6 +298,10 @@ def export_world(root, venue, folder, log=print):
     floor = -18.25 if floor < -40 else floor
     zs = [v.co.z for k, v_ in parts.items() for q, mn in v_ if q.name.startswith('stage_area.mesh') for v in q.data.vertices]
     floor = sum(zs) / len(zs) if zs else floor
+    lay = c.read_venue_layout(path) or {}
+    lay = lay[0] if isinstance(lay, tuple) else lay
+    if not zs and lay.get('john'):                                     # y 0 is where John stands
+        floor = next((v[0].translation.z for v in lay['john'] if v[0].translation.length > 0), floor)
     M = Matrix.Scale(INCH, 4) @ Matrix.Translation((0, 0, -floor))
     U = lambda v: [round(-x, 5) if i == 0 else round(x, 5) for i, x in enumerate((lambda p: (p.x, p.z, -p.y))(M @ Vector(v)))]
     D = lambda v: [round(-v[0], 5), round(v[2], 5), round(-v[1], 5)]
@@ -247,9 +326,26 @@ def export_world(root, venue, folder, log=print):
                 log('  no picture %s: %s' % (name, x)); parsed[name] = None
         return tx.write(parsed, name, normal=kind == 'normal') if parsed[name] else ''
 
-    out = []
+    def solid(name, obs):
+        """Marked see-through, but really solid with holes in it at most? Then it's drawn as solid: it sorts itself, and nothing
+        behind it is painted for nothing. Gives the alpha to cut at (0 = no holes), or None for real glass and glows"""
+        import numpy as np
+        for q, _ in obs:
+            b = np.empty(4 * len(q.data.loops), 'f'); q.data.color_attributes[0].data.foreach_get('color', b)
+            if b[3::4].min() < .99:
+                return None
+        if not name:
+            return 0
+        if not parsed.get(name):
+            return None
+        a = np.asarray(ti.decode_rgba(parsed[name]))[..., 3].astype('f'); a = a / 255 if a.max() > 1.001 else a
+        if a.min() > .97:
+            return 0
+        return .5 if ((a > .1) & (a < .9)).mean() < .08 and a.mean() > .3 else None
+
+    out, rows = [], []
     for key, obs in sorted(parts.items(), key=lambda x: (x[0][0], x[1][0][1])):
-        room, en, dif, nrm, spc, emi, blend, cull, srgb, spow, rim, rpow, ralw, ppx, proj, deno, uv, rep, shiny = key
+        room, en, dif, nrm, spc, emi, blend, cull, srgb, spow, rim, rpow, ralw, ppx, proj, deno, uv, rep, shiny, nxt, emul, cut, slide, move = key
         base = re.sub(r'[^\w-]+', '_', obs[0][1][:-4]).strip('_')
         name = '%s_%s' % (base, en[:-4]) if en else base
         k = name; i = 2
@@ -258,8 +354,15 @@ def export_world(root, venue, folder, log=print):
         used.add(k)
         e = env.get(en)
         ls = []
+        lamps = 0
         for ln in (e or {}).get('lights', []):
             L = lit.get(ln)
+            # the game lights a thing with the first two ordinary lamps on its list and no more, dark ones included
+            # (measured on Shea's outfield wall, barricades and stage, which list three)
+            if L is not None and L['type'] in (0, 2):
+                lamps += 1
+                if lamps > 2:
+                    continue
             if L is None or max(max(L['color']), max(off['lit'].get(ln, (L['color'],))[0])) <= 0 or (L['type'] == 3 and not proj):
                 continue
             W = L['world']
@@ -270,14 +373,28 @@ def export_world(root, venue, folder, log=print):
                        'top': round(L['top'] * INCH, 4), 'bottom': round(L['bottom'] * INCH, 4), 'tex': tex(L['tex'], 'diffuse') if L['type'] == 3 else ''})
         if len(ls) > 4:
             log('  %s has %d lights, only 4 are kept' % (en, len(ls)))
+        dif_file = tex(dif, 'diffuse')
+        if blend == 3 and not base.startswith('sky'):
+            hole = cut or solid(dif, obs)
+            if hole is not None:
+                blend, cut = 1, hole
+        glow, gcol = tex(emi, 'emissive'), [emul] * 3 + [0]                 # a second, additive layer is the same thing as a glow map
+        n2 = mats.get(nxt)
+        if n2 and n2['lk']['blend'] in (2, 4) and not glow and n2['diffuse']:
+            a2 = n2['color'][3] if n2['lk']['blend'] == 4 else 1
+            glow, gcol = tex(n2['diffuse'], 'diffuse'), [round(x * a2, 4) for x in n2['color'][:3]] + [float(n2['lk']['blend'] == 4)]
+        elif n2:
+            log('  %s: second layer %s left out' % (k, nxt))
         mat = bpy.data.materials.new(k); mat.use_nodes = False
         materials.append({'name': k, 'game': sorted({m for _, m in obs}), 'env': en, 'lit': bool(e), 'ambient': [round(x, 4) for x in on['env'].get(e_amb(en), e['ambient'])] if e else [0, 0, 0],
                           'ambientDark': [round(x, 4) for x in off['env'].get(e_amb(en), e['ambient'])] if e else [0, 0, 0],
-                          'lights': ls[:4], 'diffuse': tex(dif, 'diffuse'), 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular'), 'reflects': bool(shiny and cube),
-                          'emissive': tex(emi, 'emissive'), 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
-                          'rimAlways': ralw, 'perPixel': ppx, 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
+                          'back': base.startswith('sky'), 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular'), 'reflects': bool(shiny and cube),
+                          'emissive': glow, 'glowColor': gcol, 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
+                          'cut': cut, 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': ppx, 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
         for q, _ in obs:
             q.data.transform(M)
+            if slide and V.get('bank'):
+                _bank(q.data, V['bank'], rows)
             q.data.materials.clear(); q.data.materials.append(mat)
             for p in q.data.polygons:
                 p.material_index = 0
@@ -289,7 +406,7 @@ def export_world(root, venue, folder, log=print):
            'parts': [{'name': o.name, 'room': o.name.split(' - ')[0], 'tris': sum(len(p.vertices) - 2 for p in o.data.polygons)} for o in out],
            'lamps': [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()),
                       'length': round(s['length'] * INCH, 4), 'top': round(s['top'] * INCH, 4), 'bottom': round(s['bottom'] * INCH, 4),
-                      'lens': s['lens'][:-4], 'color': [round(x, 3) for x in on['spot'].get(n, (1, 1, 1))], 'dark': [round(x, 3) for x in off['spot'].get(n, (1, 1, 1))], 'size': round(s['size'] * INCH, 4), 'offset': round(s['offset'] * INCH, 4)} for n, s in spots.items() if s['can']],
+                      'lens': s['lens'][:-4], 'color': [round(x, 3) for x in on['spot'].get(n, s['color'])], 'dark': [round(x, 3) for x in off['spot'].get(n, (0, 0, 0) if off['spot'] else s['color'])], 'size': round(s['size'] * INCH, 4), 'offset': round(s['offset'] * INCH, 4)} for n, s in spots.items() if s['can'] or (s['length'] and max(s['color']) > 0 and s['bottom'] * INCH < V.get('wide', 1e9))],
            'beam': tex('light_beam_x_section_3.tex', 'diffuse'), 'lensTex': tex('spot_lens.tex', 'diffuse'), 'lensTex01': tex('spot_lens01.tex', 'diffuse'),
            'people': []}
     for who in BAND + ('crowd',):
@@ -299,8 +416,6 @@ def export_world(root, venue, folder, log=print):
                                   'lights': [{'color': [round(x, 4) for x in lit[n]['color']],
                                               'dir': D((lit[n]['world'].to_3x3() @ Vector((0, 1, 0))).normalized())}
                                              for n in e['lights'] if n in lit and max(lit[n]['color']) > 0]})
-    lay = c.read_venue_layout(path) or {}
-    lay = lay[0] if isinstance(lay, tuple) else lay
     man['setups'] = []
     for i in range(max((len(v) for v in lay.values()), default=0)):
         spots_ = []
@@ -310,15 +425,65 @@ def export_world(root, venue, folder, log=print):
                 spots_.append({'name': who, 'pos': U(W.translation), 'dir': D((W.to_3x3() @ Vector((0, 1, 0))).normalized())})
         man['setups'].append({'spots': spots_})
     try:
-        people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log)
+        people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log, rows)
     except Exception as x:
         log('  no people: %r' % x); raise
     post(c, root, venue, folder, man)
+    # ---- flares: soft lights that always face you, sized by how much of the view they fill
+    man['flares'] = []
+    for e in top.entries:
+        if e.type == 'Flare' and id(e) in walk.spans:
+            ch = walk.b[slice(*walk.spans[id(e)])]; m = re.search(rb'[\w. ]+\.mat', ch)
+            s = mats.get(m.group().decode().strip()) if m else None
+            if s:
+                man['flares'].append({'pos': U(c._xfm_matrix(_f(ch, 69, 12)).translation), 'size': list(_f(ch, m.end(), 2)), 'tex': tex(s['diffuse'], 'diffuse'), 'color': [round(x, 4) for x in s['color'][:3]]})
+    # ---- the cameras going off in the crowd: anywhere there's somebody painted
+    if V.get('flashes') and 'cam_flash.tex' in hx['texs']:
+        import random
+        rnd = random.Random(3); at = [(q, p) for q in out if 'Which' in q.data.uv_layers for p in q.data.polygons]; man['flashes'] = []
+        for q, p in rnd.sample(at, min(V['flashes'], len(at))):
+            v = [q.data.vertices[i].co for i in p.vertices]; w = [rnd.random() + .01 for _ in v]; x = sum((a * b for a, b in zip(v, w)), Vector()) / sum(w); man['flashes'] += [round(-x.x, 3), round(x.z, 3), round(-x.y, 3)]
+        man['flashTex'] = tex('cam_flash.tex', 'diffuse')
+    if V.get('wide'):
+        # The game draws a beam as a flat picture that turns with the camera, which can't work in VR. These are the same beams with
+        # a real shape. Strength, width and fade were measured in the game: 2.65 times the lamp's colour at the most, which is a
+        # seventh of the way down, then fading evenly to the end
+        man['columns'] = [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()), 'length': round(s['length'] * INCH, 3),
+                           'width': round(.354 * s['top'] * INCH, 3), 'widens': round(1.06 * (s['bottom'] - s['top']) / s['length'], 4), 'color': [round(2.65 * x, 4) for x in s['color']]}
+                          for n, s in sorted(spots.items()) if s['length'] and not s['can'] and max(s['color']) > 0 and s['bottom'] * INCH >= V['wide']]
+        man['filmed'] = True
+    man['slideFrames'], man['slideSeconds'] = 20, 2.0
+    man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
+    if moves:
+        _moves(hx, moves, M, folder, man)
     json.dump(man, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)
     log('%s: %d meshes, %d materials, %d textures, %d triangles, %d lamps. Left out: %s' % (
         venue, len(out), len(materials), len(tx.files), sum(p['tris'] for p in man['parts']), len(man['lamps']), ', '.join(sorted(set(skipped)))))
     return man, out, U
 
+
+
+def _moves(hx, moves, M, folder, man):
+    """Shea's banners: where each one is on every frame, as matrices the shader turns the resting mesh with"""
+    import numpy as np
+    from mathutils import Quaternion
+    T = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ M; Ti = T.inverted(); N = 30; rows = np.zeros((N, len(moves) * 3, 4), 'f')
+    for i, n in enumerate(sorted(moves)):
+        node = hx['nodes'].get(n) or (Matrix(), Matrix(), None); L, W = node[0], node[1]; parent = W @ L.inverted()
+        for f in range(N):
+            m = L.copy(); ks = moves[n]
+            loc, rot, sca = L.decompose()
+
+            def at(keys):
+                j = max(0, next((j for j, k in enumerate(keys) if k[1] > f), len(keys)) - 1); a, b = keys[j], keys[min(j + 1, len(keys) - 1)]
+                return a[0], b[0], (min(1, max(0, (f - a[1]) / (b[1] - a[1]))) if b[1] > a[1] else 0)
+            if 'position' in ks:
+                a, b, u = at(ks['position']); loc = Vector(a).lerp(Vector(b), u)
+            if 'rotation' in ks:
+                a, b, u = at(ks['rotation']); rot = Quaternion((a[3], *a[:3])).normalized().slerp(Quaternion((b[3], *b[:3])).normalized(), u)
+            now = parent @ (Matrix.Translation(loc) @ rot.to_matrix().to_4x4() @ Matrix.Diagonal((*sca, 1)))
+            rows[f, i * 3:i * 3 + 3] = np.array(T @ now @ W.inverted() @ Ti)[:3]
+    rows.astype('<f2').tofile(os.path.join(folder, 'moves.bytes')); man['moveWidth'], man['moveFrames'] = len(moves) * 3, N
 
 
 # ---------------------------------------------------------------------------------------------------- crowd and crew
@@ -329,7 +494,6 @@ def export_world(root, venue, folder, log=print):
 CROWD_MOVES = (('c_idle_01', 'c_idle_02', 'c_tapfoot_78_01'),                              # calm
                ('c_dance_mel_112_01', 'c_clap_112_01', 'c_clap_hi_112_01'),                # into it
                ('c_excited_01', 'c_dance_int_112_03', 'c_applause_03'))                    # screaming
-SEATS = (('crowd_low_all.crd', 700), ('crowd_top.crd', 450))                               # and triangles per girl
 CREW_TRIS = 2400
 FPS = 30
 
@@ -387,7 +551,7 @@ def _thin(md, tris, name):
     return V, N, T, B, F
 
 
-def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
+def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log, bank=()):
     import numpy as np
 
     def chunk(e):
@@ -414,11 +578,11 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
         px = np.array(ti.decode_rgba(ti.parse_tex(chunk(e), e.name)))
         return (px * (255 if px.max() <= 1.001 else 1)).clip(0, 255).astype('uint8')
 
-    def skeleton(es):
+    def skeleton(es, prefix='bone_'):
         """[(name, parent, local rest)], parents first"""
         raw = {}
         for x in es:
-            if x.name.startswith('bone_') and x.type in ('Trans', 'Mesh'):
+            if x.name.startswith(prefix) and x.type in ('Trans', 'Mesh'):
                 tr = x.obj if x.type == 'Trans' else x.obj.trans
                 par = (getattr(x.obj, 'trans_parent', '') if x.type == 'Mesh' else '') or getattr(tr, 'parent', '') or ''
                 raw[x.name[:-5]] = (par[:-5] if par.endswith('.mesh') else '', c._xfm_matrix(tr.local_xfm))
@@ -476,7 +640,7 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
                corner[1] + inset + min(1, max(0, v % 1.0 if v > 1.001 or v < -0.001 else v)) * (.25 - 2 * inset)) for u, v in T]
         return P, Q, uv, [[(ix[b[:-5] if b.endswith('.mesh') else b], w) for b, w in x] for x in B], F
 
-    out = []
+    out = []; SEATS = VENUES.get(man['venue'], {}).get('crowds', ()); half = VENUES.get(man['venue'], {}).get('card', 75.0) / 2
     # ---- the crowd
     girls = {e.name: e.dir.entries for e in top.entries if e.type == 'Character' and e.name.startswith('crowd_') and getattr(e, 'dir', None)}
     crds = {e.name: _crowd(chunk(e)) for e in top.entries if e.type == 'WorldCrowd'}
@@ -488,7 +652,7 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
             for (ty, n), x in zip(*c.milo_entries(c.milo_unpack(open(q, 'rb').read()))):
                 if ty == 'CharClipSamples':
                     clips[n] = x
-    if girls and clips:
+    if girls and clips and SEATS:
         order, frames, moves = sorted(girls), [], []
         for n in [n for g in CROWD_MOVES for n in g]:
             _, fr = c.sample_clip(clips[n], FPS); k = 12; m = len(fr) - k                  # the end fades into the start
@@ -513,23 +677,33 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
         rows = np.concatenate(cols, 1)
         import random
         rnd = random.Random(7); seats = []
-        for crd, _ in SEATS:
+        if bank:
+            stage = next((Vector(x['pos']) for x in man['setups'][0]['spots'] if x['name'] == 'john'), Vector())
+            everyone = [(crd, g, col) for crd, _ in SEATS for g, ps in crds.get(crd, {}).items() for _, col in ps]; rnd.shuffle(everyone); k = 0
+            for a, b in sorted(bank, key=lambda x: (round(x[0].z, 1), x[0].x)):
+                n = max(1, round((b - a).length / .62))
+                for i in range(n):
+                    crd, g, col = everyone[k % len(everyone)]; k += 1
+                    q = a.lerp(b, (i + .5) / n) + Vector((rnd.uniform(-.09, .09), 0, rnd.uniform(-.08, .08))); f = stage - q
+                    seats.append((index[(g, crd)], q.x, q.y, q.z, math.atan2(-f.x, -f.z) + rnd.uniform(-.2, .2), rnd.random() < .5, order.index(g), rnd.uniform(.94, 1.06), 0, *col))
+        for crd, _ in SEATS if not bank else ():
             for g, ps in crds.get(crd, {}).items():
                 for p, col in ps:
-                    q = where((p[0], p[1], p[2] - 37.5))                                   # the card's middle, so half a girl down
+                    q = where((p[0], p[1], p[2] - half))                                   # the card's middle, so half a girl down
                     seats.append((index[(g, crd)], q.x, q.y, q.z, rnd.uniform(-.2, .2), rnd.random() < .5, order.index(g), rnd.uniform(.94, 1.06), 0, *col))
-        e = env.get('crowd.env'); L = [lit[n] for n in e['lights'] if n in lit]
+        e = env.get('crowd.env'); L = [lit[n] for n in e['lights'] if n in lit]; share = VENUES[man['venue']].get('light', 1)
         out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[round(x, 4) for x in e['ambient']], ambientDark=[round(x, 4) for x in off['env'].get('crowd.env', e['ambient'])],
-                        dark=[round(x, 4) for x in off['lit'].get(e['lights'][0], (L[0]['color'],))[0]],
-                        color=[round(x, 4) for x in L[0]['color']], dir=[round(x, 5) for x in toU.to_3x3() @ (L[0]['world'].to_3x3() @ Vector((0, 1, 0))).normalized()]))
+                        dark=[round(x * share, 4) for x in off['lit'].get(e['lights'][0], (L[0]['color'],))[0]],
+                        color=[round(x * share, 4) for x in L[0]['color']], dir=[round(x, 5) for x in toU.to_3x3() @ (L[0]['world'].to_3x3() @ Vector((0, 1, 0))).normalized()]))
 
-    # ---- the cameramen
-    crew = [e for e in top.entries if e.type == 'WorldInstance' and 'cameraman' in e.name]
+    # ---- the cameramen, or Shea's policemen
+    who, prefix = next(((w, b) for w, b in (('cameraman', 'bone_'), ('cop', 'cop_bone_')) if any(x[0].startswith(w) for x in hx['insts'])), ('cameraman', 'bone_'))
+    crew = [e for e in top.entries if e.type == 'WorldInstance' and e.name.startswith(who)]
     first = next((e for e in crew if getattr(e, 'dir', None)), None)
     if first is not None:
-        es = first.dir.entries; sk = skeleton(es); meshes, inv = [], {}
+        es = first.dir.entries; sk = skeleton(es, prefix); inv = {}
         texs = {x.name: x for x in es if x.type == 'Tex'}; mats = {x.name: ti.parse_mat(c.plain_mat(chunk(x)), x.name) for x in es if x.type == 'Mat'}
-        shapes = [(x, mi.parse_mesh_entry(chunk(x), x.name)) for x in es if x.type == 'Mesh' and not x.name.startswith('bone_') and 'tv_camera' not in x.name]
+        shapes = [(x, mi.parse_mesh_entry(chunk(x), x.name)) for x in es if x.type == 'Mesh' and not x.name.startswith(prefix) and 'tv_camera' not in x.name]
         shapes = [(x, md) for x, md in shapes if md and md.get('faces') and md.get('bone_names') and 'lens' not in md['mat']]
         whole = sum(len(md['faces']) for _, md in shapes); V, N, T, B, F = [], [], [], [], []
         for x, md in shapes:
@@ -555,18 +729,26 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log):
             ch = {n: {**({'quat': value(r, t, True)} if r else {}), **({'pos': value(p, t, False)} if p else {})} for n, (r, p) in keys.items()}
             rows.append(skins(sk, pose(sk, ch), inv).reshape(-1, 4))
         seats = []
-        for i, (n, W, _, _) in enumerate(sorted((x for x in hx['insts'] if 'cameraman' in x[0]), key=lambda x: x[0])):
+        for i, (n, W, _, _) in enumerate(sorted((x for x in hx['insts'] if x[0].startswith(who)), key=lambda x: x[0])):
             q = where(W.translation); f = toU.to_3x3() @ (W.to_3x3() @ Vector((0, 1, 0))); k = lit.get('tv_cam0%d.lit' % (i + 1))
             near = where(k['world'].translation) if k else q
             seats.append((0, q.x, q.y, q.z, math.atan2(-f.x, -f.z), 0, (i * .37) % 1, 1, 0, near.x, near.y, near.z))
-        o1, o2, o3 = lit['Omni01.lit'], lit['arrow_lights.lit'], lit['tv_cam01.lit']
-        P4 = lambda L: [round(x, 4) for x in where(L['world'].translation)] + [0]
-        out.append(dict(write('crew', [(V, N, T, B, F, 0)], rows, [[0, len(rows)]], seats), ambient=[0, 0, 0], girls=0, near=[round(x, 4) for x in o3['color']],
-                        nearRange=round(o3['range'] * INCH, 4), nearFall=round(o3['fall'] * INCH, 4),
-                        omni=[{'pos': P4(L), 'color': [round(x, 4) for x in L['color']], 'dark': [round(x, 4) for x in off['lit'].get(n, (L['color'],))[0]],
-                               'range': round(L['range'] * INCH, 4), 'fall': round(L['fall'] * INCH, 4)} for n, L in (('Omni01.lit', o1), ('arrow_lights.lit', o2))]))
+        if who == 'cop':                                               # their two lights come from one side: the same as lamps very far away
+            e = env['cops.env']; mid = where(crew_at(hx, who)); amb = e['ambient']; one, two = e['lights'][:2]; o3 = None
+            far = lambda L: {'pos': [round(x, 2) for x in mid - (toU.to_3x3() @ (L['world'].to_3x3() @ Vector((0, 1, 0)))).normalized() * 2000] + [0], 'range': 1e6, 'fall': 9e5}
+        else:
+            one, two, o3, amb = 'Omni01.lit', 'arrow_lights.lit', lit['tv_cam01.lit'], (0, 0, 0)
+            far = lambda L: {'pos': [round(x, 4) for x in where(L['world'].translation)] + [0], 'range': round(L['range'] * INCH, 4), 'fall': round(L['fall'] * INCH, 4)}
+        out.append(dict(write('crew', [(V, N, T, B, F, 0)], rows, [[0, len(rows)]], seats), ambient=[round(x, 4) for x in amb], ambientDark=[round(x, 4) for x in amb], girls=0,
+                        near=[round(x, 4) for x in o3['color']] if o3 else [0, 0, 0], nearRange=round(o3['range'] * INCH, 4) if o3 else 1, nearFall=round(o3['fall'] * INCH, 4) if o3 else 0,
+                        omni=[dict(far(lit[n]), color=[round(x, 4) for x in lit[n]['color']], dark=[round(x, 4) for x in off['lit'].get(n, (lit[n]['color'],))[0]]) for n in (one, two)]))
     ua.write_png(os.path.join(folder, 'Textures', 'people.png'), atlas)
     man['crowds'] = out
+
+
+def crew_at(hx, who):
+    at = [x[1].translation for x in hx['insts'] if x[0].startswith(who)]
+    return sum(at, Vector()) / len(at)
 
 
 def post(c, root, venue, folder, man):

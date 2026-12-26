@@ -24,6 +24,20 @@ Shader "TBRB/Set"
         [Toggle(_BUMP)] _Bump ("Has a normal map", Float) = 0
         _Ambient ("Ambient", Color) = (0,0,0,1)
         _Bright ("Brightness", Range(0, 2)) = 1
+        _GlowTint ("Glow colour, 1 in alpha = the map's alpha counts", Vector) = (1,1,1,0)
+        [Toggle(_CUT)] _Cut ("Has holes", Float) = 0
+        _CutAt ("Cut at", Range(0, 1)) = 0.5
+        [Toggle(_SLIDE)] _Slide ("Picture slides (painted crowds)", Float) = 0
+        [NoScaleOffset] _SlideTex ("Slide curves", 2D) = "black" {}
+        _SlideTime ("Frames, seconds", Vector) = (20, 2, 0, 0)
+        [Toggle(_MOVE)] _Move ("Pieces move (banners)", Float) = 0
+        [NoScaleOffset] _MoveTex ("Movement", 2D) = "black" {}
+        [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
+        [HideInInspector] _AirKind ("", Float) = 0
+        [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _ColP1 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD1 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC1 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _ColP2 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD2 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC2 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _A2C ("", Float) = 0
         [HideInInspector] _P0 ("", Vector) = (0,0,0,-1) [HideInInspector] _P1 ("", Vector) = (0,0,0,-1)
         [HideInInspector] _P2 ("", Vector) = (0,0,0,-1) [HideInInspector] _P3 ("", Vector) = (0,0,0,-1)
         [HideInInspector] _C0 ("", Vector) = (0,0,0,1) [HideInInspector] _C1 ("", Vector) = (0,0,0,1)
@@ -48,23 +62,29 @@ Shader "TBRB/Set"
             Blend [_Src] [_Dst]
             ZWrite [_ZWrite]
             Cull [_Cull]
+            AlphaToMask [_A2C]
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 4.0
             #pragma shader_feature_local _LIT
             #pragma shader_feature_local _PIXEL
             #pragma shader_feature_local _BUMP
             #pragma shader_feature_local _REFLECT
+            #pragma shader_feature_local _CUT
+            #pragma shader_feature_local _SLIDE
+            #pragma shader_feature_local _MOVE
+            #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "TBRBCore.cginc"
+            #include "TBRBAir.cginc"
 
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
-            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount;
+            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CutAt, _AirKind; float4 _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
 
-            struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
             {
                 float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float3 wpos : TEXCOORD1; float3 n : TEXCOORD2;
@@ -112,6 +132,21 @@ Shader "TBRB/Set"
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+            #if defined(_SLIDE)
+                // the game's own trick: the picture of a crowd slides up and down on its strip. Each strip follows one of ten curves
+                float sf = frac(_Time.y / _SlideTime.y) * _SlideTime.x, sa = floor(sf), sr = (floor(v.which.x + 0.5) + 0.5) * _SlideTime.z;
+                v.uv.y -= lerp(tex2Dlod(_SlideTex, float4((sa + 0.5) / _SlideTime.x, sr, 0, 0)).r, tex2Dlod(_SlideTex, float4((fmod(sa + 1, _SlideTime.x) + 0.5) / _SlideTime.x, sr, 0, 0)).r, sf - sa);
+            #endif
+            #if defined(_MOVE)
+                float mh = _MoveTex_TexelSize.w, mf = frac(_Time.y * 30 / mh) * mh, ma = floor(mf); float4 row[3];
+                [unroll] for (int k = 0; k < 3; k++)
+                {
+                    float mx = (floor(v.which.y + 0.5) * 3 + k + 0.5) * _MoveTex_TexelSize.x;
+                    row[k] = lerp(tex2Dlod(_MoveTex, float4(mx, (ma + 0.5) / mh, 0, 0)), tex2Dlod(_MoveTex, float4(mx, (fmod(ma + 1, mh) + 0.5) / mh, 0, 0)), mf - ma);
+                }
+                v.vertex.xyz = float3(dot(row[0], float4(v.vertex.xyz, 1)), dot(row[1], float4(v.vertex.xyz, 1)), dot(row[2], float4(v.vertex.xyz, 1)));
+                v.normal = float3(dot(row[0].xyz, v.normal), dot(row[1].xyz, v.normal), dot(row[2].xyz, v.normal));
+            #endif
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
@@ -119,6 +154,7 @@ Shader "TBRB/Set"
             #endif
             #if defined(_LIT) && !defined(_PIXEL)
                 All(Surface(normalize(o.n)), o.wpos, normalize(_WorldSpaceCameraPos - o.wpos), false, o.diff, o.spec, o.rim);
+                o.diff = min(o.diff, 1 - lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark));       // light worked out per corner stops at full, as in the game
             #endif
                 return o;
             }
@@ -127,6 +163,9 @@ Shader "TBRB/Set"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float4 c = tex2D(_MainTex, i.uv) * i.color;                    // every colour here is a display colour, as in the game
+            #if defined(_CUT)
+                c.a = saturate((c.a - _CutAt) / max(fwidth(c.a), 0.001) + 0.5); clip(c.a - 0.1);
+            #endif
             #if defined(_LIT)
                 float3 diff, spec, rim, refl = 0, amb = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
                 #if defined(_PIXEL)
@@ -147,7 +186,12 @@ Shader "TBRB/Set"
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
             #endif
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
-                c.rgb = saturate((c.rgb + tex2D(_GlowMap, i.uv).rgb) * _Bright);
+                float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
+            #if defined(_AIR)
+                if (_AirKind < 0.5) c.rgb = TBRBFilm(c.rgb + TBRBHaze(_WorldSpaceCameraPos, i.wpos));
+                else if (_AirKind < 1.5) return float4(TBRBFilmGlow(c.rgb), c.a);
+                else return float4(GammaToLinearSpace(TBRBFilm(TBRBHaze(_WorldSpaceCameraPos, i.wpos))), 1 - GammaToLinearSpace(c.rgb).g);      // painted shade: darkens towards the film's black
+            #endif
                 return float4(GammaToLinearSpace(c.rgb), c.a);
             }
             ENDCG

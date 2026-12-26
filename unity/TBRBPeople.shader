@@ -16,6 +16,11 @@ Shader "TBRB/People"
         _P0 ("Light 1 place or direction", Vector) = (0,-1,0,0) _C0 ("Light 1 colour, range", Vector) = (0,0,0,1) _K0 ("Light 1 colour, lights off", Vector) = (0,0,0,0)
         _P1 ("Light 2 place", Vector) = (0,1,0,0) _C1 ("Light 2 colour, range", Vector) = (0,0,0,1) _K1 ("Light 2 colour, lights off", Vector) = (0,0,0,0)
         _C2 ("Viewfinder light, range", Vector) = (0,0,0,1) _NearFall ("Viewfinder light fades from", Float) = 0
+        [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
+        [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _ColP1 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD1 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC1 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _ColP2 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD2 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC2 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0)
         [HideInInspector] _A2C ("", Float) = 0
     }
     SubShader
@@ -31,8 +36,10 @@ Shader "TBRB/People"
             #pragma target 4.5
             #pragma only_renderers d3d11
             #pragma shader_feature_local _ _FILM _CARD _CREW
+            #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "TBRBAir.cginc"
             #define SIDES 12
             #define TILE float2(1.6, 2.4)
             #define FEET 0.06
@@ -46,7 +53,7 @@ Shader "TBRB/People"
                 float3 vertex : POSITION; float3 normal : NORMAL; float4 uv : TEXCOORD0;      // uv, who, first bone's column
                 float4 bones : TEXCOORD1; float4 weights : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID
             };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 light : TEXCOORD1; nointerpolation float3 tint : TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 light : TEXCOORD1; nointerpolation float3 tint : TEXCOORD2; float3 haze : TEXCOORD3; UNITY_VERTEX_OUTPUT_STEREO };
 
             float3x4 Bone(int x, int y) { return float3x4(_Moves.Load(int3(x, y, 0)), _Moves.Load(int3(x + 1, y, 0)), _Moves.Load(int3(x + 2, y, 0))); }
             void Pose(appdata v, int move, float phase, out float3 p, out float3 n)
@@ -83,10 +90,27 @@ Shader "TBRB/People"
                 return c * saturate(dot(n, d / max(l, 1e-4))) * saturate((range - l) / max(range - fall, 0.0254));
             }
 
+            float3 Haze(float3 p)
+            {
+            #if defined(_AIR)
+                return TBRBHaze(_WorldSpaceCameraPos, mul(unity_ObjectToWorld, float4(p, 1)).xyz);
+            #else
+                return 0;
+            #endif
+            }
+            float3 Seen(float3 c, float3 haze)
+            {
+            #if defined(_AIR)
+                return GammaToLinearSpace(TBRBFilm(saturate(c) + haze));
+            #else
+                return GammaToLinearSpace(saturate(c));
+            #endif
+            }
+
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                uint who = (uint)(v.uv.z + 0.5); float3 p, n; o.uv = v.uv.xy; o.pos = float4(2, 2, 2, 1); o.tint = 1; o.light = 1;
+                uint who = (uint)(v.uv.z + 0.5); float3 p, n; o.uv = v.uv.xy; o.pos = float4(2, 2, 2, 1); o.tint = 1; o.light = 1; o.haze = 0;
             #if defined(_FILM)
                 if (unity_OrthoParams.w < 0.5) return o;                   // only the film camera sees this
                 uint girl = who % (uint)_Girls, side = who / (uint)_Girls;
@@ -100,7 +124,7 @@ Shader "TBRB/People"
                     o.pos = UnityObjectToClipPos(float4(p, 1));
                     o.light = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark) + Lamp(n, p, _P0.xyz, lerp(_C0.rgb, _K0.rgb, _UdonTBRBDark), _C0.w, _P0.w)
                         + Lamp(n, p, _P1.xyz, lerp(_C1.rgb, _K1.rgb, _UdonTBRBDark), _C1.w, _P1.w) + Lamp(n, p, tint.xyz, _C2.rgb, _C2.w, _NearFall);
-                    return o;
+                    o.haze = Haze(p); return o;
                 #else
                     float3 eye = mul(unity_WorldToObject, float4(Eye(), 1)).xyz - at.xyz; o.tint = tint.rgb;
                     bool real = _UdonTBRBFlat < 0.5 && length(eye - float3(0, 1.2, 0)) < _Near;
@@ -111,12 +135,13 @@ Shader "TBRB/People"
                         float3 right = float3(-to.z, 0, to.x);             // to your right, facing her
                         p = at.xyz + (right * (v.uv.x - 0.5) * TILE.x + float3(0, v.uv.y * TILE.y - FEET, 0)) * tint.w;
                         o.pos = UnityObjectToClipPos(float4(p, 1));
+                        o.haze = Haze(p);
                         o.uv = float2(more.x + (more.y > 0.5 ? 1 - v.uv.x : v.uv.x), side + v.uv.y) / float2(_Girls, SIDES);
                         return o;
                     #else
                         if (!real) return o;
                         Girl(v, more.x, p, n); if (more.y > 0.5) p.x = -p.x;
-                        o.pos = UnityObjectToClipPos(float4(Turn(p, at.w) * tint.w + at.xyz, 1));
+                        p = Turn(p, at.w) * tint.w + at.xyz; o.haze = Haze(p); o.pos = UnityObjectToClipPos(float4(p, 1));
                     #endif
                 #endif
             #endif
@@ -132,15 +157,15 @@ Shader "TBRB/People"
             #if defined(_CARD)
                 float4 c = tex2D(_Film, i.uv);                             // alpha: 0 nobody, half = this part takes the seat's colour, 1 = it doesn't
                 float a = saturate((c.a - 0.24) / max(fwidth(c.a), 0.02) + 0.5); clip(a - 0.04);
-                return float4(GammaToLinearSpace(saturate(c.rgb * lerp(1, i.tint, saturate(2 - 2 * c.a)))), a);
+                return float4(Seen(c.rgb * lerp(1, i.tint, saturate(2 - 2 * c.a)), i.haze), a);
             #else
                 float4 c = tex2D(_MainTex, i.uv); c.rgb = saturate(c.rgb * i.light);
                 #if defined(_FILM)
                     return float4(c.rgb, 0.5 + 0.5 * c.a);
                 #elif defined(_CREW)
-                    return float4(GammaToLinearSpace(c.rgb), 1);
+                    return float4(Seen(c.rgb, i.haze), 1);
                 #else
-                    return float4(GammaToLinearSpace(c.rgb * lerp(1, i.tint, 1 - c.a)), 1);
+                    return float4(Seen(c.rgb * lerp(1, i.tint, 1 - c.a), i.haze), 1);
                 #endif
             #endif
             }

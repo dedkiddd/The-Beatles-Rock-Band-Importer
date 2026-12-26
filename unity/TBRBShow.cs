@@ -13,18 +13,19 @@ public class TBRBShow : UdonSharpBehaviour
     [UdonSynced] public int mood = 1;        // 0 calm, 1 into it, 2 screaming
     public int look;                         // which of the looks below, one past the end = none
     public bool cardsOnly;
+    public bool inMaterials;                 // the film colours are part of the set's materials (Shea): look 0 = on, 1 = off
     public GameObject[] looks;
     public string[] lookNames;
     public Camera film;
     public RenderTexture filmPicture;
     public UdonSharpBehaviour lightsButton, moodButton, lookButton, closeButton;
-    float _dark, _mood = 1; int _idDark, _idMood, _idFlat; bool _shoot;
+    float _dark, _mood = 1; int _idDark, _idMood, _idFlat, _idPlain; bool _shoot;
 
     void Start()
     {
         // VRChat's thumbnail tool points every camera in the scene at its own picture, this one included
         if (film != null && filmPicture != null) film.targetTexture = filmPicture;
-        _idDark = VRCShader.PropertyToID("_UdonTBRBDark"); _idMood = VRCShader.PropertyToID("_UdonTBRBMood"); _idFlat = VRCShader.PropertyToID("_UdonTBRBFlat");
+        _idDark = VRCShader.PropertyToID("_UdonTBRBDark"); _idMood = VRCShader.PropertyToID("_UdonTBRBMood"); _idFlat = VRCShader.PropertyToID("_UdonTBRBFlat"); _idPlain = VRCShader.PropertyToID("_UdonTBRBPlain");
         _dark = lights; _mood = mood; Tell(); Names(); Looks();
     }
     void Update()
@@ -34,13 +35,13 @@ public class TBRBShow : UdonSharpBehaviour
         if (_dark == lights && _mood == mood) return;
         _dark = Mathf.MoveTowards(_dark, lights, Time.deltaTime * 1.5f); _mood = Mathf.MoveTowards(_mood, mood, Time.deltaTime * 0.6f); Tell();
     }
-    void Tell() { VRCShader.SetGlobalFloat(_idDark, _dark); VRCShader.SetGlobalFloat(_idMood, _mood + 1); VRCShader.SetGlobalFloat(_idFlat, cardsOnly ? 1 : 0); }
+    void Tell() { VRCShader.SetGlobalFloat(_idDark, _dark); VRCShader.SetGlobalFloat(_idMood, _mood + 1); VRCShader.SetGlobalFloat(_idFlat, cardsOnly ? 1 : 0); VRCShader.SetGlobalFloat(_idPlain, inMaterials && look > 0 ? 1 : 0); }
     void Looks() { for (int i = 0; i < looks.Length; i++) looks[i].SetActive(i == look); }
     void Names()
     {
         if (lightsButton != null) lightsButton.InteractionText = lights == 0 ? "Lights: bright" : "Lights: dark";
         if (moodButton != null) moodButton.InteractionText = mood == 0 ? "Crowd: calm" : mood == 1 ? "Crowd: into it" : "Crowd: screaming";
-        if (lookButton != null) lookButton.InteractionText = look < looks.Length ? "Picture: " + lookNames[look] : "Picture: plain";
+        if (lookButton != null) lookButton.InteractionText = inMaterials ? (look == 0 ? "Picture: the game's film" : "Picture: plain") : look < looks.Length ? "Picture: " + lookNames[look] : "Picture: plain";
         if (closeButton != null) closeButton.InteractionText = cardsOnly ? "Close-up crowd: cards" : "Close-up crowd: 3D";
     }
     void Share() { Networking.SetOwner(Networking.LocalPlayer, gameObject); RequestSerialization(); Names(); }
@@ -48,7 +49,7 @@ public class TBRBShow : UdonSharpBehaviour
 
     public void NextLights() { lights = 1 - lights; Share(); }
     public void NextMood() { mood = mood == 2 ? 0 : mood + 1; Share(); }
-    public void NextLook() { look = look >= looks.Length ? 0 : look + 1; Looks(); Names(); }
+    public void NextLook() { look = inMaterials ? 1 - look : look >= looks.Length ? 0 : look + 1; Looks(); Tell(); Names(); }
     public void NextClose() { cardsOnly = !cardsOnly; Tell(); Names(); }
 }
 #endif

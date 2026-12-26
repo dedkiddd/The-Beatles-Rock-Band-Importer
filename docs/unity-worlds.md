@@ -1,13 +1,22 @@
 # Venues for VRChat worlds (Unity 2022, built-in pipeline)
 
-Work in progress: Ed Sullivan is the first one. PC only.
+Work in progress: Ed Sullivan and Shea Stadium. PC only.
 
-**The idea.** The game never lights a set with every lamp in the room. Each group of objects names an Environ, and an Environ names four lights at most. Importing all of them as Unity lights is slow (each one can draw everything it touches again) and looks wrong (every lamp hits everything). Here each material carries its own light list, and one shader does the game's sums in a single pass. The scene has no Unity lights, shadows or lightmaps.
+**The idea.** The game never lights a set with every lamp in the room. Each group of objects names an Environ, and an Environ names a handful of lights. Importing all of them as Unity lights is slow (each one can draw everything it touches again) and looks wrong (every lamp hits everything). Here each material carries its own light list, and one shader does the game's sums in a single pass. The scene has no Unity lights, shadows or lightmaps.
 
-- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
-- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBPeople`, `TBRBLook`, `TBRBCore.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBButtons.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan`. Then **TBRB > Worlds > Build Ed Sullivan**.
+- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan' or 'shea', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
+- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBLook`, `TBRBCore.cginc`, `TBRBAir.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBButtons.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan` (or `shea`). Then **TBRB > Worlds > Build ...**.
 - Light positions are world positions in the materials. After moving, turning or scaling the set: **TBRB > Worlds > Refresh Lights**.
 - Avatars are lit by light probes filled with the game's own band and crowd light. A rebuild keeps the baked probes and writes the values into the asset. Don't use the `LightProbes.bakedProbes` setter there: after a second bake it crashes Unity 2022.3.22.
+
+**How the game lights a set.** Measured on Shea against screenshots taken in the game with its post-processing and beams off; the bare picture then matches to 1-2 levels out of 255.
+
+- Only the first **two** ordinary (point) lamps on an Environ's list count, dark ones included. A projected one comes on top.
+- Light worked out per corner (materials that aren't per pixel) stops at 1. Shea's grass gets about 2, so it's the bare picture everywhere.
+- A 'prelit' material uses the vertices' colours **instead of** its own colour, not times it.
+- A material's second pass that adds light is the same as a glow map (the scoreboard's yellow letters).
+- Mirrored pieces stay inside out. Shea's lit galleries only show because of that.
+- A spotlight beam is 2.65 times the lamp's colour at most, falls off evenly from the middle to the edge, peaks a seventh of the way down and fades evenly to the end. Each beam stops at 1. The sum doesn't, and the film colours come after it: white bulbs stay white inside a beam and turn warm outside it.
 
 **Crowd.** The game's file holds a seat list, 8 low-poly girls and a card for every seat. Here a small flat camera films the 8 girls from 12 sides (one draw, 67k triangles), and each seat's card shows the side its viewer would see, in the seat's own colour. Within `_Near` metres (5) the card steps aside for the real girl in the same pose. Everything moves on the graphics card, from the game's bone animation stored in a texture (`TBRBPeople.shader`). The six cameramen work the same way, always real, on the game's 200-frame loop.
 
@@ -20,5 +29,16 @@ Work in progress: Ed Sullivan is the first one. PC only.
 **Players.** Everything but the floor cables has a mesh collider. Invisible boxes back the walls and floors, and invisible slopes lead from the seats to the stage and onto the riser. The switches are on the side wall. Drag `Switches` anywhere and a rebuild keeps it there.
 
 **Building again** replaces only `<venue> set`. The VRCWorld with its world ID, the spawn, the camera and anything added outside the set stay. VRChat's thumbnail tool points every camera in the scene at its own picture, so `TBRBShow` gives the crowd's film camera its picture back when the world starts.
+
+**Shea.**
+
+- *The painted crowd* is the game's: a few hundred strips with a picture of a crowd, sliding up and down on ten different curves in a 2 second loop (`_SLIDE`). About 8,000 triangles in four draw calls.
+- *The stand behind home plate* has filmed girls instead, one row for each strip taken out. The game has its girls on platforms that hang in the air over home plate, for close-ups only.
+- *The blue light* is the game's three widest beams. It draws a beam as a flat picture that turns with the camera, which can't work in VR, so here they're columns of haze with a real shape, added up along the line of sight in each material (`TBRBAir.cginc`). No fog, no overdraw.
+- *Film colours* are part of the materials too, so they cost next to nothing. Avatars don't get them.
+- *The sky* is a bowl smaller than the stadium. It's drawn before everything else.
+- *The banners* shake with the game's own animation (`_MOVE`), and the five policemen turn their heads.
+- *Camera flashes and tower flares* are one draw call each (`TBRBFlare.shader`).
+- Invisible slopes lead up to the stage at the back, from both sides, and onto the riser. A ring of invisible walls follows the fence.
 
 Not done: the game's bloom, film grain and smoke; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
