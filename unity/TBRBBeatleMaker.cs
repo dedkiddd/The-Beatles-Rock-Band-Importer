@@ -112,6 +112,8 @@ public static partial class TBRBAvatarBuilder
                 finally { UnityEngine.Object.DestroyImmediate(v); }
             }
             else Log("Kept your " + Nice(man.name) + ".prefab: the update shows up in it by itself");
+            foreach (var f in stale.Where(f => f.StartsWith(dir + "/"))) AssetDatabase.DeleteAsset(f);
+            stale = new string[0];
             AssetDatabase.SaveAssets();
             return final;
         }
@@ -665,15 +667,17 @@ public static class TBRBMakerJob
 public static partial class TBRBAvatarBuilder
 {
     // Blender's finished export into Assets: only what changed, and out with what it no longer uses
+    static string[] stale = new string[0];
     public static string Bring(string from, string member)
     {
         string dir = Home + "/" + member, to = Path.GetFullPath(dir);
         var man = JsonUtility.FromJson<Manifest>(File.ReadAllText(from + "/manifest.json"));
         var old = File.Exists(to + "/manifest.json") ? JsonUtility.FromJson<Manifest>(File.ReadAllText(to + "/manifest.json")).files : null;
+        // what he no longer uses goes once his prefab has been made without it
+        stale = (old ?? new string[0]).Except(man.files).Select(f => dir + "/" + f).ToArray();
         AssetDatabase.StartAssetEditing();
         try
         {
-            foreach (var f in (old ?? new string[0]).Except(man.files)) AssetDatabase.DeleteAsset(dir + "/" + f);
             foreach (var f in man.files.Concat(new[] { "manifest.json" }))
             {
                 string a = from + "/" + f, b = to + "/" + f;

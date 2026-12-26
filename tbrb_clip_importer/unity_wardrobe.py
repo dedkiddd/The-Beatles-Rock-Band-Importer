@@ -86,46 +86,47 @@ class _Library:
         return f, True
 
 
+FUR = ('layers', 'thickness', 'curvature', 'shellOut', 'falloff', 'stretch', 'slide', 'gravity', 'fluidity')
+
+
 def _fur(path):
-    """{material: (layers, inches)} for the furry parts of an outfit"""
+    """{material: its Fur object's settings} for the furry parts of an outfit. Lengths are in inches"""
     c = ua._core()
     hx = c._fb_milo(path) or {}
     out = {}
     for (t, n), ch in (hx.get('fx') or {}).items():
-        if t != 'Fur' or len(ch) < 41:
+        if t != 'Fur' or len(ch) < 85:
             continue
-        layers, thick, _ = struct.unpack_from('>i2f', ch, 17)
-        if 1 <= layers <= 32 and 0.0 < thick < 12.0:
-            out.update({mn: (layers, thick) for mn, m in hx['mats'].items() if struct.pack('>I', len(n)) + n.encode() in m})
+        v = struct.unpack_from('>i16f', ch, 17)
+        if 2 <= v[0] <= 32 and 0.0 < v[1] < 12.0:
+            f = dict(zip(FUR, v[:9]), roots=list(v[9:13]), ends=list(v[13:17]))
+            out.update({mn: f for mn, m in hx['mats'].items() if struct.pack('>I', len(n)) + n.encode() in m})
     return out
 
 
 def _grow_fur(o, slots):
-    """the game draws fur as the same mesh again in layers, each a bit further out: here they're real. The second UV set
-    says how far up the strands a layer is. slots: {material slot: (layers, inches)}"""
+    """the game draws a furry mesh once per layer, and its shader pushes each one out and lets it sag. The layers are real
+    here, all in the same place: the second UV set says which one a face belongs to (x: 0 = innermost .. 1 = outermost,
+    y: its number / how many), and TBRB/Character does the pushing. They're in order, inside to outside, so they blend
+    over each other. slots: {material slot: settings}"""
     import bmesh
     import numpy as np
     o.data.uv_layers.new(name='fur', do_init=False)
     grown = [o]
-    for k in range(1, max(n for n, _ in slots.values()) + 1):
+    for k in range(1, max(f['layers'] for f in slots.values())):
         me = o.data.copy()
         d = o.copy(); d.data = me
         for c in o.users_collection:
             c.objects.link(d)
-        n = len(me.vertices)
-        nor = np.empty(n * 3, 'f'); me.vertices.foreach_get('normal', nor)
-        co = np.empty(n * 3, 'f'); me.vertices.foreach_get('co', co)
-        push = np.zeros(n, 'f')
+        uv = np.zeros(len(me.loops) * 2, 'f')
         for p in me.polygons:
-            if p.material_index in slots:
-                L, t = slots[p.material_index]
-                for v in p.vertices:
-                    push[v] = t * k / L if k <= L else 0
-        me.vertices.foreach_set('co', (co.reshape(-1, 3) + nor.reshape(-1, 3) * push[:, None]).ravel())
-        uv = np.zeros(len(me.loops) * 2, 'f'); uv[::2] = k / max(L for L, _ in slots.values())
+            f = slots.get(p.material_index)
+            if f:
+                for i in p.loop_indices:
+                    uv[2 * i], uv[2 * i + 1] = k / (f['layers'] - 1), k / f['layers']
         me.uv_layers['fur'].data.foreach_set('uv', uv)
         b = bmesh.new(); b.from_mesh(me)
-        bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index not in slots or k > slots[f.material_index][0]], context='FACES')
+        bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index not in slots or k >= slots[f.material_index]['layers']], context='FACES')
         b.to_mesh(me); b.free()
         grown.append(d)
     ua._join(grown, o.name)
@@ -160,8 +161,8 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         to, fur = {}, _fur(path)
         for e in ua.material_entries(path, ps(path), tx, used):
             was = e['name'] + '.mat'
-            if was in fur:                                    # the strands' alpha is for the layers: his skin isn't glass
-                e.update(fur=True, transparent=False, specRGB=[0.1 * x for x in e['specRGB']], spec2RGB=[0.1 * x for x in e['spec2RGB']])
+            if was in fur:
+                e.update(fur=fur[was])
             f, fresh = lib.add(e)
             if fresh or f not in mats:
                 mats[f] = bpy.data.materials.new('lib:' + f)

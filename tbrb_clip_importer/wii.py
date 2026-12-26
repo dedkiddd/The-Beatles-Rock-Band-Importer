@@ -108,6 +108,17 @@ def lend_bones(obs):
         if not o.vertex_groups and stem(o) in first:
             bone = max(first[stem(o)].vertex_groups, key=lambda g: sum(1 for v in first[stem(o)].data.vertices for x in v.groups if x.group == g.index)).name
             o.vertex_groups.new(name=bone).add(range(len(o.data.vertices)), 1.0, 'REPLACE')
+    # the badges lie exactly in the drum's skin, where they'd flicker or vanish: stand them off it a little
+    from mathutils import Vector
+    mid = lambda o: sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
+    look = lambda o, w: any(m and m.name.startswith(w) for m in o.data.materials)
+    for o in obs:
+        if look(o, 'premier_badge'):
+            shell = next((x for x in obs if stem(x) == stem(o) and look(x, 'premier_shells')), None)
+            if shell:
+                out = (mid(o) - mid(shell)).normalized() * 0.09
+                for v in o.data.vertices:
+                    v.co += out
 
 
 def _grow(a, n):
@@ -144,6 +155,8 @@ def _islands(obs, name, S):
             if mat is None or mat.name.split('.mat')[0] != name:
                 continue
             q = np.array([uv[i].uv[:] for i in p.loop_indices])
+            if (np.ptp(q, 0) > 0.3).all():                      # a few slivers are stretched right across the picture
+                continue
             q -= np.floor(q.min(0) + 1e-4)
             q = np.stack([q[:, 0], 1 - q[:, 1]], 1) * S
             lo, hi = np.maximum(np.floor(q.min(0)).astype(int), 0), np.minimum(np.ceil(q.max(0)).astype(int) + 1, S)
@@ -180,7 +193,7 @@ def premier_normals(texs, obs):
     y, x = np.mgrid[0:S, 0:S] / S
     shared = (x < 0.215) | ((x < 0.34) & (y < 0.22))              # the tubes, nuts and wing nuts
     grip = (x > 0.44) & (x < 0.56) & (y > 0.6)                     # the pedals' footboards
-    own[grip & mask] = _normal(_bevel(mask, 9) + 1.4 * np.sin(y * S * 2 * np.pi / 14) * grip, 0.45)[grip & mask]
+    own[grip & mask] = _normal(_bevel(mask, 9) + 0.7 * np.sin(y * S * 2 * np.pi / 14) * grip, 0.45)[grip & mask]
     out['premier_chrome'] = np.where(shared[..., None], chrome, own)
     rims = big('ludwig_rims_norm.tex', S // 2, S)                  # the same rims, half as wide again in this layout
     mask = _islands(obs, 'premier_rims', S)
@@ -218,7 +231,11 @@ def premier_materials(char, path, tx, used):
             e['color'] = [1.0, 1.0, 1.0, 1.0]
             if n == 'premier_shells':
                 lum = px[..., :3].mean(-1)
-                px[..., :3] = np.clip((px[..., :3] / 255) ** 0.82 * 1.35 * 255, 0, 255)      # the Wii's picture is darker than the kit was
+                # warmer, with the light streaks standing out, like the artist's own render of the kit. The console kits get
+                # their gloss from a reflection the Ludwigs are tinted for: on this one it turns the wood grey
+                k = np.clip((lum - 34) / 60, 0, 1)[..., None]
+                px[..., :3] = px[..., :3] * (np.array([1.35, 1.05, 0.85]) * (1 - k) + np.array([1.75, 1.45, 1.1]) * k)
+                e['cube'] = ''; e['rimRGB'] = [0.2, 0.17, 0.14]
                 e['normal'] = put('wii_premier_shells_norm', _normal(lum, 0.012)); e['normalPS3'] = ''
             elif n != 'premier_hoops':
                 e['normal'] = e['normalPS3'] = ''
@@ -226,6 +243,8 @@ def premier_materials(char, path, tx, used):
         if n in norm:
             e['normal'] = put('wii_' + n + '_norm', norm[n]); e['normalPS3'] = ''
         e['deNormal'] = 0.0
+        if n == 'premier_badge':
+            e['cull'] = False; e['specRGB'] = [0.12] * 3; e['rimRGB'] = [0.1] * 3
         out.append(e)
     return out
 

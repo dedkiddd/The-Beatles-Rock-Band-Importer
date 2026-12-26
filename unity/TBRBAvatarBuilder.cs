@@ -19,13 +19,15 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 
 public static partial class TBRBAvatarBuilder
 {
+    [Serializable] class FurSet { public int layers; public float thickness, curvature, shellOut, falloff, stretch, slide, gravity; public float[] roots, ends; }
     [Serializable] class Mat
     {
         public string name, file, diffuse, normal, specular, detail, normalPS3, detailPS3, eye, cube;
         public int variation, cubeSize, cubeMips;
         public float[] color, specRGB, spec2RGB, rimRGB;
         public float detailTiling, detailStrength, deNormal, specPower, rimPower, alphaThreshold;
-        public bool rimAlways, cull, transparent, zWrite, alphaCut, fur;
+        public bool rimAlways, cull, transparent, zWrite, alphaCut;
+        public FurSet fur;
     }
     [Serializable] class Part { public string mesh; public Mat[] materials; public string[] shapes; public int triangles; public bool rigged; public KitPlay play; }
     [Serializable] class Pick { public string category; public int option; }
@@ -122,11 +124,19 @@ public static partial class TBRBAvatarBuilder
             m.SetFloat("_Cull", i.cull ? 2 : 0);
             m.SetFloat("_AlphaCut", i.alphaCut ? 1 : 0);
             m.SetFloat("_Cutoff", i.alphaThreshold);
-            m.SetFloat("_Fur", i.fur ? 1 : 0);
-            m.SetFloat("_SrcBlend", i.transparent ? 5 : 1);
-            m.SetFloat("_DstBlend", i.transparent ? 10 : 0);
-            m.SetFloat("_ZWrite", i.transparent && !i.zWrite ? 0 : 1);
-            m.renderQueue = !i.transparent ? -1 : i.zWrite ? 2900 : 3000;                    // solid parts of a see-through material hide what's behind
+            bool fur = i.fur != null && i.fur.layers > 1;
+            m.SetFloat("_Fur", fur ? 1 : 0);
+            if (fur)
+            {
+                m.SetVector("_FurShape", new Vector4(i.fur.thickness, i.fur.curvature, i.fur.shellOut, i.fur.falloff));
+                m.SetVector("_FurMotion", new Vector4(i.fur.stretch, i.fur.slide, i.fur.gravity, i.fur.layers));
+                m.SetColor("_FurRoots", Col(i.fur.roots)); m.SetColor("_FurEnds", Col(i.fur.ends));
+                m.SetFloat("_AlphaCut", 0);
+            }
+            m.SetFloat("_SrcBlend", i.transparent || fur ? 5 : 1);
+            m.SetFloat("_DstBlend", i.transparent || fur ? 10 : 0);
+            m.SetFloat("_ZWrite", i.transparent && !i.zWrite && !fur ? 0 : 1);
+            m.renderQueue = fur ? 2460 : !i.transparent ? -1 : i.zWrite ? 2900 : 3000;                    // solid parts of a see-through material hide what's behind
             EditorUtility.SetDirty(m);
             d[i.name] = m;
         }
@@ -140,6 +150,7 @@ public static partial class TBRBAvatarBuilder
         mi.importBlendShapeNormals = ModelImporterNormals.None;
         mi.importAnimation = false;
         mi.isReadable = true;
+        mi.meshOptimizationFlags = MeshOptimizationFlags.VertexOrder;      // faces stay in order: fur is drawn inside to outside
     }
 
     // ---------------------------------------------------------------- humanoid rig

@@ -6,8 +6,10 @@ Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been chec
 
 1. Install the add-on in Blender (2.6 or newer).
 2. Copy the files in [`unity/`](../unity) into one folder in your project's `Assets`. You need the VRChat avatar SDK. The mics and amps also need [VRCFury](https://vrcfury.com).
-3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look.
+3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's Premier kit (see below).
 4. Pick a Beatle, tick his outfits, instruments, mics and amps, and press **Make**.
+
+**Swap instruments** is a closed section below his own: a drum kit for John, Paul or George, a guitar for Ringo, or a guitar made for the other hand, mirrored (so its headstock logo reads backwards).
 
 A hidden Blender reads the game files, so the one you have open isn't touched. The first build of a Beatle with everything ticked takes about five minutes, most of it Unity importing textures.
 
@@ -30,6 +32,8 @@ A Beatle with every outfit is a big download, and VRChat will rank him Very Poor
 - Right fist kicks. Left fist closes the hi-hat.
 - **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 
+**The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. The Wii draws it with flat colours, so here it wears the Xbox kit's chrome, cymbals and heads. Its layout is the same in many places, so those parts use the Xbox kit's own normal maps. The rest (pedals, lugs, the grain of the wood) are made from the mesh and the Wii's pictures, using the artist's own render of the kit as a guide.
+
 **Guitars and bass** (the others)
 - They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
@@ -45,9 +49,9 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - **Eyelid bones:** `LeftEyelidUpper`, `LeftEyelidLower` and the right-hand pair, so lids can be adjusted by hand. The other face bones are merged into the head.
 - **Resting face:** the skeleton's own pose, except for George. His skeleton has half-shut eyes, and the game's `Base` clip opens them by 42 degrees, so that clip is used for him. The others' `Base` clips were made for a slightly different head size and would warp their faces.
 - **Outfit_\*, Hair_\*, Glasses_\*** and so on: a mesh for each thing you can switch. Hair and scarf bones are kept.
-- **Fur:** the game draws fur coats and the walrus costumes as the same mesh again in layers, each a little further out. Here those layers are real, and the shader cuts them into strands.
+- **Fur:** done the way the game does it, from its own shader. The furry mesh is repeated once per layer, all in one place, and the second UV set says which layer each face is. TBRB/Character pushes the layers out, lets gravity drag them down his body, and fades the strands towards the tips, using the Fur object's own settings. The missing piece, how each layer's numbers are worked out, comes from the [Dance Central 3 decompilation](https://github.com/rjkiv/dc3-decomp), which shares the engine. The game also lets fur trail behind when he moves: that isn't in yet.
 - **Guitars:** a `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.
-- **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: Ringo's legs, seated with his feet on the pedals.
+- **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: his legs, seated with his feet on the pedals. Whoever plays gets them fitted to his own leg length.
 - **poses.fbx, refs.fbx:** hand shapes as clips, and where the guitar and sticks sit on him.
 
 ## Visemes

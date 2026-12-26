@@ -15,7 +15,13 @@ Shader "TBRB/Character"
         [Toggle] _AlphaCut ("Alpha Cut", Float) = 0
         _Cutoff ("Alpha Threshold", Range(0,1)) = 0.5
 
+
+        [Header(Fur made by the export)]
         [Toggle] _Fur ("Fur (needs the export's fur layers)", Float) = 0
+        _FurShape ("Length, Curvature, Bunch Out, Falloff", Vector) = (2,2,1,0.5)
+        _FurMotion ("Max Stretch, Max Slide, Gravity, Layers", Vector) = (1,1,1,8)
+        _FurRoots ("Roots Tint", Color) = (1,1,1,1)
+        _FurEnds ("Ends Tint", Color) = (1,1,1,1)
 
         [Header(Normals)]
         _BumpMap ("Normal Map", 2D) = "bump" {}
@@ -74,6 +80,7 @@ Shader "TBRB/Character"
     float4 _MainTex_ST, _Color, _StageKeyDir, _StageFillDir;
     float4 _SpecRGB, _Spec2RGB, _RimRGB, _StageKey, _StageFill, _StageAmbient;
     float _Variation, _AlphaCut, _Cutoff, _DeNormal, _DetailTiling, _DetailStrength, _SpecPower;
+    float4 _FurShape, _FurMotion, _FurRoots, _FurEnds;
     float _Fur, _RimPower, _RimAlways, _EyeReflect, _Stage, _StageDim, _MinLight, _MaxLight;
 
     struct appdata
@@ -82,18 +89,37 @@ Shader "TBRB/Character"
         float3 normal : NORMAL;
         float4 tangent : TANGENT;
         float2 uv : TEXCOORD0;
-        float2 fur : TEXCOORD1;                 // x: how far up the strands this layer is, 0 = skin
+        float2 fur : TEXCOORD1;                 // which layer of fur: x = 0 innermost .. 1 outermost, y = number / layers
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
 
-    // a strand reaches as high as the texture's alpha says
-    void Strands (float a, float height) { if (_Fur > 0.5 && height > 0.001) clip(a - height - 0.05); }
+    // The game's fur, from its own shader: each layer sits further out along the normal, and gravity drags it down along
+    // the surface, more so towards the tips. Lengths are inches. wn: world normal, size: how big the avatar is scaled
+    float3 FurOffset (float3 wn, float2 layer, float size)
+    {
+        float f = layer.x, slide = _FurMotion.y * pow(max(f, 1e-5), _FurShape.y), stretch = _FurMotion.x * f, g = _FurMotion.z;
+        float len = f > 0.0 ? _FurShape.x * pow(f, 1.0 - 0.7 * _FurShape.z) : _FurShape.x / _FurMotion.w;
+        float3 down = wn * wn.y - float3(0, 1, 0);
+        float3 o = wn * len + down * rsqrt(max(dot(down, down), 1e-6)) * min(slide, max(g * slide, 0.0));
+        o.y -= max(-wn.y, 0.0) * min(stretch, max(g * stretch, 0.0));
+        return o * 0.0254 * size;
+    }
+
+    // how much of a strand is left at this layer: the texture's alpha says how high it reaches
+    float FurAlpha (float a, float2 layer)
+    {
+        float at = pow(layer.y, 1.0 + 2.0 * _FurShape.w);
+        return layer.y > 0.0 ? saturate((a - at) / (1.0 - at)) * lerp(_FurRoots.a, _FurEnds.a, layer.x) : 1.0;
+    }
+
+    // Skinning scales the normals along with the avatar
+    float FurSize (float3 n) { return length(mul((float3x3)unity_ObjectToWorld, n)); }
 
     #ifndef UNITY_PASS_SHADOWCASTER
     struct v2f
     {
         float4 pos : SV_POSITION;
-        float3 uv : TEXCOORD0;                  // z: fur height
+        float4 uv : TEXCOORD0;                  // zw: fur layer
         float3 wpos : TEXCOORD1;
         float3 wnormal : TEXCOORD2;
         float4 wtangent : TEXCOORD3;
@@ -111,10 +137,11 @@ Shader "TBRB/Character"
         UNITY_SETUP_INSTANCE_ID(v);
         UNITY_TRANSFER_INSTANCE_ID(v, o);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-        o.pos = UnityObjectToClipPos(v.vertex);
-        o.uv = float3(TRANSFORM_TEX(v.uv, _MainTex), v.fur.x);
         o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
         o.wnormal = UnityObjectToWorldNormal(v.normal);
+        if (_Fur > 0.5) { o.wpos += FurOffset(o.wnormal, v.fur, FurSize(v.normal)); v.vertex = mul(unity_WorldToObject, float4(o.wpos, 1)); }
+        o.pos = UnityObjectToClipPos(v.vertex);
+        o.uv = float4(TRANSFORM_TEX(v.uv, _MainTex), v.fur);
         o.wtangent = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
         #if defined(VERTEXLIGHT_ON)
             float4 dx = unity_4LightPosX0 - o.wpos.x;
@@ -160,8 +187,8 @@ Shader "TBRB/Character"
     TBRBSurface Surface (v2f i, out float3 V, out float3 N, out float alpha)
     {
         float4 tex = Tap(_MainTex, i.uv.xy);
-        Strands(tex.a, i.uv.z);
         alpha = _DstBlend < 0.5 ? 1.0 : tex.a * _Color.a;
+        if (_Fur > 0.5) { alpha = FurAlpha(tex.a, i.uv.zw); clip(alpha - 0.02); }
         if (_AlphaCut > 0.5) clip(tex.a * _Color.a - _Cutoff);
         N = normalize(i.wnormal);
         float3 T = normalize(i.wtangent.xyz);
@@ -183,6 +210,11 @@ Shader "TBRB/Character"
         float3 n = ReadNormal(_BumpMap, i.uv.xy);
         float3 d = ReadNormal(_DetailMap, i.uv.xy * _DetailTiling);
         TBRBNormals(s.variation, n.xy, n.z, d.xy, d.z, _DetailStrength, _DeNormal, T, B, N, s.nDiffuse, s.nDetail);
+        if (_Fur > 0.5)                         // the game's fur is only softly lit: no shine, no rim, no normal map
+        {
+            s.variation = 0; s.specular = 0; s.specular2 = 0; s.rim = 0; s.nDiffuse = N; s.nDetail = N;
+            s.albedo *= lerp(ToGame(_FurRoots.rgb), ToGame(_FurEnds.rgb), i.uv.z);
+        }
         return s;
     }
     #endif
@@ -315,7 +347,7 @@ Shader "TBRB/Character"
             #pragma multi_compile_shadowcaster
             #pragma multi_compile_instancing
 
-            struct sv { V2F_SHADOW_CASTER; float3 uv : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+            struct sv { V2F_SHADOW_CASTER; float4 uv : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
 
             sv vs (appdata v)
             {
@@ -323,15 +355,16 @@ Shader "TBRB/Character"
                 UNITY_INITIALIZE_OUTPUT(sv, o);
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                if (_Fur > 0.5) v.vertex = mul(unity_WorldToObject, mul(unity_ObjectToWorld, v.vertex) + float4(FurOffset(UnityObjectToWorldNormal(v.normal), v.fur, FurSize(v.normal)), 0));
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
-                o.uv = float3(TRANSFORM_TEX(v.uv, _MainTex), v.fur.x);
+                o.uv = float4(TRANSFORM_TEX(v.uv, _MainTex), v.fur);
                 return o;
             }
 
             float4 fs (sv i) : SV_Target
             {
                 float a = tex2D(_MainTex, i.uv.xy).a;
-                Strands(a, i.uv.z);
+                if (_Fur > 0.5) clip(FurAlpha(a, i.uv.zw) - 0.4);
                 if (_AlphaCut > 0.5) clip(a * _Color.a - _Cutoff);
                 SHADOW_CASTER_FRAGMENT(i)
             }
