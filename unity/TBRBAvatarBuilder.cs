@@ -31,13 +31,13 @@ public static partial class TBRBAvatarBuilder
     }
     [Serializable] class Part { public string mesh; public Mat[] materials; public string[] shapes; public int triangles; public bool rigged; public KitPlay play; }
     [Serializable] class Pick { public string category; public int option; }
-    [Serializable] class Option { public string name, label; public string[] pieces; public Pick[] auto; }
+    [Serializable] class Option { public string name, label; public string[] pieces, of; public Pick[] auto; }
     [Serializable] class Category { public string name; public Option[] options; }
     [Serializable] class Inst { public string name, label, kind; public Part part; public float[] size; public float reach; }
     [Serializable] class Manifest
     {
         public int format; public string name, member; public bool hasPS3;
-        public Part avatar; public Category[] wardrobe; public Inst[] instruments, props; public Play play; public string[] files;
+        public Part avatar; public Category[] wardrobe; public Inst[] instruments, props; public Play play; public LoopInfo[] loops; public string[] files;
     }
 
     static readonly string[] Visemes = { "sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou" };
@@ -224,17 +224,23 @@ public static partial class TBRBAvatarBuilder
     }
 
     // Also run again when an export brings bones the saved rig doesn't know yet
-    static bool MakeHuman(ModelImporter mi, string fbx)
+    // like: a model that stands the way this one should (a file of clips has him in the first clip's pose)
+    static bool MakeHuman(ModelImporter mi, string fbx, GameObject like = null)
     {
         var known = new HashSet<string>(mi.humanDescription.skeleton.Select(b => b.name.Replace("(Clone)", "")));
         var bones = AssetDatabase.LoadAssetAtPath<GameObject>(fbx).GetComponentsInChildren<Transform>().Skip(1);
-        if (mi.animationType == ModelImporterAnimationType.Human && bones.All(t => known.Contains(t.name))) return false;
+        if (!like && mi.animationType == ModelImporterAnimationType.Human && bones.All(t => known.Contains(t.name))) return false;
         mi.animationType = ModelImporterAnimationType.Generic;
         mi.SaveAndReimport();
         var src = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
         var tmp = UnityEngine.Object.Instantiate(src);
         tmp.name = src.name;
         tmp.hideFlags = HideFlags.HideAndDontSave;
+        if (like)
+        {
+            var at = like.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            foreach (var t in tmp.GetComponentsInChildren<Transform>(true)) if (t != tmp.transform && at.ContainsKey(t.name)) t.SetPositionAndRotation(at[t.name].position, at[t.name].rotation);
+        }
         HumanDescription hd;
         try { hd = Describe(tmp); }
         finally { UnityEngine.Object.DestroyImmediate(tmp); }

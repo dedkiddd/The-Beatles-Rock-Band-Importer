@@ -183,6 +183,28 @@ def _seated(context, char, arm, kit, coll, log, member='ringo'):
     return legs, err
 
 
+def _discs(me, ix):
+    """the points of the separate pieces made of vertices `ix`, one array each"""
+    import numpy as np
+    at, par = {}, {}
+
+    def top(a):
+        while par[a] != a:
+            par[a] = par[par[a]]; a = par[a]
+        return a
+    for v in ix:
+        at[v] = tuple(round(x, 4) for x in me.vertices[v].co); par.setdefault(at[v], at[v])
+    for p in me.polygons:
+        vs = [at[v] for v in p.vertices if v in at]
+        if len(vs) == len(p.vertices):
+            for w in vs[1:]:
+                par[top(w)] = top(vs[0])
+    out = {}
+    for v in ix:
+        out.setdefault(top(at[v]), []).append(me.vertices[v].co[:])
+    return [np.array(x) for x in out.values()]
+
+
 def kit_play(context, char, arm, ao, mesh, coll, log, member='ringo'):
     """adds the pin legs to the exported kit rig `ao` and a take per hit / pedal. arm: the kit as the game has it"""
     import numpy as np
@@ -284,13 +306,23 @@ def kit_play(context, char, arm, ao, mesh, coll, log, member='ringo'):
             continue                                                     # this kit doesn't have one
         T = ao.data.bones[tb].matrix_local.to_translation()
         S = np.array([me.vertices[v].co for v in ix])
-        n = np.array([0.0, 0.0, 1.0])
-        for _ in range(6):                                               # the top face only, along its own tilt
-            h = S @ n
-            top = S[h > h.max() - (0.08 if cym else 0.012)]
+        if cym:
+            n = np.array([0.0, 0.0, 1.0])
+            for _ in range(6):                                           # the top face only, along its own tilt
+                h = S @ n
+                top = S[h > h.max() - 0.08]
+                mid = (top.min(0) + top.max(0)) / 2
+                n = np.linalg.svd(top - top.mean(0))[2][2]
+                n = n if n[2] > 0 else -n
+        else:
+            # a drum has two heads: the one by the game's own target is the one he hits
+            top = min((D for D in _discs(me, ix) if np.ptp(D, 0).max() > 0.2), key=lambda D: np.linalg.norm((D.min(0) + D.max(0)) / 2 - np.array(T)))
             mid = (top.min(0) + top.max(0)) / 2
             n = np.linalg.svd(top - top.mean(0))[2][2]
             n = n if n[2] > 0 else -n
+            under = float((np.array(T) - mid) @ n)
+            if under > 0.07:                                             # only the bottom one was drawn: a towel lies on the top
+                top = top + n * under; mid = mid + n * under
         d = top - mid
         r = float(np.sqrt((d ** 2).sum(1) - (d @ n) ** 2).max())
         mid = mid + n * float(np.median(d @ n))
@@ -300,7 +332,8 @@ def kit_play(context, char, arm, ao, mesh, coll, log, member='ringo'):
     for a in [t.strips[0].action for t in ao.animation_data.nla_tracks]:
         moved[a.name.split('.')[0]] = sorted({fc.data_path.split('"')[1] for fc in c._act_fcurves(a)})
     log("  drums: %d takes, %d pads, feet within %.1f mm of the pedals" % (len(takes), len(pads), max(err) * 25.4))
-    return {'takes': [{'name': t, 'bones': moved.get(t, [])} for t in takes], 'pads': pads, 'hips': list(P0['Pin_Hips'].to_translation())}
+    return {'takes': [{'name': t, 'bones': moved.get(t, [])} for t in takes], 'pads': pads, 'hips': list(P0['Pin_Hips'].to_translation()),
+            'kickAt': i0 / FPS}                                          # the kick clip swings this long before it lands
 
 
 # ------------------------------------------------------------------ hands

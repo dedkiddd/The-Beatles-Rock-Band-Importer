@@ -26,6 +26,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from . import unity_avatar as ua
+from . import wii
 
 CATS = [   # first match wins, anything else is the outfit itself
     ('Jewellery', r'^obj(ring|watch|gold)|_ring|watch|necklace|chain'),
@@ -235,7 +236,10 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
                 n, k = lab, 1
                 while any(x['label'] == n for x in cats[cat]):
                     k += 1; n = '%s %d' % (lab, k)
-                cats[cat].append({'name': of, 'label': n, 'pieces': names}); opt = len(cats[cat]) - 1
+                cats[cat].append({'name': of, 'label': n, 'pieces': names, 'of': []}); opt = len(cats[cat]) - 1
+            own = VARIANT.sub('', of)
+            if own not in cats[cat][opt]['of']:
+                cats[cat][opt]['of'].append(own)              # the outfits it's worn with, in any version
             auto[cat] = opt
         clothes = mine.get('Outfit', [])
         sig = tuple(sorted((re.sub(r'\.\d+$', '', _name(o)).lower(), len(o.data.vertices), tuple(look[m.name if m else ''] for m in o.data.materials)) for o in clothes))
@@ -391,7 +395,7 @@ def _wipe():
 
 
 def export_member(context, root, ps3_root, member, outfits, instruments, props, out_dir, log, wii_root=''):
-    from . import unity_play
+    from . import unity_loops, unity_play
     char = os.path.join(root, 'char')
     ps3 = os.path.join(ps3_root, 'char') if ps3_root and os.path.isdir(os.path.join(ps3_root, 'char')) else ''
     folder = os.path.join(out_dir, member)
@@ -417,6 +421,15 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
         _wipe()
         guitars = [x['part'] for x in man['instruments'] if x['kind'] != 'drum']
         man['play'] = unity_play.export_play(context, char, member, folder, len(guitars) < len(instruments), guitars, log)
+    _wipe()
+    try:
+        kits = [(i['name'], os.path.join(wii_root, *wii.PREMIER_FILE.split('/')) if i['name'] == wii.PREMIER else
+                 os.path.join(char, 'instrument', 'gen', i['name'] + '.milo_xbox'), i['part']['play']['pads'])
+                for i in man['instruments'] if i['kind'] == 'drum' and i['part'].get('play')]
+        guitar = next((i for i in instruments if not i.startswith('drum') and not i.endswith(ua.MIRROR)), None)
+        man['loops'] = unity_loops.export_loops(context, char, member, folder, kits, guitar, log)
+    except Exception:                                         # he's still worth having without them
+        log("  loops didn't work: " + traceback.format_exc()); man['loops'] = []
     man['props'] = []
     for i in props:
         _wipe()
@@ -427,7 +440,7 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
         for e in pr['part']['materials']:
             lib.add(e)
         man['props'].append(pr)
-    files = ['avatar.fbx'] + [i + '.fbx' for i in instruments] + [p['name'] + '.fbx' for p in man['props']] + (['poses.fbx', 'refs.fbx'] if instruments else [])
+    files = ['avatar.fbx'] + [i + '.fbx' for i in instruments] + [p['name'] + '.fbx' for p in man['props']] + (['poses.fbx', 'refs.fbx'] if instruments else []) + (['loops.fbx'] if man['loops'] else [])
     for d, _, fs in os.walk(os.path.join(folder, 'Textures')):
         rel = os.path.relpath(d, folder).replace(os.sep, '/')
         files += [rel + '/' + f for f in fs if (rel + '/' + f)[9:] in tx.files | set(tx.done.values()) or f.endswith('.bytes')]

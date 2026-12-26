@@ -7,7 +7,8 @@ Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been chec
 1. Install the add-on in Blender (2.6 or newer).
 2. Copy the files in [`unity/`](../unity) into one folder in your project's `Assets`. You need the VRChat avatar SDK. The mics and amps also need [VRCFury](https://vrcfury.com).
 3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's Premier kit (see below).
-4. Pick a Beatle, tick his outfits, instruments, mics and amps, and press **Make**.
+4. Pick a Beatle and press **Make**. Everything of his is ticked to begin with: that's the idea, see the next step.
+5. Press **Put him in the scene**, select him, and untick what you don't want in his inspector.
 
 **Swap instruments** is a closed section below his own: a drum kit for John, Paul or George, a guitar for Ringo, or a guitar made for the other hand, mirrored (so its headstock logo reads backwards).
 
@@ -15,7 +16,9 @@ A hidden Blender reads the game files, so the one you have open isn't touched. T
 
 You get `<Beatle>.prefab`. It's yours to change: making him again updates what's underneath and leaves your changes alone. The same goes for his materials, unless an export brings new values for one. To swap looks later, change **Console Look** on the materials.
 
-A Beatle with every outfit is a big download, and VRChat will rank him Very Poor. Tick fewer outfits for a lighter one: what isn't ticked isn't on the avatar at all, so it isn't uploaded either. **Put him in the scene** checks the ticks first, and makes him again if they've changed.
+**One prefab with everything, avatars with what you want.** The prefab keeps every outfit, instrument and prop. What you untick on a copy in your scene is left out when you upload it: its meshes, textures, menu entries, even the moustaches that are part of his face mesh. Nothing is deleted, so you can tick it back on, or have two copies of him with different picks. Hair, glasses and hats go with their outfits, unless you tick one to keep it anyway. It matters: John with everything is about 272,000 triangles and 131 MB of textures; with two outfits and one guitar he's 47,000 and 17 MB.
+
+**Take pictures** makes contact sheets of all of it (outfits, heads, faces, instruments, playing, props) in `TBRB Renders`, next to the builder's folder.
 
 ## His menu
 
@@ -24,6 +27,7 @@ A Beatle with every outfit is a big download, and VRChat will rank him Very Poor
 - **Face:** ready-made faces, and sliders to mix your own. Both are made from the game's own face shapes.
 - **Guitars** or **Drums**, below.
 - **Props:** mics, amps and mixing desks. Turning one on leaves it standing in the world. Turn it off and on again to move it.
+- **Play For Me:** the game plays for him, below.
 - **Stage Lights:** fades from the world's lighting to the game's.
 
 **Drums** (Ringo)
@@ -39,6 +43,13 @@ A Beatle with every outfit is a big download, and VRChat will rank him Very Poor
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
 - **Pick Hand** holds a pick.
 
+**Play For Me** (desktop)
+- John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, or sing. His instrument comes out by itself.
+- When you walk, his legs are VRChat's and the rest goes on playing. Ringo sits down, so he can't walk off, and his kit comes to where he is.
+- It does nothing in VR, where your own hands do it, and it stops for emotes, sitting, crouching and jumping.
+- Animation: every layer has Write Defaults on, VRChat's copied ones included. Any mix makes VRCFury stop each upload to ask about it.
+- They're loops, not songs. A short part goes through the same importer as the game's songs, so his body, strumming, fretting and stick hits are the game's own clips.
+
 **Hair** gets PhysBones, on the bones the game uses.
 
 How the drums know where they are: each head and cymbal is measured from the kit's own mesh (middle, tilt and size). A drum gets a ball whose top just clears the head. A cymbal gets two flat strips across the drummer's side, because a ball that wide would also reach the drums below it.
@@ -51,8 +62,9 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - **Outfit_\*, Hair_\*, Glasses_\*** and so on: a mesh for each thing you can switch. Hair and scarf bones are kept.
 - **Fur:** done the way the game does it, from its own shader. The furry mesh is repeated once per layer, all in one place, and the second UV set says which layer each face is. TBRB/Character pushes the layers out, lets gravity drag them down his body, and fades the strands towards the tips, using the Fur object's own settings. The missing piece, how each layer's numbers are worked out, comes from the [Dance Central 3 decompilation](https://github.com/rjkiv/dc3-decomp), which shares the engine. The game also lets fur trail behind when he moves: that isn't in yet.
 - **Guitars:** a `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.
-- **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: his legs, seated with his feet on the pedals. Whoever plays gets them fitted to his own leg length.
+- **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: his legs, seated with his feet on the pedals. Whoever plays gets them fitted to his own leg length. Import the kit with **Resample Curves** on: as Euler curves, the clips lose their rotation order when they're copied onto the avatar, and his legs, the stool and the crash cymbal point the wrong way.
 - **poses.fbx, refs.fbx:** hand shapes as clips, and where the guitar and sticks sit on him.
+- **loops.fbx:** the playing loops.
 
 ## Visemes
 

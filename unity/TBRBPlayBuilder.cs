@@ -29,7 +29,7 @@ public static partial class TBRBAvatarBuilder
 {
     [Serializable] class Take { public string name; public string[] bones; }
     [Serializable] class Pad { public string name; public float[] middle, normal, target; public float radius; public bool cymbal; }
-    [Serializable] class KitPlay { public Take[] takes; public Pad[] pads; public float[] hips; }
+    [Serializable] class KitPlay { public Take[] takes; public Pad[] pads; public float[] hips; public float kickAt; }
     [Serializable] class Chord { public string label, take; public int value; }
     [Serializable] class ChordGroup { public string group; public Chord[] items; }
     [Serializable] class Play { public string poses, refs; public ChordGroup[] chords; public bool lefty; public string[] takes; public float[] stickColor; }
@@ -40,7 +40,7 @@ public static partial class TBRBAvatarBuilder
     {
         mi.importAnimation = true;
         mi.animationCompression = ModelImporterAnimationCompression.Off;
-        mi.resampleCurves = false;
+        mi.resampleCurves = true;                       // as quaternions. Euler curves lose their rotation order when they're copied
         mi.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
     }
 
@@ -105,6 +105,15 @@ public static partial class TBRBAvatarBuilder
         var s = sm.AddState(name.Replace(".", ""));                          // a dot would split the state's path
         s.motion = m; s.writeDefaultValues = writeDefaults;
         return s;
+    }
+
+    // Write Defaults on everywhere. VRChat's own controllers come with it off, and an avatar with some of each is "a broken
+    // mix" to VRCFury, which then stops every upload to ask about it
+    static void SameDefaults(AnimatorController c)
+    {
+        Action<AnimatorStateMachine> all = null;
+        all = sm => { foreach (var s in sm.states) s.state.writeDefaultValues = true; foreach (var x in sm.stateMachines) all(x.stateMachine); };
+        foreach (var l in c.layers) if (l.stateMachine != null) all(l.stateMachine);
     }
 
     static AnimatorStateTransition Go(AnimatorState a, AnimatorState b, float blend, float exit = -1)

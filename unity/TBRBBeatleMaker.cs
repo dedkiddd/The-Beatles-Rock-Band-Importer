@@ -119,6 +119,8 @@ public static partial class TBRBAvatarBuilder
                 ri.avatarSetup = ModelImporterAvatarSetup.NoAvatar; ri.materialImportMode = ModelImporterMaterialImportMode.None;
                 ri.SaveAndReimport();
             }
+            if (man.loops == null) man.loops = new LoopInfo[0];
+            if (man.loops.Length > 0) ImportLoops(dir + "/loops.fbx", fbx, man.loops);
             step("Menus and animations", .8f);
             if (!AssetDatabase.IsValidFolder(dir + "/Play")) AssetDatabase.CreateFolder(dir, "Play");
             var made = Assemble(dir, man, poses, refs);
@@ -186,8 +188,11 @@ public static partial class TBRBAvatarBuilder
             if (kits.Length > 0) Drums(r, rf, poses, kits);
             if (guitars.Length > 0) Guitars(r, rf, poses, guitars);
             if (man.props.Length > 0) Props(r);
+            var action = Loops(r, kits, guitars);
+            SameDefaults(r.hands); if (action != null) SameDefaults(action);
             Hair(r);
             StageLights(r);
+            go.AddComponent<TBRBBeatle>().member = man.member;
 
             var ps = Fresh<VRCExpressionParameters>(play + "/Parameters.asset");
             ps.parameters = r.prms.ToArray();
@@ -199,6 +204,7 @@ public static partial class TBRBAvatarBuilder
                 if (layers[i].type == VRCAvatarDescriptor.AnimLayerType.FX) layers[i] = Layer(VRCAvatarDescriptor.AnimLayerType.FX, r.fx);
                 if (layers[i].type == VRCAvatarDescriptor.AnimLayerType.Gesture) layers[i] = Layer(VRCAvatarDescriptor.AnimLayerType.Gesture, r.hands);
             }
+            if (action != null) for (int i = 0; i < layers.Length; i++) if (layers[i].type == VRCAvatarDescriptor.AnimLayerType.Action) layers[i] = Layer(VRCAvatarDescriptor.AnimLayerType.Action, action);
             d.baseAnimationLayers = layers;
             foreach (var o in new UnityEngine.Object[] { ps, r.menu, r.fx, r.hands }) EditorUtility.SetDirty(o);
             foreach (var m in AssetDatabase.LoadAllAssetsAtPath(play + "/Menu.asset")) EditorUtility.SetDirty(m);
@@ -224,14 +230,16 @@ public static partial class TBRBAvatarBuilder
         body.SetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex(piece), on ? 0 : 100);
     }
 
+    static int First(Option[] suits) { return Mathf.Max(0, Array.FindIndex(suits, s => s.name == "sullivan")); }
+    static int[] Values(Option[] suits) { int first = First(suits); return suits.Select((s, i) => i == first ? 0 : i < first ? i + 1 : i).ToArray(); }
+
     static void Wardrobe(Rig r)
     {
         var it = AnimatorControllerParameterType.Int;
         string Out = P + "Outfit";
         var suits = r.man.wardrobe.First(c => c.name == "Outfit").options;
         // value 0 is what he wears to begin with (and what a menu toggle falls back to): the Ed Sullivan suit if it's there
-        int first = Mathf.Max(0, Array.FindIndex(suits, s => s.name == "sullivan"));
-        var value = suits.Select((s, i) => i == first ? 0 : i < first ? i + 1 : i).ToArray();
+        int first = First(suits); var value = Values(suits);
         Param(r.fx, Out, it); Synced(r, Out, VRCExpressionParameters.ValueType.Int, 0, true);
         Paged(r, SubMenu(r, r.menu, "Clothes"), suits.Select((s, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, s.label, Out, value[i]))).ToList());
 
@@ -474,7 +482,7 @@ public class TBRBBeatleMaker : EditorWindow
             var p = set.picks.FirstOrDefault(x => x.member == Member);
             if (p == null)
             {
-                p = new Picks { member = Member, outfits = Classics.Where(outfits.Contains).ToList(), instruments = His[Member].Where(instruments.Contains).Take(Member == "ringo" ? 4 : 6).ToList(), props = new List<string> { "mic_sullivan", "amp_ac100_guitar" } };
+                p = new Picks { member = Member, outfits = outfits.ToList(), instruments = His[Member].Where(instruments.Contains).Take(Member == "ringo" ? 7 : 11).ToList(), props = Enumerable.Range(0, PropList.GetLength(0)).Select(i => PropList[i, 1]).ToList() };
                 if (outfits.Length > 0) set.picks.Add(p);
             }
             return p;
@@ -599,24 +607,22 @@ public class TBRBBeatleMaker : EditorWindow
             int look = EditorGUILayout.Popup("Console look", set.ps3Look && set.ps3 != "" ? 1 : 0, new[] { "Xbox 360", "PS3" });
             if (look == 1 != set.ps3Look && set.ps3 != "") { set.ps3Look = look == 1; Store(); }
         }
-        if (p.outfits.Count > 13 || p.instruments.Count > 10) EditorGUILayout.HelpBox("That's a lot on one avatar. It works, but it's a big download and VRChat will rank it Very Poor.", MessageType.None);
+        if (p.outfits.Count > 13 || p.instruments.Count > 10) EditorGUILayout.HelpBox("That's a lot on one avatar, which is fine for the prefab. Untick most of it on the one you upload, or it's a big download.", MessageType.None);
         if (TBRBMakerJob.Status != "") EditorGUILayout.HelpBox(TBRBMakerJob.Status, TBRBMakerJob.Failed ? MessageType.Error : MessageType.Info);
         string he = char.ToUpper(Member[0]) + Member.Substring(1);
         var made = AssetDatabase.LoadAssetAtPath<GameObject>(TBRBAvatarBuilder.Home + "/" + Member + "/" + he + ".prefab");
         var has = made ? TBRBAvatarBuilder.Has(Member) : null;
         bool same = has != null && Same(has[0], outfits.Where(p.outfits.Contains)) && Same(has[1], Wanted(p)) && Same(has[2], p.props);
         if (!TBRBMakerJob.Busy)
-            EditorGUILayout.HelpBox(has == null ? "Only what's ticked goes on him. The rest isn't on the avatar, so it isn't uploaded either."
-                : same ? he + " has just what's ticked: " + Count(has) + "."
-                : he + " still has " + Count(has) + ". Either button makes him again with only what's ticked; everything else comes off.", MessageType.None);
+            EditorGUILayout.HelpBox((has == null ? "" : he + " has " + Count(has) + (same ? ". " : ", which isn't what's ticked above: press Make to change that. "))
+                + "Leave it all ticked, put him in the scene, select him and untick what you don't want on that one. What's unticked there isn't uploaded.", MessageType.None);
         EditorGUILayout.BeginHorizontal();
         using (new EditorGUI.DisabledScope(!Ready || TBRBMakerJob.Busy || p.outfits.Count == 0 || EditorApplication.isPlayingOrWillChangePlaymode))
-            if (GUILayout.Button("Make " + he, GUILayout.Height(34))) Make(p, false);
-        using (new EditorGUI.DisabledScope(TBRBMakerJob.Busy || EditorApplication.isPlayingOrWillChangePlaymode || !same && (!Ready || p.outfits.Count == 0)))
-            if (GUILayout.Button("Put him in the scene", GUILayout.Height(34), GUILayout.Width(150)))
-            {
-                if (same) TBRBMakerJob.Place(made); else Make(p, true);
-            }
+            if (GUILayout.Button("Make " + he, GUILayout.Height(34))) Make(p);
+        using (new EditorGUI.DisabledScope(made == null || TBRBMakerJob.Busy || EditorApplication.isPlayingOrWillChangePlaymode))
+            if (GUILayout.Button("Put him in the scene", GUILayout.Height(34), GUILayout.Width(150))) TBRBMakerJob.Place(made);
+        using (new EditorGUI.DisabledScope(made == null || TBRBMakerJob.Busy || EditorApplication.isPlayingOrWillChangePlaymode))
+            if (GUILayout.Button("Take pictures", GUILayout.Height(34), GUILayout.Width(100))) TBRBAvatarBuilder.TakePictures(Member);
         EditorGUILayout.EndHorizontal();
         EditorGUILayout.Space(4);
     }
@@ -626,14 +632,14 @@ public class TBRBBeatleMaker : EditorWindow
     static string Count(string[][] h) { return Many(h[0].Length, "outfit") + ", " + Many(h[1].Length, "instrument") + " and " + Many(h[2].Length, "prop"); }
     string[] Wanted(Picks p) { return His[Member].Concat(instruments).Concat(swaps).Distinct().Where(i => p.instruments.Contains(i) && (instruments.Contains(i) || swaps.Contains(i))).ToArray(); }
 
-    void Make(Picks p, bool place)
+    void Make(Picks p)
     {
         Store();
         var job = new Job { root = set.game, ps3_root = set.ps3, wii_root = set.wii, out_dir = Work + "/out", member = Member, log = Work + "/" + Member + ".log",
             outfits = outfits.Where(p.outfits.Contains).ToArray(), instruments = Wanted(p), props = p.props.ToArray() };
         Directory.CreateDirectory(job.out_dir);
         File.WriteAllText(Work + "/" + Member + ".json", JsonUtility.ToJson(job, true));
-        TBRBMakerJob.Start(Member, set.blender, Work, set.ps3Look && set.ps3 != "", place);
+        TBRBMakerJob.Start(Member, set.blender, Work, set.ps3Look && set.ps3 != "");
     }
 
     void OnInspectorUpdate() { if (TBRBMakerJob.Busy) Repaint(); }
@@ -650,24 +656,19 @@ public static class TBRBMakerJob
 
     static TBRBMakerJob() { EditorApplication.update += Tick; }
 
-    // one of him in the scene is enough: if he's there already he has just been updated
     public static void Place(GameObject prefab)
     {
-        var go = UnityEngine.Object.FindObjectsOfType<VRCAvatarDescriptor>(true).Select(a => a.gameObject).FirstOrDefault(g => PrefabUtility.GetCorrespondingObjectFromSource(g) == prefab);
-        if (!go)
-        {
-            go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            Undo.RegisterCreatedObjectUndo(go, "Add " + go.name);
-        }
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        Undo.RegisterCreatedObjectUndo(go, "Add " + go.name);
         Selection.activeGameObject = go;
     }
 
-    public static void Start(string member, string blender, string work, bool ps3, bool place)
+    public static void Start(string member, string blender, string work, bool ps3)
     {
         string job = (work + "/" + member + ".json").Replace('/', '\\'), l = work + "/" + member + ".log";
         if (File.Exists(l)) File.Delete(l);
         var p = Process.Start(new ProcessStartInfo(blender, "-b --python-expr \"import tbrb_clip_importer.unity_wardrobe as w; w.run_job(r'" + job + "')\"") { UseShellExecute = false, CreateNoWindow = true });
-        SessionState.SetInt("TBRB.pid", p.Id); SessionState.SetString("TBRB.work", work); SessionState.SetBool("TBRB.ps3", ps3); SessionState.SetBool("TBRB.place", place); SessionState.SetString("TBRB.job", member);
+        SessionState.SetInt("TBRB.pid", p.Id); SessionState.SetString("TBRB.work", work); SessionState.SetBool("TBRB.ps3", ps3); SessionState.SetString("TBRB.job", member);
         status = "Blender is reading the game files..."; Failed = false;
     }
 
@@ -699,7 +700,7 @@ public static class TBRBMakerJob
         {
             var go = TBRBAvatarBuilder.MakeBeatle(TBRBAvatarBuilder.Bring(work + "/out/" + member, member), SessionState.GetBool("TBRB.ps3", false));
             status = go.name + " is ready: " + AssetDatabase.GetAssetPath(go); Failed = false;
-            if (SessionState.GetBool("TBRB.place", false)) Place(go); else EditorGUIUtility.PingObject(go);
+            EditorGUIUtility.PingObject(go);
             Debug.Log("[TBRB] " + text + "\n" + TBRBAvatarBuilder.LastLog);
         }
         catch (Exception e) { Failed = true; status = "Building him in Unity didn't work: " + e.Message; Debug.LogException(e); }
