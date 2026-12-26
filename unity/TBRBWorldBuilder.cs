@@ -349,6 +349,11 @@ public static class TBRBWorldBuilder
             float rise = .95f, run = 1.5f, thick = .2f, t = Mathf.Atan2(rise, run), len = Mathf.Sqrt(rise * rise + run * run); var mid = new Vector3(0, rise / 2, -14.45f - run / 2) - new Vector3(0, Mathf.Cos(t), -Mathf.Sin(t)) * thick / 2; var half = new Vector3(1, thick, len) / 2;
             box("Way up to the drums", mid - half, mid + half, new Vector3(-t * Mathf.Rad2Deg, 0, 0));
         }
+        {
+            // the one people look for: straight up the front, over the police barriers and as wide as the stage there
+            float rise = 1.6f, run = 3.7f, thick = .2f, t = Mathf.Atan2(rise, run), len = Mathf.Sqrt(rise * rise + run * run); var mid = new Vector3(0, G + rise / 2, -6.66f + run / 2) - new Vector3(0, Mathf.Cos(t), Mathf.Sin(t)) * thick / 2; var half = new Vector3(7.6f, thick, len) / 2;
+            box("Way up to the stage front", mid - half, mid + half, new Vector3(t * Mathf.Rad2Deg, 0, 0));
+        }
         box("Stage floor", new Vector3(-4.35f, -.5f, -16.2f), new Vector3(4.35f, -.03f, -7.75f), no); box("Stage floor sides", new Vector3(-5.95f, -.5f, -13.35f), new Vector3(5.95f, -.03f, -7.75f), no);
     }
 

@@ -39,6 +39,6 @@ Work in progress: Ed Sullivan and Shea Stadium. PC only.
 - *The sky* is a bowl smaller than the stadium. It's drawn before everything else.
 - *The banners* shake with the game's own animation (`_MOVE`), and the five policemen turn their heads.
 - *Camera flashes and tower flares* are one draw call each (`TBRBFlare.shader`).
-- Invisible slopes lead up to the stage at the back, from both sides, and onto the riser. A ring of invisible walls follows the fence.
+- An invisible slope goes straight up the front of the stage, over the police barriers. Three more lead up at the back, from both sides, and onto the riser. A ring of invisible walls follows the fence.
 
 Not done: the game's bloom, film grain and smoke; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
