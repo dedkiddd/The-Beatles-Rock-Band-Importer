@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 3, 0),
+    "version": (2, 4, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -14209,12 +14209,16 @@ def register():
     bpy.utils.register_class(OBJECT_OT_tbrb_playermodel_all)
     bpy.types.TOPBAR_MT_file_import.append(menu_func)
     bpy.types.VIEW3D_MT_object.append(menu_bake)
+    from . import unity_avatar
+    unity_avatar.register()
 
 
 _SETUP_CLASSES = (TBRB_OT_get_toolset, TBRB_OT_toolset_zip, VIEW3D_PT_tbrb_start, TBRBPreferences)
 
 
 def unregister():
+    from . import unity_avatar
+    unity_avatar.unregister()
     for c in reversed(_SETUP_CLASSES):
         bpy.utils.unregister_class(c)
     bpy.types.TOPBAR_MT_file_import.remove(menu_func)

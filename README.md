@@ -14,7 +14,7 @@ A Blender add-on that brings *The Beatles: Rock Band* back to life in Blender: t
 
 ## The goal
 
-To port *The Beatles: Rock Band* as close to the original as possible. The importer gets the game into Blender first, and from there it can go into Garry's Mod and Roblox.
+To port *The Beatles: Rock Band* as close to the original as possible. The importer gets the game into Blender first, and from there it can go into Garry's Mod, Unity / VRChat and Roblox.
 
 ## What it can do
 
@@ -50,6 +50,13 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Playermodels with outfits as bodygroups, face flexes, ragdolls and hair physics
 - Song animations as ActMod emotes, with animated instruments
 
+**Unity / VRChat export** (new, still being tested)
+- One Beatle in any outfit, with a humanoid rig, the 15 VRChat visemes, blinking and an instrument
+- The game's own character shader rebuilt for Unity, with an Xbox 360 look and a PS3 look
+- How to use it: [Unity and VRChat avatars](docs/unity-avatars.md)
+
+![The band in Unity, and John's visemes](images/unity_avatars.jpg)
+
 ## Pictures
 
 I Am the Walrus:
@@ -69,7 +76,7 @@ Every cut in Nowhere Man (quick previews, no lighting):
 
 ## What you need
 
-- **Your own copy of the Xbox 360 version, extracted.** Files should end in `.milo_xbox`; PS3 and Wii files won't work. No game files are included here, so please don't ask for them.
+- **Your own copy of the Xbox 360 version, extracted.** Files should end in `.milo_xbox`; PS3 and Wii files won't work on their own (the Unity export can use PS3 files for the PS3 look, next to the Xbox ones). No game files are included here, so please don't ask for them.
 - **Blender 5.2 or newer.** Tested on 5.3.
 - **The zip from the [Releases page](https://github.com/dedkiddd/The-Beatles-Rock-Band-Importer/releases).**
 - **[Milo Toolset](https://github.com/Jimmyeatswaffles/milotoolset) by jimmyeatwaffles.** It isn't in the zip because it's his, but the add-on has a button that gets it for you.
@@ -120,6 +127,7 @@ Notes on what was figured out from the files:
 - [Drumming](docs/drums.md)
 - [Guitar hands](docs/guitar-hands.md)
 - [Garry's Mod export](docs/garrys-mod.md)
+- [Unity and VRChat avatars](docs/unity-avatars.md)
 
 ## Credits
 
