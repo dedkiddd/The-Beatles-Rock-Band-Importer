@@ -469,6 +469,13 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log, member='ri
             for b in ad.bones:
                 b.name = _short(b.name)
             out = [_join([_new_mesh(o, None, None, turn, vmap, ao, coll) for o in ms], 'Kit')]
+            if premier:
+                old = bpy.data.materials.get('premier_metal')
+                if old:
+                    old.name = 'premier_metal_hold'
+                n = wii.premier_metal(out[0], os.path.join(tx.folder, wii.METAL_MAP))
+                used.add('premier_metal.mat')
+                log("  baked normals for %d faces of the kit's metal" % n)
             from . import unity_play
             play = unity_play.kit_play(context, char, arm, ao, out[0], coll, log, member)
             bones = {'play': play} if play else {}

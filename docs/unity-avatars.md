@@ -13,9 +13,9 @@ Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been chec
 
 A hidden Blender reads the game files, so the one you have open isn't touched. The first build of a Beatle with everything ticked takes about five minutes, most of it Unity importing textures.
 
-You get `<Beatle>.prefab`. It's yours to change: making him again updates what's underneath and leaves your changes alone. To swap looks later, change **Console Look** on the materials.
+You get `<Beatle>.prefab`. It's yours to change: making him again updates what's underneath and leaves your changes alone. The same goes for his materials, unless an export brings new values for one. To swap looks later, change **Console Look** on the materials.
 
-A Beatle with every outfit is a big download, and VRChat will rank him Very Poor. Tick fewer outfits for a lighter one.
+A Beatle with every outfit is a big download, and VRChat will rank him Very Poor. Tick fewer outfits for a lighter one: what isn't ticked isn't on the avatar at all, so it isn't uploaded either. **Put him in the scene** checks the ticks first, and makes him again if they've changed.
 
 ## His menu
 
@@ -32,7 +32,7 @@ A Beatle with every outfit is a big download, and VRChat will rank him Very Poor
 - Right fist kicks. Left fist closes the hi-hat.
 - **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 
-**The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. The Wii draws it with flat colours, so here it wears the Xbox kit's chrome, cymbals and heads. Its layout is the same in many places, so those parts use the Xbox kit's own normal maps. The rest (pedals, lugs, the grain of the wood) are made from the mesh and the Wii's pictures, using the artist's own render of the kit as a guide.
+**The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. Its shells, heads, hoops and badges use the Wii's pictures exactly as they are; the cymbals, seat and reflection come from the Xbox kit. The Wii has no normal maps, so the tubes and rims borrow the Xbox kit's, and the lugs, claws, brackets and pedals get theirs baked from their own shape when the kit is exported. The metal's shine is tightened a little (specular power 6 instead of 0), because the Xbox chrome goes white under normal lights and hides them.
 
 **Guitars and bass** (the others)
 - They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.

@@ -95,7 +95,9 @@ PREMIER = 'drum_wii_premier'
 PREMIER_FILE = 'char/instrument/gen/drum_cavern.milo_wii'
 # the Wii draws it with flat colours. Its layout is the Xbox kit's with some parts changed, so it can wear that kit's
 # materials (chrome, reflections, shine), with its own pictures and the normal maps made below
-LIKE = {'premier_chrome': 'ludwig_chrome', 'premier_rims': 'ludwig_rims', 'premier_hoops': 'ludwig_basshoop', 'premier_shells': 'ludwig_shells',
+METAL = ('premier_chrome', 'premier_rims', 'premier_metal')
+METAL_MAP = 'wii_premier_metal_norm.png'
+LIKE = {'premier_chrome': 'ludwig_chrome', 'premier_metal': 'ludwig_chrome', 'premier_rims': 'ludwig_rims', 'premier_hoops': 'ludwig_basshoop', 'premier_shells': 'ludwig_shells',
         'premier_badge': 'ludwig_badge', 'premier_bassdrumhead': 'ludwig_bass2', 'premier_cloth': 'ludwig_bass2'}
 XBOX_KIT = 'drum_cavern'
 
@@ -121,130 +123,210 @@ def lend_bones(obs):
                     v.co += out
 
 
-def _grow(a, n):
-    """n times bigger, smoothly. The picture repeats, so its edges blend round"""
+def _pieces(me):
+    """the separate bits of a mesh: [[polygon index]], by corners in the same spot"""
     import numpy as np
-    h, w = a.shape[:2]
-    for ax, size in ((0, h), (1, w)):
-        x = (np.arange(size * n) + 0.5) / n - 0.5
-        i = np.floor(x).astype(int); t = (x - i).reshape([-1 if k == ax else 1 for k in range(a.ndim)])
-        p = [np.take(a, (i + k) % size, axis=ax) for k in (-1, 0, 1, 2)]                  # Catmull-Rom keeps the grain sharp
-        a = p[1] + 0.5 * t * (p[2] - p[0] + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0])))
-    return np.clip(a, 0, 255)
+    co = np.empty(len(me.vertices) * 3, 'f'); me.vertices.foreach_get('co', co)
+    _, vid = np.unique(np.round(co.reshape(-1, 3), 4), axis=0, return_inverse=True)
+    vid = vid.ravel(); par = list(range(vid.max() + 1))
+
+    def top(a):
+        while par[a] != a:
+            par[a] = par[par[a]]; a = par[a]
+        return a
+    for p in me.polygons:
+        v = [top(vid[i]) for i in p.vertices]
+        for x in v[1:]:
+            par[top(x)] = top(v[0])
+    out = {}
+    for p in me.polygons:
+        out.setdefault((p.material_index, top(vid[p.vertices[0]])), []).append(p.index)
+    return list(out.values()), co.reshape(-1, 3)
 
 
-def _normal(height, strength):
-    """a normal map (green up, blue the shader's way doesn't matter: it's rebuilt) from a height picture"""
+_baked = {}
+
+
+def premier_metal(kit, path, size=2048):
+    """The Wii has no normal maps, and lays the Premier's lugs, claws, brackets and pedals out in ways none could fit (some are
+    smeared right across the picture). The metal is one flat colour, so those parts get a layout of their own here, as material
+    `premier_metal`, and a normal map baked from their shape: rounded edges, grooved lugs and the pedals' grip.
+    Tubes, stands and rims already lie on the Xbox kit's strips and keep its real normals."""
+    import bpy
     import numpy as np
-    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * strength
-    dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * strength
-    n = np.stack([-dx, dy, np.ones_like(dx)], -1)
-    n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    return np.concatenate([n * 127.5 + 127.5, np.full(dx.shape + (1,), 255.0)], -1)
+    me = kit.data
+    names = [m.name.split('.mat')[0] for m in me.materials]
+    pieces, co = _pieces(me)
+    uv = me.uv_layers[0].data
+    corner = lambda i: np.array([uv[k].uv[:] for k in me.polygons[i].loop_indices])
+    smeared = lambda i: (np.ptp(corner(i), 0) > 0.3).all()
+    radius, along, across, kind = (np.zeros(len(me.vertices), 'f') for _ in range(4))
+    moved = []
+    for ps in pieces:
+        n = names[me.polygons[ps[0]].material_index]
+        if n not in ('premier_chrome', 'premier_rims'):
+            continue
+        vs = sorted({v for i in ps for v in me.polygons[i].vertices}); c = co[vs]
+        box = np.concatenate([corner(i) for i in ps])
+        if np.ptp(c, 0).max() > 0.35:                                    # hoops and poles keep their strips
+            for i in ps:
+                if smeared(i):
+                    for k in me.polygons[i].loop_indices:
+                        uv[k].uv = (0.25, 0.35)                           # a flat spot
+            continue
+        if n == 'premier_chrome' and box[:, 0].min() > -0.01 and box[:, 0].max() < 0.215:
+            continue
+        d = c - c.mean(0)
+        w, v = np.linalg.eigh(d.T @ d)
+        thick = np.ptp(d @ v[:, 0])
+        radius[vs] = np.clip(thick * 0.3, 0.0008, 0.004)
+        along[vs] = d @ v[:, 2]; across[vs] = d @ v[:, 1]
+        if len(ps) == 40 and np.ptp(d @ v[:, 2]) > 0.18:
+            kind[vs] = 2                                                   # a pedal, measured from its heel
+            t = d @ v[:, 2]; t = t if v[1, 2] > 0 else -t                    # he sits on the +y side
+            along[vs] = t - t.max()
+        elif len(ps) == 22 and np.ptp(d @ v[:, 2]) > 0.05:
+            kind[vs] = 1                                                   # a lug
+        moved += ps
+    slot = len(me.materials)
+    metal = bpy.data.materials.new('premier_metal'); me.materials.append(metal)
+    for a, x in (('r', radius), ('along', along), ('across', across), ('kind', kind)):
+        me.attributes.new('tbrb_' + a, 'FLOAT', 'POINT').data.foreach_set('value', x)
+    pick = np.zeros(len(me.polygons), bool); pick[moved] = True
+    me.polygons.foreach_set('select', pick)
+    for i in moved:
+        me.polygons[i].material_index = slot
+    ctx = bpy.context
+    for o in ctx.view_layer.objects:
+        o.select_set(o is kit)
+    ctx.view_layer.objects.active = kit
+    ctx.tool_settings.mesh_select_mode = (False, False, True)
+    me.uv_layers.active = me.uv_layers[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.smart_project(angle_limit=1.2, island_margin=0.0015, area_weight=0.0, correct_aspect=False, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    key = (len(moved), size, round(float(sum(abs(x.uv[0]) for x in me.uv_layers[0].data)), 1))
+    if key not in _baked:                                                # one kit can be made for all four of them
+        _baked[key] = _bake_metal(kit, slot, size)
+    for a in ('r', 'along', 'across', 'kind'):
+        me.attributes.remove(me.attributes['tbrb_' + a])
+    from .unity_avatar import write_png
+    write_png(path, _baked[key])
+    return len(moved)
 
 
-def _islands(obs, name, S):
-    """which texels of an S x S map this material's mesh uses, inside the 0-1 square"""
+def _bake_metal(kit, slot, size):
+    import bpy
     import numpy as np
-    m = np.zeros((S, S), bool)
-    yy, xx = np.mgrid[0:S, 0:S] + 0.5
-    for o in obs:
-        uv = o.data.uv_layers[0].data
-        for p in o.data.polygons:
-            mat = o.data.materials[p.material_index] if o.data.materials else None
-            if mat is None or mat.name.split('.mat')[0] != name:
-                continue
-            q = np.array([uv[i].uv[:] for i in p.loop_indices])
-            if (np.ptp(q, 0) > 0.3).all():                      # a few slivers are stretched right across the picture
-                continue
-            q -= np.floor(q.min(0) + 1e-4)
-            q = np.stack([q[:, 0], 1 - q[:, 1]], 1) * S
-            lo, hi = np.maximum(np.floor(q.min(0)).astype(int), 0), np.minimum(np.ceil(q.max(0)).astype(int) + 1, S)
-            if (hi <= lo).any():
-                continue
-            X, Y = xx[lo[1]:hi[1], lo[0]:hi[0]], yy[lo[1]:hi[1], lo[0]:hi[0]]
-            e = [(b[0] - a[0]) * (Y - a[1]) - (b[1] - a[1]) * (X - a[0]) for a, b in zip(q, np.roll(q, -1, 0))]
-            m[lo[1]:hi[1], lo[0]:hi[0]] |= np.all([x >= 0 for x in e], 0) | np.all([x <= 0 for x in e], 0)
-    return m
+    ctx, me = bpy.context, kit.data
+    im = bpy.data.images.new('_tbrb_bake', size, size, float_buffer=True); im.colorspace_settings.name = 'Non-Color'
+    none = bpy.data.images.new('_tbrb_none', 8, 8)
+    old = list(me.materials); tmp = []
+    for i in range(len(old)):                                             # only the metal is baked, the rest go nowhere
+        m = bpy.data.materials.new('_tbrb_bake'); tmp.append(m); m.use_nodes = True
+        nt = m.node_tree; t = nt.nodes.new('ShaderNodeTexImage'); t.image = im if i == slot else none
+        nt.nodes.active = t
+        if i == slot:
+            new, link = nt.nodes.new, nt.links.new
+            at = {}
+            for a in ('r', 'along', 'across', 'kind'):
+                at[a] = new('ShaderNodeAttribute'); at[a].attribute_name = 'tbrb_' + a
+
+            def maths(op, a, b=0.0, c=0.0):
+                q = new('ShaderNodeMath'); q.operation = op
+                for k, x in enumerate((a, b, c)):
+                    if isinstance(x, (int, float)):
+                        q.inputs[k].default_value = x
+                    else:
+                        link(x, q.inputs[k])
+                return q.outputs[0]
+            x, y, k = at['across'].outputs['Fac'], at['along'].outputs['Fac'], at['kind'].outputs['Fac']
+            lug, pedal = maths('COMPARE', k, 1.0, 0.1), maths('COMPARE', k, 2.0, 0.1)
+            # two grooves down a lug
+            g = maths('ABSOLUTE', maths('SUBTRACT', maths('ABSOLUTE', x), 0.0022))
+            groove = maths('MULTIPLY', maths('SMOOTH_MIN', maths('DIVIDE', g, 0.0011), 1.0, 0.5), 0.0007)
+            # wavy ribs across a pedal, and rings on its round heel plate
+            wave = maths('MULTIPLY', maths('SINE', maths('MULTIPLY', x, 95.0)), 0.005)
+            rib = maths('SINE', maths('MULTIPLY', maths('ADD', y, wave), 2 * 3.14159 / 0.017))
+            far = maths('SQRT', maths('ADD', maths('MULTIPLY', x, x), maths('POWER', maths('ABSOLUTE', maths('ADD', y, 0.038)), 2.0)))
+            ring = maths('MULTIPLY', maths('SINE', maths('MULTIPLY', far, 2 * 3.14159 / 0.0125)), maths('LESS_THAN', far, 0.0281))
+            foot = maths('LESS_THAN', y, -0.076)
+            rib = maths('MULTIPLY', maths('ADD', maths('MULTIPLY', rib, foot), ring), 0.0013)
+            h = maths('ADD', maths('MULTIPLY', groove, lug), maths('MULTIPLY', rib, pedal))
+            b = new('ShaderNodeBevel'); b.samples = 8; link(at['r'].outputs['Fac'], b.inputs['Radius'])
+            bump = new('ShaderNodeBump'); bump.inputs['Distance'].default_value = 1.0
+            link(h, bump.inputs['Height']); link(b.outputs[0], bump.inputs['Normal'])
+            s = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); link(bump.outputs[0], s.inputs['Normal'])
+        me.materials[i] = m
+    sc = ctx.scene; keep = sc.render.engine
+    sc.render.engine = 'CYCLES'; sc.cycles.samples = 8; sc.cycles.use_denoising = False
+    try:
+        bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', margin=6, use_clear=True)
+    finally:
+        sc.render.engine = keep
+        for i, m in enumerate(old):
+            me.materials[i] = m
+    px = np.empty(size * size * 4, 'f'); im.pixels.foreach_get(px); px = px.reshape(size, size, 4)[::-1]
+    n = px[..., :3] * 2 - 1; hit = px[..., 3] > 0
+    # the game rebuilds z as 1 - x*x - y*y, so the slopes are written for that
+    t = np.hypot(n[..., 0], n[..., 1]) / np.maximum(n[..., 2], 0.05)
+    s = np.where(t > 1e-4, (np.sqrt(1 + 4 * t * t) - 1) / np.maximum(2 * t, 1e-6), 0)
+    l = np.maximum(np.hypot(n[..., 0], n[..., 1]), 1e-6)
+    out = np.full((size, size, 4), 255.0)
+    out[..., 0] = np.where(hit, 127.5 + 127.5 * n[..., 0] / l * s, 127.5)
+    out[..., 1] = np.where(hit, 127.5 + 127.5 * n[..., 1] / l * s, 127.5)
+    for m in tmp:
+        bpy.data.materials.remove(m)
+    bpy.data.images.remove(im); bpy.data.images.remove(none)
+    return out
 
 
-def _bevel(mask, width):
-    """height that rises over `width` texels from the edge of every part, rounded off"""
-    import numpy as np
-    d, m = np.zeros(mask.shape), mask.copy()
-    for _ in range(width):
-        d += m
-        m = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
-    d = d / width
-    return np.sqrt(np.clip(1 - (1 - d) ** 2, 0, 1)) * width
-
-
-def premier_normals(texs, obs):
-    """{material: normal map} for the parts the Wii left flat. Where a part has the Xbox kit's layout it gets that kit's
-    own normals. The Premier's own parts get rounded edges, and grip lines on the pedals"""
+def premier_rims(texs):
+    """the Xbox kit's own rim normals, in the Premier's layout: the same rims, half as wide again"""
     import numpy as np
     from . import milo_tool
-    ti = milo_tool('texture_importer')
-    S, out = 512, {}
-    big = lambda n, w, h: np.array(_grow(np.array(ti.decode_normal(texs[n], True), 'f') * (255.0 if np.array(ti.decode_normal(texs[n], True)).max() <= 1.001 else 1.0), h // texs[n]['height']))[:h, :w]
-    chrome = big('ludwig_chrome_norm.tex', S, S)
-    mask = _islands(obs, 'premier_chrome', S)
-    own = _normal(_bevel(mask, 9), 0.45)
-    y, x = np.mgrid[0:S, 0:S] / S
-    shared = (x < 0.215) | ((x < 0.34) & (y < 0.22))              # the tubes, nuts and wing nuts
-    grip = (x > 0.44) & (x < 0.56) & (y > 0.6)                     # the pedals' footboards
-    own[grip & mask] = _normal(_bevel(mask, 9) + 0.7 * np.sin(y * S * 2 * np.pi / 14) * grip, 0.45)[grip & mask]
-    out['premier_chrome'] = np.where(shared[..., None], chrome, own)
-    rims = big('ludwig_rims_norm.tex', S // 2, S)                  # the same rims, half as wide again in this layout
-    mask = _islands(obs, 'premier_rims', S)
-    m = _normal(_bevel(mask, 9), 0.45)
-    w = int(S * 0.63)
-    src = np.clip((np.arange(w) / S / 1.5 / 0.5 * (S // 2)).astype(int), 0, S // 2 - 1)
-    m[:, :w] = rims[:, src]
-    out['premier_rims'] = m
+    px = np.array(milo_tool('texture_importer').decode_normal(texs['ludwig_rims_norm.tex'], True), 'f')
+    px = px * 255.0 if px.max() <= 1.001 else px
+    h, w = px.shape[:2]
+    out = np.tile(np.array([127.5, 127.5, 255.0, 255.0], 'f'), (h, w * 2, 1))
+    n = int(w * 2 * 0.63)
+    out[:, :n, :3] = px[:, np.clip((np.arange(n) / 1.5).astype(int), 0, w - 1), :3]
     return out
 
 
 def premier_materials(char, path, tx, used):
-    """manifest entries for the Premier kit"""
-    import numpy as np
+    """manifest entries for the Premier kit: the Wii's own pictures exactly as they are, in the Xbox kit's materials"""
     from . import unity_avatar as ua
     xbox = os.path.join(char, 'instrument', 'gen', XBOX_KIT + '.milo_xbox')
     texs, mats = tx.read(path)
     xt, xm = tx.read(xbox)
     names = [n.split('.mat')[0] for n in used]
     like = {e['name']: e for e in ua.material_entries(xbox, '', tx, {LIKE.get(n, n) + '.mat' for n in names} & set(xm))}
-    import bpy
-    obs = [o for o in bpy.data.objects if o.type == 'MESH' and any(m and m.name.split('.mat')[0].startswith('premier') for m in o.data.materials)]
-    norm = premier_normals(xt, obs)
     out = []
 
     def put(name, px):
-        ua.write_png(os.path.join(tx.folder, name + '.png'), np.clip(px, 0, 255))
+        ua.write_png(os.path.join(tx.folder, name + '.png'), px)
         tx.files.add(name.lower() + '.png')
         return name + '.png'
     for n in sorted(names):
         e = dict(like[LIKE.get(n, n)], name=n)
-        if n in LIKE and n not in ('premier_chrome', 'premier_rims'):
-            t = texs[mats[n + '.mat']['diffuse']]['pixels']
-            px = _grow(t, 4 if t.shape[0] < 256 else 2)
+        if n in LIKE and n not in METAL:
+            e['diffuse'] = put('wii_' + n + '_diff', texs[mats[n + '.mat']['diffuse']]['pixels'])
             e['color'] = [1.0, 1.0, 1.0, 1.0]
-            if n == 'premier_shells':
-                lum = px[..., :3].mean(-1)
-                # warmer, with the light streaks standing out, like the artist's own render of the kit. The console kits get
-                # their gloss from a reflection the Ludwigs are tinted for: on this one it turns the wood grey
-                k = np.clip((lum - 34) / 60, 0, 1)[..., None]
-                px[..., :3] = px[..., :3] * (np.array([1.35, 1.05, 0.85]) * (1 - k) + np.array([1.75, 1.45, 1.1]) * k)
-                e['cube'] = ''; e['rimRGB'] = [0.2, 0.17, 0.14]
-                e['normal'] = put('wii_premier_shells_norm', _normal(lum, 0.012)); e['normalPS3'] = ''
-            elif n != 'premier_hoops':
-                e['normal'] = e['normalPS3'] = ''
-            e['diffuse'] = put('wii_' + n + '_diff', px)
-        if n in norm:
-            e['normal'] = put('wii_' + n + '_norm', norm[n]); e['normalPS3'] = ''
-        e['deNormal'] = 0.0
-        if n == 'premier_badge':
-            e['cull'] = False; e['specRGB'] = [0.12] * 3; e['rimRGB'] = [0.1] * 3
+            if n != 'premier_hoops':
+                e['normal'] = e['normalPS3'] = ''                        # the shells are smooth
+        if n == 'premier_rims':
+            e['normal'] = put('wii_premier_rims_norm', premier_rims(xt)); e['normalPS3'] = ''
+        if n == 'premier_metal':
+            e['normal'] = METAL_MAP; e['normalPS3'] = ''; tx.files.add(METAL_MAP.lower())
+        if n in METAL or n == 'ludwig_chrome':
+            # the Xbox chrome shines all over (power 0): under anything but the game's dim stage lights it goes flat white and
+            # hides its normals. This keeps the shine and tightens it, as in the artist's render of the kit
+            e['specPower'] = 6.0
+        if n == 'premier_shells':
+            e['specRGB'] = [e['specRGB'][0]] * 3                         # the Xbox recolour's shine is tinted for its own wood
+        if n in ('premier_badge', 'share_cymbals'):
+            e['cull'] = False                                            # one-sided on the Wii: seen from both sides here
         out.append(e)
     return out
 

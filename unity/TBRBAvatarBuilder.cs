@@ -94,13 +94,25 @@ public static partial class TBRBAvatarBuilder
         if (sh == null) throw new Exception("The TBRB/Character shader isn't in the project");
         if (!AssetDatabase.IsValidFolder(dir + "/Materials")) AssetDatabase.CreateFolder(dir, "Materials");
         var d = new Dictionary<string, Material>();
+        string last = Directory.Exists(Path.GetFullPath(dir + "/Play")) ? Directory.GetFiles(Path.GetFullPath(dir + "/Play"), "*_base.prefab").FirstOrDefault() : null;
         foreach (var i in part.materials)
         {
             string path = dir + "/Materials/" + (string.IsNullOrEmpty(i.file) ? i.name : i.file) + ".mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            string stamp = JsonUtility.ToJson(i);
+            bool p = ps3 && (i.normal == "" || i.normalPS3 != "") && (i.detail == "" || i.detailPS3 != "");
+            // a material that's already there is yours to change: it's only set again when the export has new values for it
+            var kept = m == null ? null : AssetImporter.GetAtPath(path);
+            bool yours = kept != null && kept.userData == "" && last != null && File.GetLastWriteTime(Path.GetFullPath(path)) > File.GetLastWriteTime(last).AddSeconds(2);
+            if (kept != null && (yours || kept.userData == stamp))
+            {
+                if (m.GetFloat("_Console") > .5f != p) SetConsole(m, p);
+                if (kept.userData == "") { kept.userData = stamp; AssetDatabase.WriteImportSettingsIfDirty(path); }
+                d[i.name] = m;
+                continue;
+            }
             if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
             m.shader = sh;
-            bool p = ps3 && (i.normal == "" || i.normalPS3 != "") && (i.detail == "" || i.detailPS3 != "");
             m.SetFloat("_Console", p ? 1 : 0);
             m.SetFloat("_Variation", i.variation);
             m.SetColor("_Color", Col(i.color));
@@ -138,6 +150,7 @@ public static partial class TBRBAvatarBuilder
             m.SetFloat("_ZWrite", i.transparent && !i.zWrite && !fur ? 0 : 1);
             m.renderQueue = fur ? 2460 : !i.transparent ? -1 : i.zWrite ? 2900 : 3000;                    // solid parts of a see-through material hide what's behind
             EditorUtility.SetDirty(m);
+            AssetImporter.GetAtPath(path).userData = stamp; AssetDatabase.WriteImportSettingsIfDirty(path);
             d[i.name] = m;
         }
         return d;
