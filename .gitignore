@@ -1,0 +1,11 @@
+# never commit game files
+*.milo_xbox
+*.milo_ps3
+*.mogg
+*.mid
+*.png_xbox
+*.bik
+*.blend
+*.blend1
+*.zip
+__pycache__/
