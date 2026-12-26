@@ -4,7 +4,7 @@ Made for Unity 2022.3 with the built-in render pipeline. The rig, face and both 
 
 ## Using it
 
-1. Copy the three files in [`unity/`](../unity) into your project's `Assets`.
+1. Copy the files in [`unity/`](../unity) into your project's `Assets`.
 2. In Blender, open the **TBRB** tab, then **Unity / VRChat export > Export a Beatle**. Pick the Beatle, outfit and instrument, and export to a folder inside `Assets`. The PS3 folder is optional.
 3. In Unity, select the new folder and use *TBRB > Build Selected Avatar (Xbox look)* or *(PS3 look)*.
 
@@ -12,14 +12,36 @@ You get a prefab with materials, a humanoid rig and, if the VRChat SDK is there,
 
 Building again resets the materials to the game's values, but never replaces an avatar prefab that already exists. Delete the prefab to have it remade.
 
+## Making him playable
+
+> **Still being tested.** In a live test in the Unity editor, the kit locking, every drum hit, the kick, the hi-hat, the chords and the hair worked. **Pin Feet didn't hold his feet yet**, and fixes for relocking the kit after Move Kit and for letting go of a chord haven't been tested. Nothing here has been tried inside VRChat.
+
+Select the same folder and use *TBRB > Make Playable*. It makes a second prefab, `<name>_play`, which is a variant of the avatar's prefab, so changes you make to the avatar show up in it too. This needs the VRChat SDK.
+
+**Drums**
+- The kit appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
+- Hit a drum or cymbal with either stick and it reacts with the game's own animation. Resting a stick on a drum doesn't count.
+- Right fist kicks. Left fist closes the hi-hat.
+- **Pin Feet** keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
+
+**Guitars and bass**
+- Strapped on where the game has it. Grab the neck and it pivots on its body, and it can be posed.
+- **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
+- **Pick Hand** holds a pick.
+
+**Hair** gets PhysBones, on the bones the game uses.
+
+How the drums know where they are: each head and cymbal is measured from the kit's own mesh (middle, tilt and size). A drum gets a ball whose top just clears the head. A cymbal gets two flat strips across the drummer's side, because a ball that wide would also reach the drums below it.
+
 ## What comes out
 
 - **Body:** head, hands, eyes and anything else the mouth moves (moustaches, beards, sideburns), because VRChat only plays visemes on one mesh. Shape keys: `vrc.v_*`, `Blink`, and each of the game's own face shapes as `tbrb_*`.
 - **Eyelid bones:** `LeftEyelidUpper`, `LeftEyelidLower` and the right-hand pair, so lids can be adjusted by hand. The other face bones are merged into the head.
 - **Resting face:** the skeleton's own pose, except for George. His skeleton has half-shut eyes, and the game's `Base` clip opens them by 42 degrees, so that clip is used for him. The others' `Base` clips were made for a slightly different head size and would warp their faces.
 - **Outfit:** the rest of the clothes and the hair. Hair and scarf bones are kept, ready for PhysBones.
-- **Guitars:** one `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`. Put a PhysBone on it and you can grab the neck and pivot the guitar on its body. No PhysBone is added for you.
-- **Drums:** the kit with the game's own bones.
+- **Guitars:** one `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.
+- **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: Ringo's legs, seated with his feet on the pedals.
+- **poses.fbx, refs.fbx:** hand shapes as clips, and where the guitar and sticks sit on him.
 
 ## Visemes
 

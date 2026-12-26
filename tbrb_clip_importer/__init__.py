@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 4, 0),
+    "version": (2, 5, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -2346,6 +2346,22 @@ def viseme_poses(arm):
         else:
             poses[target] = e
     return poses, neutral
+
+
+def fitting_neutral(neutral):
+    """The set's Base clip is the game's resting face, but only George's was made for his own skeleton: it opens his
+    eyelids 42 degrees. The others' sit on a slightly different head size (nearly every bone is moved) and warp the face"""
+    return bool(neutral) and sum(Vector(v).length > 0.1 for v in neutral['loc'].values()) <= 3
+
+
+def import_visemes(arm, path, log=print):
+    """the viseme set, with its resting face (VISEME_Base) kept only where it fits this Beatle's skeleton"""
+    bpy.ops.import_scene.tbrb_viseme_set(filepath=path, neutral_from_base=True)
+    if fitting_neutral(viseme_poses(arm)[1]):
+        log("  resting face: the game's own (eyelids and all)")
+        return
+    for a in [a for a in bpy.data.actions if a.get('milo_viseme_neutral') and a.get('milo_viseme_armature') == arm.name]:
+        bpy.data.actions.remove(a)
 
 
 def blend_visemes(active):
@@ -8125,7 +8141,7 @@ def build_member(member, char, prefs, opts, scene_coll, log):
     if opts.get('visemes', True) and os.path.exists(vis):
         _activate(arm)
         try:
-            bpy.ops.import_scene.tbrb_viseme_set(filepath=vis)
+            import_visemes(arm, vis, log)
         except Exception as e:
             log("%s: viseme import failed (%s)" % (member, e))
     arm['tbrb_outfit'] = outfit or ''

@@ -24,7 +24,7 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 #endif
 
 [InitializeOnLoad]
-public static class TBRBAvatarBuilder
+public static partial class TBRBAvatarBuilder
 {
     [Serializable] class Mat
     {
@@ -34,8 +34,8 @@ public static class TBRBAvatarBuilder
         public float detailTiling, detailStrength, deNormal, specPower, rimPower, alphaThreshold;
         public bool rimAlways, cull, transparent, alphaCut;
     }
-    [Serializable] class Part { public string mesh; public Mat[] materials; public string[] shapes; public int triangles; public bool rigged; }
-    [Serializable] class Manifest { public string name, member, outfit, instrument; public bool hasPS3; public Part avatar, prop; }
+    [Serializable] class Part { public string mesh; public Mat[] materials; public string[] shapes; public int triangles; public bool rigged; public KitPlay play; }
+    [Serializable] class Manifest { public string name, member, outfit, instrument; public bool hasPS3; public Part avatar, prop; public Play play; }
 
     static readonly string[] Visemes = { "sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou" };
     const string StageParam = "TBRB/StageLights";
@@ -257,6 +257,7 @@ public static class TBRBAvatarBuilder
             var pi = (ModelImporter)AssetImporter.GetAtPath(pf);
             Remap(pi, Materials(dir, man.prop, ps3));
             pi.animationType = ModelImporterAnimationType.Generic;      // "None" would drop the weights
+            if (HasTakes(man)) KitTakes(pi);
             pi.SaveAndReimport();
             SavePrefab(pf, dir + "/" + man.instrument + ".prefab", null);
         }
@@ -308,9 +309,9 @@ public static class TBRBAvatarBuilder
         return a;
     }
 
-    static AnimatorController StageController(GameObject go, string dir)
+    static AnimatorController StageController(GameObject go, string dir, string file = "/VRChat/FX.controller")
     {
-        string path = dir + "/VRChat/FX.controller";
+        string path = dir + file;
         AssetDatabase.DeleteAsset(path);
         var ac = AnimatorController.CreateAnimatorControllerAtPath(path);
         ac.AddParameter(StageParam, AnimatorControllerParameterType.Float);
@@ -429,12 +430,14 @@ public static class TBRBAvatarBuilder
         if (!Directory.Exists(home)) return;
         foreach (var f in Directory.GetDirectories(home))
         {
-            string flag = Path.Combine(f, "Preview~/run.txt");
-            if (!File.Exists(flag)) continue;
+            string flag = Path.Combine(f, "Preview~/run.txt"), play = Path.Combine(f, "Preview~/play.txt");
+            if (!File.Exists(flag) && !File.Exists(play)) continue;
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) { EditorApplication.delayCall += RunIfAsked; return; }
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            File.Delete(flag);
-            Test(Home + "/" + Path.GetFileName(f));
+            if (File.Exists(flag)) { File.Delete(flag); Test(Home + "/" + Path.GetFileName(f)); }
+#if VRC_SDK_VRCSDK3
+            if (File.Exists(play)) { File.Delete(play); TestPlay(Home + "/" + Path.GetFileName(f)); }
+#endif
         }
     }
 

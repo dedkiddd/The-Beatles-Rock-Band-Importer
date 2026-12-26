@@ -52,6 +52,7 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 
 **Unity / VRChat export** (new, still being tested)
 - One Beatle in any outfit, with a humanoid rig, the 15 VRChat visemes, blinking and an instrument
+- Drums you can play with contacts, feet pinned to the pedals, guitars you can grab, and the game's chord shapes
 - The game's own character shader rebuilt for Unity, with an Xbox 360 look and a PS3 look
 - How to use it: [Unity and VRChat avatars](docs/unity-avatars.md)
 

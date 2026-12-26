@@ -230,12 +230,10 @@ def _coords(obs, context):
 
 
 def _fitting_neutral(neutral, log):
-    """The set's Base clip is the game's resting face, but only George's was made for his own skeleton: it opens his
-    eyelids 42 degrees. The others' sit on a slightly different head size (nearly every bone is moved) and warp the face"""
+    """the game's resting face, where it fits (see fitting_neutral in __init__.py)"""
     if not neutral:
         return None
-    moved = [b for b, v in neutral['loc'].items() if Vector(v).length > 0.1]
-    if len(moved) > 3:
+    if not _core().fitting_neutral(neutral):
         return None
     lids = [math.degrees(Quaternion(q).angle) for b, q in neutral['quat'].items() if 'lid' in b]
     log("  resting face from the game's Base clip (eyelids turned %.0f degrees)" % max(lids, default=0))
@@ -316,7 +314,7 @@ def _join(obs, name):
     return o
 
 
-def _fbx(path, obs):
+def _fbx(path, obs, anim=False):
     import contextlib, io
     for x in bpy.context.selected_objects:
         x.select_set(False)
@@ -326,7 +324,9 @@ def _fbx(path, obs):
     with contextlib.redirect_stdout(io.StringIO()):
         bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'ARMATURE', 'MESH'},
                                  apply_scale_options='FBX_SCALE_ALL', bake_space_transform=False, mesh_smooth_type='OFF',
-                                 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', use_armature_deform_only=False)
+                                 add_leaf_bones=False, bake_anim=anim, bake_anim_use_nla_strips=True,
+                                 bake_anim_use_all_actions=False, bake_anim_use_all_bones=False, bake_anim_force_startend_keying=True,
+                                 bake_anim_simplify_factor=0.0, path_mode='STRIP', use_armature_deform_only=False)
 
 
 def _material_names(obs):
@@ -500,7 +500,10 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log):
             for b in ad.bones:
                 b.name = _short(b.name)
             out = [_join([_new_mesh(o, None, None, turn, vmap, ao, coll) for o in ms], 'Kit')]
-            _fbx(os.path.join(folder, inst + '.fbx'), [ao] + out)
+            from . import unity_play
+            play = unity_play.kit_play(context, char, arm, ao, out[0], coll, log)
+            bones = {'play': play} if play else {}
+            _fbx(os.path.join(folder, inst + '.fbx'), [ao] + out, anim=bool(play))
         else:
             out = []
             for o in ms:
@@ -542,13 +545,15 @@ def export_avatar(context, root, member, outfit, instrument, out_dir, ps3_root='
     tx = Textures(os.path.join(folder, 'Textures'), log)
     prev = context.window.scene
     sc = bpy.data.scenes.new('_tbrb_unity')
-    before = {k: set(getattr(bpy.data, k)) for k in ('objects', 'meshes', 'armatures', 'materials', 'images', 'collections')}
+    before = {k: set(getattr(bpy.data, k)) for k in ('objects', 'meshes', 'armatures', 'materials', 'images', 'collections', 'actions')}
     context.window.scene = sc
     try:
         man = {'format': 1, 'name': name, 'member': member, 'outfit': outfit, 'instrument': instrument or '',
                'hasPS3': bool(ps3), 'avatar': export_beatle(context, char, member, outfit, folder, tx, ps3, log)}
         if instrument:
             man['prop'] = export_instrument(context, char, instrument, folder, tx, ps3, log)
+            from . import unity_play
+            man['play'] = unity_play.export_play(context, char, member, instrument, folder, man['prop'], log)
         with open(os.path.join(folder, 'manifest.json'), 'w') as f:
             json.dump(man, f, indent=1)
     finally:
@@ -556,7 +561,7 @@ def export_avatar(context, root, member, outfit, instrument, out_dir, ps3_root='
             bpy.ops.object.mode_set(mode='OBJECT')
         context.window.scene = prev
         bpy.data.scenes.remove(sc)
-        for k in ('objects', 'collections', 'meshes', 'armatures', 'materials', 'images'):
+        for k in ('objects', 'collections', 'meshes', 'armatures', 'materials', 'images', 'actions'):
             for x in [x for x in getattr(bpy.data, k) if x not in before[k]]:
                 getattr(bpy.data, k).remove(x)
     return folder, man
