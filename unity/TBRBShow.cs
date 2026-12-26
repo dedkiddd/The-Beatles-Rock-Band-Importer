@@ -16,11 +16,14 @@ public class TBRBShow : UdonSharpBehaviour
     public GameObject[] looks;
     public string[] lookNames;
     public Camera film;
+    public RenderTexture filmPicture;
     public UdonSharpBehaviour lightsButton, moodButton, lookButton, closeButton;
     float _dark, _mood = 1; int _idDark, _idMood, _idFlat; bool _shoot;
 
     void Start()
     {
+        // VRChat's thumbnail tool points every camera in the scene at its own picture, this one included
+        if (film != null && filmPicture != null) film.targetTexture = filmPicture;
         _idDark = VRCShader.PropertyToID("_UdonTBRBDark"); _idMood = VRCShader.PropertyToID("_UdonTBRBMood"); _idFlat = VRCShader.PropertyToID("_UdonTBRBFlat");
         _dark = lights; _mood = mood; Tell(); Names(); Looks();
     }

@@ -30,7 +30,7 @@ public static class TBRBWorldBuilder
 
     public const string Home = "Assets/TBRB Worlds";
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
-    public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public GameObject world; public List<Renderer> real = new List<Renderer>(); }
+    public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public Pose? switches; public GameObject world; public List<Renderer> real = new List<Renderer>(); public List<Vector3> crew = new List<Vector3>(); }
     public static Action<Built> After; static Built built;
     public static StringBuilder log = new StringBuilder();
     public static Action<string> Step = s => { };                         // told what's about to happen, so a crash can be traced
@@ -64,7 +64,19 @@ public static class TBRBWorldBuilder
         mi.importNormals = ModelImporterNormals.Import; mi.importTangents = ModelImporterTangents.CalculateMikk; mi.isReadable = false; mi.meshCompression = ModelImporterMeshCompression.Off;
         if (EditorUtility.IsDirty(mi) || mi.materialImportMode != ModelImporterMaterialImportMode.None || AssetDatabase.WriteImportSettingsIfDirty(dir + "/set.fbx")) mi.SaveAndReimport();
 
-        Step("new scene"); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        // Building again swaps only the set. The rest of the scene stays: the VRCWorld with its world ID, the camera, anything added by hand
+        string path = dir + "/" + venue + "_test.unity"; Pose? put = null; Scene scene; bool again = File.Exists(Path.GetFullPath(path));
+        if (again)
+        {
+            Step("open the scene"); scene = SceneManager.GetActiveScene().path == path ? SceneManager.GetActiveScene() : EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            foreach (var g in scene.GetRootGameObjects().Where(g => g.name == venue + " set").ToArray())
+            {
+                // switches somebody dragged to a better place stay there
+                var w = g.transform.Find("Switches"); if (w && Defaults.All(d => Vector3.Distance(d, w.localPosition) > .02f)) put = new Pose(w.localPosition, w.localRotation);
+                UnityEngine.Object.DestroyImmediate(g);
+            }
+        }
+        else { Step("new scene"); scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
         var root = new GameObject(venue + " set").transform;
         var set = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/set.fbx"));
         PrefabUtility.UnpackPrefabInstance(set, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -78,7 +90,7 @@ public static class TBRBWorldBuilder
             Material m; if (!mats.TryGetValue(mn, out m)) { Log("MISSING material " + mn); continue; }
             r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.OccluderStatic);
-            if (new[] { "stage_area_no", "stage_platform", "stage_arrows", "sullivan_wall", "floor_default", "09_-_Default_balcony", "Material_122" }.Any(mn.StartsWith)) r.gameObject.AddComponent<MeshCollider>();
+            if (!mn.StartsWith("stage_wires")) r.gameObject.AddComponent<MeshCollider>();       // everything but the cables on the floor
         }
         UnityEngine.Object.DestroyImmediate(set);
         foreach (var hidden in new[] { "Control room", "TV shop" }) { Transform t; if (rooms.TryGetValue(hidden, out t)) t.gameObject.SetActive(false); }    // the intro's two little rooms
@@ -89,13 +101,17 @@ public static class TBRBWorldBuilder
 
         RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = Color.black; RenderSettings.fog = false;
         RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom; RenderSettings.reflectionIntensity = 0;
+        var had = scene.GetRootGameObjects().FirstOrDefault(g => g.GetComponentsInChildren<Component>(true).Any(c => c && c.GetType().Name == "VRCSceneDescriptor"));
         var world = AssetDatabase.FindAssets("VRCWorld t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/VRCWorld.prefab"));
-        if (world != null) { var w = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); built.world = w; w.transform.SetPositionAndRotation(new Vector3(0, .05f, 8.2f), Quaternion.Euler(0, 180, 0)); }
+        if (had) built.world = had;
+        else if (world != null) { built.world = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); built.world.transform.SetPositionAndRotation(new Vector3(0, .05f, 8.2f), Quaternion.Euler(0, 180, 0)); }
         else Log("VRChat's VRCWorld prefab wasn't found: add it by hand");
-        var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.transform.position = new Vector3(0, 1.6f, 9.5f); cam.transform.rotation = Quaternion.Euler(3, 180, 0); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.fieldOfView = 60;
+        var cam = scene.GetRootGameObjects().Where(g => g.CompareTag("MainCamera")).Select(g => g.GetComponent<Camera>()).FirstOrDefault(c => c);
+        if (!cam) { cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.transform.position = new Vector3(0, 1.6f, 9.5f); cam.transform.rotation = Quaternion.Euler(3, 180, 0); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.fieldOfView = 60; }
 
-        built.main = cam; cam.allowHDR = false; built.looks = Looks(dir, man, root); Step("switches"); if (After != null) After(built); else Log("no switches: UdonSharp isn't here");
-        string path = dir + "/" + venue + "_test.unity"; EditorSceneManager.SaveScene(scene, path);
+        Solid(man, root);
+        built.main = cam; built.switches = put; cam.allowHDR = false; built.looks = Looks(dir, man, root); Step("switches"); if (After != null) After(built); else Log("no switches: UdonSharp isn't here");
+        EditorSceneManager.SaveScene(scene, path);
         Probes(man, root); Step("save"); EditorSceneManager.SaveScene(scene, path);
         int n = root.GetComponentsInChildren<MeshRenderer>().Length;
         Log(venue + ": " + n + " objects showing, " + root.GetComponentsInChildren<MeshRenderer>().Select(x => x.sharedMaterial).Distinct().Count() + " materials, " + root.GetComponentsInChildren<MeshFilter>().Sum(f => (long)f.sharedMesh.GetIndexCount(0) / 3) + " triangles, " + UnityEngine.Object.FindObjectsOfType<Light>().Length + " Unity lights");
@@ -205,6 +221,37 @@ public static class TBRBWorldBuilder
         r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; EditorUtility.SetDirty(mat); return g;
     }
 
+    // where the switches have been put by default: now on the wall at the side of the stage, out of the picture
+    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f) };
+
+    // What the set's own thin meshes can't do for players: walls you can't slip through, a firm floor under the stage, solid
+    // cameramen, and slopes up from the seats and onto the riser (the game never needed steps). All invisible.
+    static void Solid(Manifest man, Transform root)
+    {
+        var home = new GameObject("Player walls (invisible)").transform; home.SetParent(root, false);
+        Action<string, Vector3, Vector3, Vector3> box = (name, from, to, turn) =>
+        {
+            var g = new GameObject(name); g.transform.SetParent(home, false); g.transform.localPosition = (from + to) / 2; g.transform.localRotation = Quaternion.Euler(turn); g.AddComponent<BoxCollider>().size = to - from; g.isStatic = true;
+        };
+        if (man.venue != "sullivan") return; var no = Vector3.zero;
+        foreach (int s in new[] { -1, 1 })
+        {
+            string side = s < 0 ? " right" : " left"; Func<float, float, float, float, float, float, Vector3[]> at = (x0, x1, y0, y1, z0, z1) => new[] { new Vector3(Mathf.Min(s * x0, s * x1), y0, z0), new Vector3(Mathf.Max(s * x0, s * x1), y1, z1) };
+            var b = at(13.7f, 14.7f, -2, 14, -8, 9.5f); box("Stage side" + side, b[0], b[1], no); b = at(21, 22, -2, 14, 8.5f, 39); box("Hall side" + side, b[0], b[1], no); b = at(13.7f, 22, -2, 14, 8.6f, 9.6f); box("Hall front" + side, b[0], b[1], no);
+            // beside the walkway: 0.9 m up over 2 m
+            float rise = .9f, run = 2f, thick = .2f, a = Mathf.Atan2(rise, run), len = Mathf.Sqrt(rise * rise + run * run); var mid = new Vector3(s * (2.3f + run / 2), -rise / 2, 10.9f) - new Vector3(s * Mathf.Sin(a), Mathf.Cos(a), 0) * thick / 2; var half = new Vector3(len, thick, 1.6f) / 2;
+            box("Way up from the seats" + side, mid - half, mid + half, new Vector3(0, 0, -s * a * Mathf.Rad2Deg));
+        }
+        {
+            // and onto Ringo's riser, from behind
+            float rise = .76f, run = 1.4f, thick = .2f, t = Mathf.Atan2(rise, run), len = Mathf.Sqrt(rise * rise + run * run); var mid = new Vector3(.2f, .2f + rise / 2, -.1f - run / 2) - new Vector3(0, Mathf.Cos(t), -Mathf.Sin(t)) * thick / 2; var half = new Vector3(1, thick, len) / 2;
+            box("Way up to the drums", mid - half, mid + half, new Vector3(-t * Mathf.Rad2Deg, 0, 0));
+        }
+        box("Behind the stage", new Vector3(-14.7f, -2, -8), new Vector3(14.7f, 14, -7), no); box("Back of the hall", new Vector3(-22, -2, 37.8f), new Vector3(22, 14, 38.8f), no);
+        box("Stage floor", new Vector3(-13.6f, -.8f, -7), new Vector3(13.6f, -.03f, 8.4f), no); box("Hall floor", new Vector3(-22, -1.9f, 8.5f), new Vector3(22, -.95f, 38.8f), no);
+        foreach (var p in built.crew) { var g = new GameObject("Cameraman"); g.transform.SetParent(home, false); g.transform.localPosition = p + Vector3.up * .9f; var c = g.AddComponent<CapsuleCollider>(); c.height = 1.8f; c.radius = .25f; g.isStatic = true; }
+    }
+
     // film looks: one full-screen square each, off until a button turns it on
     static GameObject[] Looks(string dir, Manifest man, Transform root)
     {
@@ -282,7 +329,7 @@ public static class TBRBWorldBuilder
         };
         Func<IEnumerable<int>, Bounds> around = who => { var b = new Bounds((Vector3)place[who.First()] + Vector3.up, Vector3.zero); foreach (int i in who) b.Encapsulate((Vector3)place[i] + Vector3.up); b.Expand(3); return b; };
         var all = Enumerable.Range(0, kind.Length); var vs = new List<Vtx>(); var ts = new List<int>();
-        if (c.girls == 0) { foreach (int i in all) Merge(vs, ts, models[kind[i]], i); Draw(home, c.name, dir, vs.ToArray(), ts.ToArray(), around(all), mat("", "_CREW")); Log(c.name + ": " + kind.Length + " people, " + ts.Count / 3 + " triangles"); return; }
+        if (c.girls == 0) { built.crew.AddRange(place.Select(p => (Vector3)p)); foreach (int i in all) Merge(vs, ts, models[kind[i]], i); Draw(home, c.name, dir, vs.ToArray(), ts.ToArray(), around(all), mat("", "_CREW")); Log(c.name + ": " + kind.Length + " people, " + ts.Count / 3 + " triangles"); return; }
 
         // the film: 8 girls from 12 sides, shot out of sight below the hall by a small flat camera
         const int Sides = 12; const float W = 1.6f, H = 2.4f; int each = models.Count / c.girls;

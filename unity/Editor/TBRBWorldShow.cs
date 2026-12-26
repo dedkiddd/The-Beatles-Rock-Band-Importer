@@ -34,24 +34,26 @@ public static class TBRBWorldShow
 
     static void Add(TBRBWorldBuilder.Built b)
     {
-        // players take their view distance from this camera
+        // players take their view distance from this camera. VRChat's thumbnail tool leaves it drawing into the thumbnail
+        if (b.main.targetTexture && b.main.targetTexture.name == "ThumbnailCapture") b.main.targetTexture = null;
         if (b.world != null)
         {
             var d = b.world.GetComponentsInChildren<Component>(true).FirstOrDefault(c => c && c.GetType().Name == "VRCSceneDescriptor"); var so = d ? new SerializedObject(d) : null; var r = so == null ? null : so.FindProperty("ReferenceCamera");
-            if (r != null) { r.objectReferenceValue = b.main.gameObject; so.ApplyModifiedPropertiesWithoutUndo(); } else TBRBWorldBuilder.Log("PROBLEM: no ReferenceCamera on the VRCWorld, so players get VRChat's own camera settings");
+            if (r != null) { r.objectReferenceValue = b.main.gameObject; for (var n = so.FindProperty("NetworkIDs"); n != null; n = null) for (int i = n.arraySize - 1; i >= 0; i--) { var o = n.GetArrayElementAtIndex(i).FindPropertyRelative("gameObject"); if (o != null && !o.objectReferenceValue) n.DeleteArrayElementAtIndex(i); }
+                so.ApplyModifiedPropertiesWithoutUndo(); } else TBRBWorldBuilder.Log("PROBLEM: no ReferenceCamera on the VRCWorld, so players get VRChat's own camera settings");
         }
 
         // ---- the switches
         Programs();
-        var desk = new GameObject("Switches").transform; desk.SetParent(b.root, false); desk.localPosition = new Vector3(-3.2f, 1.15f, 8.6f); desk.localRotation = Quaternion.Euler(0, -90, 0);
-        var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); show.looks = b.looks; show.look = b.looks.Length; show.lookNames = new[] { "colour film", "black and white TV" }; show.film = b.film;
+        var desk = new GameObject("Switches").transform; desk.SetParent(b.root, false); desk.localPosition = b.switches.HasValue ? b.switches.Value.position : TBRBWorldBuilder.Defaults[0]; desk.localRotation = b.switches.HasValue ? b.switches.Value.rotation : Quaternion.Euler(0, -90, 0); desk.localScale = Vector3.one * 1.5f;
+        var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); show.looks = b.looks; show.look = b.looks.Length; show.lookNames = new[] { "colour film", "black and white TV" }; show.film = b.film; show.filmPicture = b.film ? b.film.targetTexture : null;
         var pic = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/Buttons.mat", "TBRB/Set"); pic.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(TBRBWorldBuilder.Home + "/TBRBButtons.png")); pic.SetFloat("_Lit", 0); pic.DisableKeyword("_LIT"); pic.SetFloat("_Cull", 0);
         var press = new[] { "NextLights", "NextMood", "NextLook", "NextClose" }; var made = new TBRBButton[4];
         for (int i = 0; i < 4; i++)
         {
-            float x = (i - 1.5f) * .46f; var v = new List<Vector3> { new Vector3(-.2f, -.1f, 0), new Vector3(.2f, -.1f, 0), new Vector3(-.2f, .1f, 0), new Vector3(.2f, .1f, 0) }; float top = 1 - i * .25f;
+            float x = (i % 2 - .5f) * .44f, y = (.5f - i / 2) * .24f; var v = new List<Vector3> { new Vector3(-.2f, -.1f, 0), new Vector3(.2f, -.1f, 0), new Vector3(-.2f, .1f, 0), new Vector3(.2f, .1f, 0) }; float top = 1 - i * .25f;
             var uv = new List<Vector2> { new Vector2(0, top - .25f), new Vector2(1, top - .25f), new Vector2(0, top), new Vector2(1, top) };
-            var g = TBRBWorldBuilder.Put(b.dir, desk, "Button " + press[i].Substring(4), v, uv, new List<int> { 0, 2, 1, 1, 2, 3 }, null, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), pic); g.transform.localPosition = new Vector3(x, 0, 0);
+            var g = TBRBWorldBuilder.Put(b.dir, desk, "Button " + press[i].Substring(4), v, uv, new List<int> { 0, 2, 1, 1, 2, 3 }, null, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), pic); g.transform.localPosition = new Vector3(x, y, 0);
             var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
             made[i] = g.AddUdonSharpComponent<TBRBButton>(); made[i].show = show; made[i].press = press[i]; UdonSharpEditorUtility.CopyProxyToUdon(made[i]);
         }

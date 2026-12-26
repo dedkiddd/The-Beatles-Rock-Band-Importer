@@ -15,6 +15,10 @@ Work in progress: Ed Sullivan is the first one. PC only.
 
 **Film looks.** The game's colour matrix for the venue, colour or black and white, as one full-screen draw that exists only while it's on (`TBRBLook.shader`). It isn't Unity's post-processing: the empty layer alone took 2 ms on an RX 550, and HDR 16 ms at 1440p. Nothing here needs HDR.
 
-**Reflections.** The mics, stands and glass use the game's cube map times the ambient light.
+**Reflections.** The mics, stands and glass use the game's cube map times the ambient light. That is faint, so `_ReflectAmount` on the material turns it up: 1 is the game, 2.5 is the default here. A rebuild leaves it alone.
+
+**Players.** Everything but the floor cables has a mesh collider. Invisible boxes back the walls and floors, and invisible slopes lead from the seats to the stage and onto the riser. The switches are on the side wall. Drag `Switches` anywhere and a rebuild keeps it there.
+
+**Building again** replaces only `<venue> set`. The VRCWorld with its world ID, the spawn, the camera and anything added outside the set stay. VRChat's thumbnail tool points every camera in the scene at its own picture, so `TBRBShow` gives the crowd's film camera its picture back when the world starts.
 
 Not done: the game's bloom, film grain and smoke; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.

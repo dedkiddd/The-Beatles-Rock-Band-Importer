@@ -12,6 +12,7 @@ Shader "TBRB/Set"
         _GlowMap ("Glow map", 2D) = "black" {}
         [NoScaleOffset] _Cube ("Reflection", Cube) = "black" {}
         [Toggle(_REFLECT)] _Reflect ("Reflects", Float) = 0
+        _ReflectAmount ("Reflection strength (the game: 1)", Range(0, 6)) = 2.5
         _Shine ("Shine colour", Color) = (0,0,0,1)
         _Power ("Shine power", Float) = 10
         _Rim ("Rim colour", Color) = (0,0,0,1)
@@ -61,7 +62,7 @@ Shader "TBRB/Set"
 
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
-            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright;
+            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -137,7 +138,7 @@ Shader "TBRB/Set"
                     TBRBSurface s = Surface(N); s.specular *= sm.rgb; s.power *= sm.a;
                     All(s, i.wpos, V, true, diff, spec, rim);
                     #if defined(_REFLECT)
-                        refl = LinearToGammaSpace(texCUBE(_Cube, reflect(-V, N)).rgb) * amb;       // the game's: the picture times the ambient light
+                        refl = LinearToGammaSpace(texCUBE(_Cube, reflect(-V, N)).rgb) * amb * _ReflectAmount;       // the game's: the picture times the ambient light
                     #endif
                 #else
                     TBRBSurface s = Surface(N); diff = i.diff; spec = i.spec * sm.rgb; rim = i.rim;
