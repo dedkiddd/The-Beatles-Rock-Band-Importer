@@ -28,3 +28,17 @@ When the flag says sit, a guitarist uses the `sit` clip group of his `guitar_dre
 
 ## Leaning in to the mic
 Each Beatle's rig has a `mic.ikhead` that bends the spine and head so his mouth reaches the mic, driven by `sing_<member>`.
+
+## Showing and hiding set pieces
+An `EventTrigger` (rev 12) holds, in order: its anims, its sounds, a list of names to **show**, then a list of names to **hide** (each with a delay). I Am the Walrus is built on this: `walrus_clouds` shows `clouds.grp` and hides the wall, tunnel, waves and bullseye groups. A piece is only visible while it and every group it's in are showing.
+
+## Backdrops that follow the camera
+The Walrus clouds, waves, tunnels and bullseyes are groups whose parent is `world.cam`, so they move with the game's camera and always fill the view. Their positions in the file are just where that camera was when the set was saved. The importer hangs them on the current shot's camera, 20 times farther away and 20 times bigger, so they look the same but stay behind the band. Each is lit as if it were still next to its own light.
+
+An `Environ` can also carry its own color matrix. The Walrus backdrops use one that pushes the colors much harder.
+
+## Fur
+Two of the materials in John's walrus suit point to a `Fur` object: number of layers, thickness in inches, then curl and tint settings. The game draws the suit again for each layer, a bit further out each time, and the texture's alpha decides where the strands are. The importer does the same with geometry nodes, without the curl or the wind.
+
+## Song info
+Each song's milo holds a `P9SongPref` object with its venue, sets, outfits, instruments, tempo and camera style, plus the four `.lipsync` files. The importer reads them from there, so songs don't need to be unpacked first.

@@ -1,8 +1,8 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 2, 1),
-    "blender": (3, 0, 0),
+    "version": (2, 3, 0),
+    "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
     "category": "Import-Export",
@@ -18,8 +18,8 @@ bl_info = {
 #   Bones a clip doesn't key stay at their rest pose. Each clip becomes one Action (30 fps, frame 1 = clip start).
 
 import struct
-import contextlib
 import zlib
+import types
 import sys
 import fnmatch
 import math
@@ -33,6 +33,17 @@ POS_SCALE = 1300 / 32767.0
 ROTZ_SCALE = 20 / 32767.0
 
 
+# ------------------------------------------------------------------ Milo Toolset (jimmyeatwaffles' add-on)
+def milo_tool(name):
+    """a module of the installed Milo Toolset, whatever its folder is called (GitHub's zip makes it milotoolset-main)"""
+    m = sys.modules.get('milotoolset-main.' + name)
+    if m is None:
+        for k in list(sys.modules):
+            if k.endswith('.' + name) and 'milotoolset' in k.lower().replace('_', '').replace('-', '').replace(' ', ''):
+                return sys.modules[k]
+    return m
+
+
 # ------------------------------------------------------------------ milo container
 def milo_unpack(data):
     magic, off, nb, mx = struct.unpack('<IIII', data[:16])
@@ -40,19 +51,21 @@ def milo_unpack(data):
     o = off
     out = []
     for s in sizes:
+        packed = magic != 0xCABEDEAF and not (magic == 0xCDBEDEAF and s >> 24)
         s &= 0x00FFFFFF
         blk = data[o:o + s]
         o += s
-        done = False
-        for b in ((blk[4:],) if magic == 0xCBBEDEAF else ()) + (blk,):
+        best = None
+        # some milos put the block's unpacked size (4 bytes) in front of it. Read at the wrong place a block can
+        # still "unpack" to a few junk bytes, so the longer of the two readings is the real one
+        for b in ((blk, blk[4:]) if packed else ()):
             try:
-                out.append(zlib.decompress(b, -15))
-                done = True
-                break
+                r = zlib.decompress(b, -15)
+                if best is None or len(r) > len(best):
+                    best = r
             except Exception:
                 pass
-        if not done:
-            out.append(blk)
+        out.append(blk if best is None else best)
     return b''.join(out)
 
 
@@ -539,14 +552,37 @@ def read_midi(path):
     return out
 
 
+def _counted_keys(body, o):
+    """a symbol track read by its own key count. Tracks can start a little before the song (I Am the Walrus: frame -8);
+    those keys are what is on at frame 0"""
+    best = []
+    for start in range(o + 4, min(o + 64, len(body) - 8)):
+        n, = struct.unpack('>I', body[start - 4:start])
+        if not 1 <= n <= 5000:
+            continue
+        q, ks = start, []
+        while len(ks) < n and q + 8 <= len(body):
+            k, = struct.unpack('>I', body[q:q + 4])
+            v = body[q + 4:q + 4 + k] if k <= 64 else None
+            if v is None or not all(32 <= c < 127 for c in v) or q + 8 + k > len(body):
+                break
+            fr, = struct.unpack('>f', body[q + 4 + k:q + 8 + k])
+            if not -3000 < fr < 200000 or (ks and fr < ks[-1][1] - 0.01):
+                break
+            ks.append((v.decode(), fr)); q += 8 + k
+        if len(ks) == n > len(best) and any(v for v, _ in ks):
+            best = [(v, max(0.0, f)) for v, f in ks]
+    return best
+
+
 def director_props(body):
     """P9Director prop-anim keys -> {prop name: [(value, frame)]}"""
     out = {}
     for mm in re.finditer(rb'P9Director\x01\x00\x01', body):
         o = mm.end() + 8
         L, = struct.unpack('>I', body[o:o + 4]); name = body[o + 4:o + 4 + L].decode('latin1'); o += 4 + L
-        keys = []
-        for start in range(o, o + 64):
+        keys = _counted_keys(body, o)
+        for start in range(o, o + 64) if not keys else ():
             q = start; ks = []
             while q + 8 <= len(body):
                 n, = struct.unpack('>I', body[q:q + 4])
@@ -1616,11 +1652,93 @@ def song_file(song_dir, song, *rel):
     return os.path.join(song_dir, 'gen', *rel)
 
 
+_SONG_MILO = {}
+
+
+def song_milo_body(song_dir, song):
+    """the song's own .milo_xbox, unpacked (the last one is kept: every Beatle asks for it)"""
+    p = song_file(song_dir, song, song + '.milo_xbox')
+    if not os.path.exists(p):
+        # a .mid named differently from its folder / milo
+        for q in (song_file(song_dir, song, os.path.basename(song_dir) + '.milo_xbox'),):
+            if os.path.exists(q):
+                p = q
+    key = (p, os.path.getmtime(p))
+    if key not in _SONG_MILO:
+        body = milo_unpack(open(p, 'rb').read())
+        _SONG_MILO.clear(); _SONG_MILO[key] = body
+    return _SONG_MILO[key]
+
+
+def parse_song_pref(body):
+    """the song milo's P9SongPref object: the same facts song.json holds (venue, sets, outfits, instruments, tempo...)"""
+    for mk in re.finditer(re.escape(b'\x00\x00\x00\x14\x00\x00\x00\x02' + bytes(9)), body):
+        o = mk.end()
+
+        def u32():
+            nonlocal o
+            v, = struct.unpack_from('>I', body, o); o += 4
+            return v
+
+        def text():
+            nonlocal o
+            n = u32()
+            if n > 128 or not all(32 <= c < 127 for c in body[o:o + n]):
+                raise ValueError
+            v = body[o:o + n].decode(); o += n
+            return v
+
+        def texts():
+            n = u32()
+            if n > 64:
+                raise ValueError
+            return [text() for _ in range(n)]
+        try:
+            d = {'Venue': text(), 'MiniVenues': texts(), 'Scenes': texts()}
+            text()
+            d['DreamscapeOutfit'] = text(); d['StudioOutfit'] = text()
+            for w in ('George', 'John', 'Paul', 'Ringo'):
+                d[w + 'Instruments'] = texts()
+            for w in ('Tempo', 'SongClips', 'DreamscapeFont', 'GeorgeAmp', 'JohnAmp', 'PaulAmp', 'Mixer'):
+                d[w] = text()
+            cam = {1: 'kP9DreamSlow', 2: 'kP9DreamFast', 4: 'kP9DreamPsych'}.get(u32() >> 16)
+            d['DreamscapeCamera'] = cam or 'None'
+            d['LyricPart'] = text()
+        except (ValueError, struct.error):
+            continue
+        if d['Venue'] and body[o:o + 4] == b'\xad\xde\xad\xde':
+            return d
+    return {}
+
+
 def load_song_prefs(song_dir, song):
+    """song.json when the song was unpacked with p9songtool, else straight from the song's milo"""
     try:
-        return json.load(open(song_file(song_dir, song, 'song.json'))).get('Preferences', {})
+        p = json.load(open(song_file(song_dir, song, 'song.json'))).get('Preferences', {})
+        if p:
+            return p
+    except Exception:
+        pass
+    try:
+        return parse_song_pref(song_milo_body(song_dir, song))
     except Exception:
         return {}
+
+
+def song_lipsync(song_dir, song, member):
+    """<member>.lipsync's bytes: the unpacked file, else the same object out of the song's milo. None when neither"""
+    want = member + '.lipsync'
+    path = song_file(song_dir, song, 'lipsync', want)
+    if os.path.exists(path):
+        return open(path, 'rb').read()
+    try:
+        body = song_milo_body(song_dir, song)
+    except Exception:
+        return None
+    for t, n, c in milo_tree_entries(body):
+        if t == 'CharLipSync' and n == want:
+            return c
+    return None
 
 
 def find_root(path):
@@ -1651,7 +1769,7 @@ def plan_song(mid_path, member, opts, log):
     song = os.path.splitext(os.path.basename(mid_path))[0]
     prefs = load_song_prefs(song_dir, song)
     if not prefs:
-        log("no song.json found for %s (looked in gen/, gen/%s/, %s/gen/)" % (song, song, song))
+        log("no song info for %s: neither song.json nor a readable %s.milo_xbox in its gen folder" % (song, song))
     tempo = opts.get('tempo') or prefs.get('Tempo') or 'medium'
     venue = prefs.get('Venue', '')
     era = opts.get('era') or ('early' if venue in EARLY_VENUES else 'dream')
@@ -2006,7 +2124,7 @@ def plan_song(mid_path, member, opts, log):
         held_spans = sorted(sp for gi in guitar_info for sp in gi['spans'])
         hist.held = lambda t, _s=held_spans, _n=hist.no_inst: span_mask(_s, t, 0.2) * (
             1.0 - (span_mask(_n, t, 0.2) if _n else 0.0))
-    extra = {'song': song, 'lipsync': song_file(song_dir, song, 'lipsync', member + '.lipsync'),
+    extra = {'song': song, 'lipsync': song_lipsync(song_dir, song, member),
              'kind': kind, 'frets': [], 'fret_side': None, 'fret_offset': None,
              'segments': segs, 'guitars': guitar_info}
     all_frets = [(s, e, n - FRET_NOTE0) for s, e, n, v in notes if FRET_NOTE0 < n <= FRET_NOTE0 + 17]
@@ -2169,8 +2287,7 @@ LIPSYNC_FPS = 30.0
 WEIGHT_PREFIX = "viseme_"
 
 
-def parse_lipsync(path):
-    d = open(path, 'rb').read()
+def parse_lipsync(d):
     p = 0
 
     def u32():
@@ -2255,15 +2372,15 @@ def blend_visemes(active):
 
 
 class FaceTrack:
-    def __init__(self, arm, path, log):
+    def __init__(self, arm, data, log):
         self.ok = False
-        if not os.path.exists(path):
-            log("  lipsync: no %s" % os.path.basename(path)); return
+        if not data:
+            log("  lipsync: this song has none for him"); return
         self.poses, self.neutral = viseme_poses(arm)
         if not self.poses:
             log("  lipsync: found the file, but no VISEME_* actions in this .blend - import the viseme set "
                 "with milotoolset first"); return
-        names, frames = parse_lipsync(path)
+        names, frames = parse_lipsync(data)
         self.names = names
         cur = {}
         self.active = []
@@ -3256,7 +3373,11 @@ AUDIO_FOLDER = r"D:\Music\mogg"
 AUDIO_FRAME = 7
 
 
-def find_song_audio(folder, song):
+def find_song_audio(folder, song, song_dir=None):
+    if song_dir:                                    # next to the song's .mid counts too
+        p = find_song_audio(song_dir, song)
+        if p:
+            return p
     if not folder or not os.path.isdir(folder):
         return None
     want = song.lower()
@@ -3267,10 +3388,10 @@ def find_song_audio(folder, song):
     return None
 
 
-def add_song_audio(scene, song, folder, frame, log):
-    path = find_song_audio(folder, song)
+def add_song_audio(scene, song, folder, frame, log, song_dir=None):
+    path = find_song_audio(folder, song, song_dir)
     if not path:
-        log("  audio: no %s.mp3 in %s, none added" % (song, folder)); return None
+        log("  audio: no %s.mp3 next to the song's .mid or in %s, none added" % (song, folder)); return None
     se = scene.sequence_editor or scene.sequence_editor_create()
     strips = getattr(se, 'strips', None)
     if strips is None:
@@ -3294,7 +3415,7 @@ def add_song_audio(scene, song, folder, frame, log):
 
 
 # ---------------------------------------------------------------- drumsticks
-#   drumsticks.fbx (shipped with the add-on): the game's drum_L-stick / drum_R-stick meshes, modelled in the space of
+#   The game's own drum_L-stick / drum_R-stick meshes (char/rigging/gen/drum.milo_xbox), modelled in the space of
 #   Ringo's bone_<side>-stick (the stick runs along Z, its tip where STICK_TIP says). Each mesh is parented to its stick
 #   bone so it follows the stick clips and the stick IK exactly.
 STICK_FBX = 'drumsticks.fbx'
@@ -3315,11 +3436,50 @@ def has_drumsticks(arm):
                for o in bpy.data.objects)
 
 
+def _pin_stick(arm, coll, o, side, stick, local):
+    for c in list(o.users_collection):
+        c.objects.unlink(o)
+    coll.objects.link(o)
+    o.parent = arm
+    o.parent_type = 'BONE'
+    o.parent_bone = stick
+    # bone parenting hangs a child off the bone's tail: undo that, so the mesh sits in the bone's own space
+    o.matrix_parent_inverse = Matrix.Translation((0.0, -arm.data.bones[stick].length, 0.0))
+    o.matrix_basis = local
+    o.name = '%s_%s-stick' % (arm.name.split('_')[0], side)
+
+
 def attach_drumsticks(arm, coll, log, game_root=None):
-    """import drumsticks.fbx and pin each stick onto Ringo's bone_<side>-stick"""
+    """put the game's drumsticks in Ringo's hands: each pinned onto his bone_<side>-stick"""
+    mi = milo_tool('mesh_importer')
+    src = os.path.join(game_root or '', 'char', 'rigging', 'gen', 'drum.milo_xbox')
+    if mi is not None and os.path.exists(src):
+        got = []
+        for n, ch, M, _, _ in (read_milo_set(src) or {}).get('meshes', ()):
+            side = next((sd for sd, nm in STICK_MESH.items() if n == nm + '.mesh'), None)
+            stick = find_bone(arm, 'bone_%s-stick' % side) if side else None
+            if not stick:
+                continue
+            try:
+                md = mi.parse_mesh_entry(ch, n)
+                lx = md.get('local_xfm') or [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+                o = mi.build_mesh_object(bpy.context, md, None, 'drum.milo_xbox')
+            except Exception as e:
+                log("  drumsticks: %s not read (%s)" % (n, e)); continue
+            _pin_stick(arm, coll, o, side, stick, _xfm_matrix([float(x) for x in lx])); got.append(o)
+            mat = bpy.data.materials.get('TBRB drumstick') or bpy.data.materials.new('TBRB drumstick')
+            mat.use_nodes = True; mat.diffuse_color = (0.72, 0.52, 0.30, 1.0)
+            b = next((x for x in mat.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+            if b:
+                b.inputs['Base Color'].default_value = (0.72, 0.52, 0.30, 1.0)      # (the game's have no texture: plain wood)
+                b.inputs['Roughness'].default_value = 0.6
+            o.data.materials.clear(); o.data.materials.append(mat)
+        if got:
+            log("  drumsticks: %s on %s" % (", ".join("%s -> %s" % (o.name, o.parent_bone) for o in got), arm.name))
+            return got
     path = find_stick_fbx(game_root)
     if not path:
-        log("  drumsticks: %s not found next to the add-on or in the game folder" % STICK_FBX); return []
+        log("  drumsticks: char/rigging/gen/drum.milo_xbox not found in the game folder, none added"); return []
     if not hasattr(bpy.ops.import_scene, 'fbx'):
         log("  drumsticks: the FBX importer add-on is off"); return []
     if bpy.context.object and bpy.context.object.mode != 'OBJECT':
@@ -3333,17 +3493,7 @@ def attach_drumsticks(arm, coll, log, game_root=None):
         stick = find_bone(arm, 'bone_%s-stick' % side) if side else None
         if o.type != 'MESH' or not stick:
             bpy.data.objects.remove(o); continue
-        local = o.matrix_world.copy()          # the FBX's own scale on the stick, in the stick bone's space
-        for c in list(o.users_collection):
-            c.objects.unlink(o)
-        coll.objects.link(o)
-        o.parent = arm
-        o.parent_type = 'BONE'
-        o.parent_bone = stick
-        # bone parenting hangs a child off the bone's tail: undo that, so the mesh sits in the bone's own space
-        o.matrix_parent_inverse = Matrix.Translation((0.0, -arm.data.bones[stick].length, 0.0))
-        o.matrix_basis = local
-        o.name = '%s_%s-stick' % (arm.name.split('_')[0], side)
+        _pin_stick(arm, coll, o, side, stick, o.matrix_world.copy())  # the FBX's own scale, in the stick bone's space
         for m in o.data.materials:
             if m and m.node_tree:
                 bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
@@ -5401,7 +5551,7 @@ class IMPORT_OT_tbrb_song(bpy.types.Operator, ImportHelper):
         extra = opts.get('_extra', {})
         face = None
         if self.lipsync:
-            face = FaceTrack(arm, extra.get('lipsync', ''), log)
+            face = FaceTrack(arm, extra.get('lipsync'), log)
             if not face.ok:
                 face = None
         try:
@@ -5516,7 +5666,7 @@ class IMPORT_OT_tbrb_song(bpy.types.Operator, ImportHelper):
         if self.audio:
             try:
                 add_song_audio(scene, song, bpy.path.abspath(self.audio_folder),
-                               self.start_frame + self.audio_frame - 1, log)
+                               self.start_frame + self.audio_frame - 1, log, os.path.dirname(os.path.abspath(self.filepath)))
             except Exception as e:
                 log("  audio failed: %s" % e)
         if MIC_LEAN:
@@ -5757,8 +5907,8 @@ def _inline_dir(body, inst_name):
 def build_venue_props(path, names, coll, log):
     """meshes (with their textures) of the named WorldInstances, from the venue's own shared directories:
     one object per instance base (mic_sullivan01 / 02 -> mic_sullivan.inst), returned as {base: [objects]}"""
-    mi = sys.modules.get('milotoolset-main.mesh_importer')
-    ti = sys.modules.get('milotoolset-main.texture_importer')
+    mi = milo_tool('mesh_importer')
+    ti = milo_tool('texture_importer')
     if mi is None:
         log("venue props: milotoolset's mesh importer isn't loaded")
         return {}
@@ -5814,7 +5964,6 @@ def build_venue_props(path, names, coll, log):
 
 
 # ---------------------------------------------------------------- dreamscape sets (abbey road, greenscreen scenes)
-SET_READER_HMX = True   # read set milos with an installed io_import_milo (exact; finds the props), else my own reader
 DREAM_SETS = True       # songs with dreamscape scenes: import their sets and show each where the song's scenetriggers
 #                         switch to it (Help! love: russr greenscreen, silhouette, abbey road, performance space 04)
 
@@ -5895,42 +6044,213 @@ def find_set_milo(root, name):
     return p
 
 
-# ---- the io_import_milo reader (alliwantisyou3471 / neotame4), used when it's installed: it walks a set milo
-#      object by object (inline RndDirs, WorldInstances with their inline prop directories, geometry-less copies), so
-#      nothing is guessed from end markers. It isn't shipped with this add-on: it's found in a Blender add-ons folder.
-HMX_READER_NAMES = ('io_import_milo-master', 'io_import_milo')
-HMX_READER_ROOTS = [r"D:\programfiles\AppData_storage\Roaming\Blender Foundation\Blender"]
-_HMX = {}
+# ---- the set milo reader: walks a milo object by object (inline RndDirs, WorldInstances with their inline prop
+#      directories, geometry-less copies), so nothing is guessed from end markers. Only the layouts The Beatles: Rock
+#      Band uses. Earlier versions borrowed alliwantisyou3471 / neotame4's io_import_milo for this; it isn't needed any more.
+class _SetMilo:
+    END = b'\xad\xde\xad\xde'
 
+    def __init__(self, body):
+        self.b, self.o, self.spans = body, 0, {}
 
-def _hmx_reader():
-    """(MiloFile class, DirectoryMeta class) from an installed io_import_milo, or None"""
-    if 'mod' in _HMX:
-        return _HMX['mod']
-    _HMX['mod'] = None
-    dirs = []
-    try:
-        dirs += list(bpy.utils.script_paths(subdir='addons'))
-    except Exception:
-        pass
-    for r in HMX_READER_ROOTS:
-        if os.path.isdir(r):
-            for v in sorted(os.listdir(r), reverse=True):
-                dirs.append(os.path.join(r, v, 'scripts', 'addons'))
-    for d in dirs:
-        for nm in HMX_READER_NAMES:
-            if os.path.isfile(os.path.join(d, nm, 'external', 'milo', 'milo_file.py')):
-                try:
-                    if d not in sys.path:
-                        sys.path.append(d)
-                    import importlib
-                    mf = importlib.import_module(nm + '.external.milo.milo_file')
-                    dm = importlib.import_module(nm + '.external.milo.directory_meta')
-                    _HMX['mod'] = (mf.MiloFile, dm.DirectoryMeta, os.path.join(d, nm))
-                    return _HMX['mod']
-                except Exception:
-                    continue
-    return None
+    def num(self, fmt='>I'):
+        v = struct.unpack_from(fmt, self.b, self.o); self.o += struct.calcsize(fmt)
+        return v[0] if len(v) == 1 else v
+
+    def flag(self):
+        self.o += 1
+        return self.b[self.o - 1] != 0
+
+    def text(self):
+        n = self.num()
+        if n > 1024 or self.o + n > len(self.b):
+            raise ValueError('not a text at %d' % self.o)
+        self.o += n
+        return self.b[self.o - n:self.o].decode('latin1')
+
+    def texts(self):
+        n = self.num()
+        if n > 20000:
+            raise ValueError('not a list at %d' % self.o)
+        return [self.text() for _ in range(n)]
+
+    def to_end(self):
+        """on past the object's end marker. What follows one is the next object's version number (or a directory's)"""
+        k = self.o
+        while True:
+            k = self.b.find(self.END, k)
+            if k < 0:
+                raise ValueError('no end marker after %d' % self.o)
+            nx = self.b[k + 4:k + 8]
+            if len(nx) < 4 or (nx[0] == 0 and nx[2] == 0):
+                break
+            k += 1
+        self.o = k + 4
+
+    # script values: [value, ...] with nested lists
+    def script(self):
+        if not self.flag():
+            return []
+        return self.script_list()
+
+    def script_list(self):
+        n = self.num('>H'); self.num(); out = []
+        for _ in range(n):
+            t = self.num()
+            out.append(self.num() if t == 0 else self.num('>f') if t == 1 else
+                       self.script_list() if t in (16, 17, 19) else self.text())
+        return out
+
+    def notes(self):
+        rev = self.num(); self.text(); self.script()
+        if rev:
+            self.text()
+
+    def place(self, rev=None):
+        if (self.num() if rev is None else rev) < 9:
+            raise ValueError('old transform')
+        a = self.num('>12f'); w = self.num('>12f'); self.num(); self.text(); self.flag()
+        return types.SimpleNamespace(local_xfm=a, world_xfm=w, parent=self.text())
+
+    def anim(self):
+        if self.num() < 4:
+            raise ValueError('old anim')
+        self.num('>f')
+        return self.num()
+
+    def draw(self):
+        rev = self.num(); show = self.flag(); self.num('>4f')
+        order = self.num('>f') if rev > 2 else 0.0
+        if rev > 3:
+            self.num()
+        return types.SimpleNamespace(showing=show, order=order)
+
+    # directories
+    def object_dir(self, d, kind, proxy):
+        """the part every directory shares -> (inline?, file). d gets the entries of the directories written inside it"""
+        rev = self.num()
+        if not 22 <= rev <= 25:
+            raise ValueError('directory version %d' % rev)
+        self.num(); self.text()
+        n = self.num(); self.o += 48 * n; self.num()
+        inl = self.flag(); path = self.text()
+        self.texts(); self.flag()
+        for _ in self.texts():
+            d.inner += self.directory().entries
+        d.persist = self.flag() if kind == 'WorldInstance' else False
+        if not (kind == 'WorldInstance' and proxy):
+            self.text(); self.text(); self.script(); self.text()
+        return inl, path
+
+    def dir_head(self, d, kind, proxy=False):
+        """a directory object from its version number on, up to its shared part; what follows is skipped"""
+        if kind != 'ObjectDir':
+            rev = self.num()
+            if kind == 'WorldInstance':
+                d.rev, d.file = rev, self.text(); self.num()
+            elif kind == 'WorldDir':
+                if rev & 0xFFFF <= 20:
+                    self.num('>2f')
+                self.text(); self.num(); self.num()
+            elif kind in ('PanelDir', 'Character'):
+                self.num()
+        return self.object_dir(d, kind, proxy)
+
+    def persistent(self, d):
+        """what an instance keeps for itself: its spot in the set, and its own copies of some objects"""
+        self.o += 13; self.anim(); self.draw(); t = self.place(); self.text(); self.text()
+        if d.rev > 1:
+            if d.rev > 2:
+                self.num('>2I')
+            own = [(self.text(), self.text()) for _ in range(self.num())]
+            for _ in own:
+                self.to_end()
+        self.to_end()
+        return types.SimpleNamespace(trans=t)
+
+    def directory(self):
+        rev = self.num()
+        if not 20 <= rev <= 27:
+            raise ValueError('milo version %d at %d' % (rev, self.o))
+        d = types.SimpleNamespace(kind=self.text(), name=self.text(), inner=[], persist=False, rev=0, file='')
+        self.num('>2I')
+        ents = [types.SimpleNamespace(type=self.text(), name=self.text(), obj=None, dir=None) for _ in range(self.num())]
+        if d.kind in ('ObjectDir', 'RndDir', 'EndingBonusDir', 'PanelDir', 'WorldDir', 'WorldInstance', 'Character', 'CharClipSet', 'SynthDir'):
+            self.dir_head(d, d.kind)
+        self.to_end()
+        for e in ents:
+            a = self.o
+            self.entry(e, d)
+            self.spans[id(e)] = (a, self.o)
+        d.entries = ents + d.inner
+        return d
+
+    def entry(self, e, d):
+        if e.type in ('ObjectDir', 'RndDir', 'EndingBonusDir', 'WorldInstance', 'Character', 'CharClipSet', 'SynthDir'):
+            o = e.obj = types.SimpleNamespace(inner=d.inner, persist=False, rev=0, file='', file_path='')
+            inl, path = self.dir_head(o, e.type, True)
+            if e.type != 'WorldInstance':
+                self.to_end()
+                if inl and path:
+                    e.dir = self.directory(); d.inner += e.dir.entries
+                return
+            o.file_path = o.file
+            if not o.persist:
+                e.dir = self.directory(); d.inner += e.dir.entries
+                if e.dir.kind == 'WorldInstance':
+                    if e.dir.persist:
+                        e.dir.directory = types.SimpleNamespace(persistent_objects=self.persistent(o))
+                    return
+            o.persistent_objects = self.persistent(o)
+            return
+        a = self.o
+        try:
+            e.obj = self.simple(e.type)
+            if self.b[self.o:self.o + 4] == self.END:
+                self.o += 4; return
+        except (ValueError, struct.error, IndexError):
+            pass
+        if e.type != 'Mesh':        # (a mesh is only read up to its geometry)
+            self.o = a
+        self.to_end()
+
+    def simple(self, kind):
+        N = types.SimpleNamespace
+        if kind == 'Mesh':
+            self.num(); self.notes(); t = self.place(); dr = self.draw(); self.text()
+            return N(trans=t, draw=dr, geom_owner=self.text())
+        if kind == 'Group':
+            self.num(); self.notes(); self.anim(); t = self.place()
+            o = types.SimpleNamespace(trans=t, draw=self.draw()); self.o = self.b.index(self.END, self.o)
+            return o
+        if kind == 'Trans':
+            rev = self.num(); self.notes(); return self.place(rev)
+        if kind == 'TransAnim':
+            if self.num() < 6:
+                raise ValueError
+            self.notes(); o = N(anim=N(rate='fps' if self.anim() in (0, 2, 4) else 'beat'), object=self.text())
+            o.rot_keys = [(self.num('>4f'), self.num('>f')) for _ in range(self.num())]
+            o.pos_keys = [(self.num('>3f'), self.num('>f')) for _ in range(self.num())]
+            self.text(); self.flag(); self.flag()
+            o.scale_keys = [(self.num('>3f'), self.num('>f')) for _ in range(self.num())]
+            self.o = self.b.index(self.END, self.o)
+            return o
+        if kind == 'PropAnim':
+            rev = self.num(); self.notes(); self.anim(); o = N(prop_keys=[])
+            for _ in range(self.num()):
+                ty = self.num(); self.num(); tgt = self.text(); path = self.script(); ip = self.num(); self.text(); self.num()
+                if rev >= 13:
+                    self.flag()
+                val = {0: lambda: self.num('>f'), 1: lambda: self.num('>4f'), 2: lambda: (self.text(), self.text())[1],
+                       3: self.flag, 4: lambda: self.num('>4f'), 5: lambda: self.num('>3f'), 6: self.text}[ty]
+                keys = [N(value=val(), pos=self.num('>f')) for _ in range(self.num())]
+                o.prop_keys.append(N(
+                    target=tgt, path=path, keys=keys,
+                    type_1='kProp' + ('Float', 'Color', 'Object', 'Bool', 'Quat', 'Vector3', 'Symbol')[ty],
+                    interpolation=('kStep', 'kLinear', 'kSpline', 'kSlerp', 'kHermite', 'kEaseIn', 'kEaseOut')[ip]))
+            self.o = self.b.index(self.END, self.o)
+            return o
+        raise ValueError
 
 
 def _xfm_matrix(f):
@@ -5964,31 +6284,17 @@ def _parse_screen_mask(ch):
         return None
 
 
-def read_milo_hmx(path):
+def read_milo_set(path):
     """-> {'meshes': [(name, chunk, world Matrix, geom_owner, owner key)], 'texs': {name: chunk}, 'mats': {name: chunk},
     'insts': [(name, world Matrix, file_path, has_meshes)]} with every object in the milo's world space, or None"""
-    hx = _hmx_reader()
-    if hx is None:
-        return None
-    MiloFile, DirectoryMeta, _ = hx
-    spans = {}
-    orig = DirectoryMeta.read_entry
-
-    def patched(self, reader, entry):
-        a = reader.tell()
-        orig(self, reader, entry)
-        spans[id(entry)] = (reader, a, reader.tell())
-    import io
-    DirectoryMeta.read_entry = patched
     try:
-        m = MiloFile(path=path)
-        with contextlib.redirect_stdout(io.StringIO()):
-            m.read()
-    except Exception:
+        walk = _SetMilo(milo_unpack(open(path, 'rb').read()))
+        top = walk.directory()
+    except (ValueError, struct.error, IndexError, OSError) as x:
+        print("[TBRB] set reader: %s: %s" % (os.path.basename(path), x))
         return None
-    finally:
-        DirectoryMeta.read_entry = orig
-    ents = list(m.dir_meta.entries)
+    spans = walk.spans
+    ents = list(top.entries)
     owner = {}
     for e in ents:
         if e.type == 'WorldInstance' and e.dir is not None:
@@ -6024,27 +6330,26 @@ def read_milo_hmx(path):
         sp = spans.get(id(e))
         if not sp:
             return None
-        r, a, b = sp
-        ch = bytes(r.data[a:b])
+        ch = walk.b[sp[0]:sp[1]]
         return ch[:-4] if ch.endswith(b'\xad\xde\xad\xde') else ch    # milotoolset's parsers take the object
         #                                                                      without its end marker
     out = {'meshes': [], 'texs': {}, 'mats': {}, 'insts': [], 'nodes': {}, 'anims': [], 'mesh_owner': {},
            'propanims': {}, 'triggers': {}, 'showing': {}, 'anim_names': set()}
-    mi_ = sys.modules.get('milotoolset-main.mesh_importer')
+    mi_ = milo_tool('mesh_importer')
     for e in ents:        # the transform tree: (local, world, parent) of every Mesh / Trans / Group ...
         try:
             W0 = world_of(e)
-            if e.type in ('Mesh', 'Trans'):
-                tr = e.obj.trans if e.type == 'Mesh' else e.obj
+            if e.type in ('Mesh', 'Trans') or (e.type == 'Group' and e.obj is not None):
+                tr = e.obj if e.type == 'Trans' else e.obj.trans
                 lf, wf = getattr(tr, 'local_xfm', None), getattr(tr, 'world_xfm', None)
                 par = (getattr(e.obj, 'trans_parent', '') if e.type == 'Mesh' else '') or getattr(tr, 'parent', '') or ''
                 if lf and wf:
                     out['nodes'][e.name] = (_xfm_matrix(lf), W0 @ _xfm_matrix(wf), par)
-            if e.type in ('Environ', 'Light', 'ParticleSys'):
+            if e.type in ('Environ', 'Light', 'ParticleSys', 'Fur'):
                 ch = chunk(e)
                 if ch:
                     out.setdefault('fx', {})[(e.type, e.name)] = ch
-            if e.type in ('Group', 'Light', 'Spotlight', 'Cam', 'Flare', 'ParticleSys') and mi_ is not None:
+            if e.type in ('Group', 'Light', 'Spotlight', 'Cam', 'Flare', 'ParticleSys') and mi_ is not None and e.name not in out['nodes']:
                 ch = chunk(e)
                 tr = mi_._find_trans(ch, len(ch)) if ch else None
                 if tr:
@@ -6059,7 +6364,7 @@ def read_milo_hmx(path):
                 tracks = []
                 for k in e.obj.prop_keys:
                     try:
-                        path = ' '.join(str(c.value) for c in k.dtb.parent.children)
+                        path = ' '.join(str(c) for c in k.path)
                     except Exception:
                         continue
                     ty = str(k.type_1).split('.')[-1]
@@ -6086,6 +6391,7 @@ def read_milo_hmx(path):
                     out.setdefault('group_chunks', {})[e.name] = ch
             if e.type in ('Mesh', 'Group') and e.obj is not None and hasattr(getattr(e.obj, 'draw', None), 'showing'):
                 out['showing'][e.name] = bool(e.obj.draw.showing)
+                out.setdefault('order', {})[e.name] = e.obj.draw.order
         except Exception:
             continue
     names_all = {e.name for e in ents}
@@ -6100,7 +6406,7 @@ def read_milo_hmx(path):
                     mem.append(s_.decode('latin1')); p += 4 + L; continue
             p += 1
         groups[gname] = mem
-    out['groups'] = groups
+    out['groups'] = groups; out['all_names'] = names_all
     for e in ents:
         try:
             if e.type == 'Mesh':
@@ -6262,6 +6568,44 @@ def _trigger_anims(ch, names):
     return [x for _, x in sorted(out)]
 
 
+def _trigger_shows(ch, known):
+    """what an EventTrigger shows and hides: ([names], [(name, delay in seconds)]), after its anims and sounds"""
+    o = 0
+
+    def u32():
+        nonlocal o
+        v, = struct.unpack_from('>I', ch, o); o += 4
+        return v
+
+    def text():
+        nonlocal o
+        n = u32()
+        if n > 200 or o + n > len(ch):
+            raise ValueError
+        o += n
+        return ch[o - n:o].decode('latin1')
+    try:
+        rev = u32(); u32(); text()
+        if ch[o] or not 10 <= rev <= 17:
+            return [], []
+        o += 1; text()
+        for _ in range(u32()):
+            text()
+        for _ in range(u32()):          # anims: name, blend, delay, wait, enable, rate, start, end, period, type, scale
+            text(); o += 26; text(); o += 4
+        for _ in range(u32()):
+            text()
+        show = [text() for _ in range(u32())]
+        hide = []
+        for _ in range(u32()):
+            n = text(); hide.append((n, struct.unpack_from('>f', ch, o)[0])); o += 4
+        if all(n in known or not n for n in show + [h[0] for h in hide]):
+            return [n for n in show if n], [h for h in hide if h[0]]
+    except (ValueError, struct.error, IndexError):
+        pass
+    return [], []
+
+
 def _track_at(keys, pos, ty):
     """a PropAnim track's value at pos: floats / colours / vectors linear, quaternions slerped, the rest stepped"""
     if not keys:
@@ -6294,7 +6638,7 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
     seq = [(f, owner(n), n) for f, n in trig_seq if owner(n)]
     if not seq:
         return
-    last_frame = int(seq[-1][0]) + 30 * 600
+    last_frame = int(seq[-1][0]) + 30 * 150
     done = set(); stats = {'show': 0, 'xfm': 0, 'mat': 0, 'anims': 0}
     for k, objs in sets.items():
         fx = SET_FX.get(k)
@@ -6341,7 +6685,15 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                 for an, r0, r1, ty_ in fx['triggers'][tn]:
                     if an in fx['propanims']:
                         plays.append((f, a1, an, ty_ == 'loop', (r0, r1)))    # start == end: hold that frame
-        if not plays:
+        node_ev = {}      # object / group name -> [(frame, shown)]
+        for a0, a1, evs in spans:
+            for f, tn in evs:
+                sh_, hd_ = (fx.get('shows') or {}).get(tn) or ((), ())
+                for n in sh_:
+                    node_ev.setdefault(n, []).append((f, True))
+                for n, wait in hd_:
+                    node_ev.setdefault(n, []).append((f + 30.0 * max(0.0, min(wait, 60.0)), False))
+        if not plays and not node_ev:
             continue
         stats['anims'] += len({p[2] for p in plays})
         by_milo = {}
@@ -6357,9 +6709,9 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                     if sl.material is not None and o.get('milo_material'):
                         mats_by.setdefault(o['milo_material'], set()).add(sl.material)
         # sample every track over its plays
-        show_ev = {}      # object -> [(frame, bool)]
         xfm_ev = {}       # (object, channel) -> [(frame, value)]
         mat_ev = {}       # (material, channel) -> [(frame, value)]
+        look_ev = {}      # material name -> {property: [(frame, value)]}, for the game look put on later
 
         def track_frames(keys, f0, f1, loop, rng, ty):
             """(scene frame at 30 fps, value) for one play of a track: its keys inside the trigger's range (or the
@@ -6390,8 +6742,7 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                 if not evs:
                     continue
                 if path == 'showing' and ty == 'kPropBool':
-                    for o in by_milo.get(tgt, []):
-                        show_ev.setdefault(o, []).extend((fr, bool(v)) for fr, v in evs)
+                    node_ev.setdefault(tgt, []).extend((fr, bool(v)) for fr, v in evs)
                 elif path == 'color' and tgt.endswith('.mask') and ty == 'kPropColor':
                     for o in by_milo.get(tgt, []):
                         if o.get('tbrb_milo') == tgt and o.active_material is not None:
@@ -6403,17 +6754,24 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                 elif path in ('alpha', 'color') and ty in ('kPropFloat', 'kPropColor'):
                     for m in mats_by.get(tgt, ()):
                         mat_ev.setdefault((m, path), []).extend(evs)
+                if tgt in mats_by and (path in ('alpha', 'color', 'diffuse_tex') or path.startswith('tex_xfm ')):
+                    look_ev.setdefault(tgt, {}).setdefault(path, []).extend(
+                        (round(start_frame + fr, 3), v if isinstance(v, (int, float, str)) or v is None else list(v)) for fr, v in evs)
         # visibility: set on-screen AND showing
         def on_screen(fr):
             return any(a0 <= fr < a1 for a0, a1, _ in spans)
         for o in objs:
             if o.name not in bpy.data.objects:
                 continue
-            ev = sorted(show_ev.get(o, []))
-            rest = fx['showing'].get(o.get('tbrb_milo'), True)
-            if not ev and rest:
+            links = list(o.get('tbrb_chain') or [o.get('tbrb_milo')])     # it shows while it and every group it's in do
+            now = {c: fx['showing'].get(c, True) for c in links}
+            ev = sorted(((fr, c, v) for c in links for fr, v in node_ev.get(c, ())), key=lambda x: x[0])
+            if not ev and all(now.values()):
                 continue
-            frames = sorted({0.0} | {a0 for a0, _, _ in spans} | {a1 for _, a1, _ in spans} | {fr for fr, _ in ev})
+            o['tbrb_onscreen'] = json.dumps([[start_frame + int(round(f)), h] for f, h in sorted(
+                [(a0, False) for a0, _, _ in spans] + [(a1, True) for _, a1, _ in spans if not any(abs(a1 - b0) < 1e-6 for b0, _, _ in spans)]
+                + ([(0.0, True)] if all(a0 > 0 for a0, _, _ in spans) else []))])
+            frames = sorted({0.0} | {a0 for a0, _, _ in spans} | {a1 for _, a1, _ in spans} | {x[0] for x in ev})
             ad = o.animation_data
             if ad and ad.action:
                 for fc in list(_act_fcurves(ad.action)):
@@ -6422,11 +6780,11 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                             ad.action.fcurves.remove(fc)
                         except Exception:
                             fc.keyframe_points.clear()
-            state = rest; i = 0; prev = None
+            i = 0; prev = None
             for fr in frames:
                 while i < len(ev) and ev[i][0] <= fr + 1e-6:
-                    state = ev[i][1]; i += 1
-                vis = on_screen(fr) and state
+                    now[ev[i][1]] = ev[i][2]; i += 1
+                vis = on_screen(fr) and all(now.values())
                 if vis == prev:
                     continue
                 prev = vis
@@ -6456,6 +6814,10 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
                 for path in ('location', 'rotation_quaternion', 'scale'):
                     o.keyframe_insert(path, frame=F, group='PropAnim')
             stats['xfm'] += 1
+        if look_ev:
+            for o in objs:
+                if o.name in bpy.data.objects and o.get('milo_material') in look_ev:
+                    o['tbrb_matfx'] = json.dumps(look_ev[o['milo_material']])
         # materials: alpha (Principled alpha + viewport alpha), colour (viewport colour)
         for (m, ch), ev in mat_ev.items():
             ev0 = sorted(ev, key=lambda x: x[0]); ev = []
@@ -6519,15 +6881,15 @@ def _prop_milo(set_path, rel):
     return g if os.path.exists(g) else None
 
 
-def build_set_hmx(path, coll, log, tag, depth=0, cache=None):
-    """build_set with the io_import_milo reader: meshes at their exact world transforms (inside their WorldInstance),
+def build_set_walk(path, coll, log, tag, depth=0, cache=None):
+    """build_set with the set milo reader: meshes at their exact world transforms (inside their WorldInstance),
     geometry-less copies sharing their owner's mesh, and each external prop WorldInstance (mics, amps, the piano...)
     imported from world/shared and placed. -> objects, or None when the reader isn't there / can't read it"""
-    mi = sys.modules.get('milotoolset-main.mesh_importer')
-    ti = sys.modules.get('milotoolset-main.texture_importer')
+    mi = milo_tool('mesh_importer')
+    ti = milo_tool('texture_importer')
     if mi is None:
         return None
-    hx = read_milo_hmx(path)
+    hx = read_milo_set(path)
     if hx is None or not (hx['meshes'] or hx['insts'] or (depth == 0 and hx.get('masks'))):
         return None
     cache = {} if cache is None else cache
@@ -6630,14 +6992,25 @@ def build_set_hmx(path, coll, log, tag, depth=0, cache=None):
         for o in objs:
             if o.get('tbrb_milo'):
                 o['tbrb_chain'] = chain_of(o['tbrb_milo'])
+                n_, seen_ = o['tbrb_milo'], set()
+                while n_ in nodes_ and n_ not in seen_:
+                    seen_.add(n_); L_, W_, par_ = nodes_[n_]
+                    if par_ == 'world.cam':         # a backdrop hung on the camera: where that camera stood when saved
+                        o['tbrb_cam0'] = [x for row in (W_ @ L_.inverted()) for x in row]
+                        break
+                    n_ = par_
         rest_ = {k: v[1].copy() for k, v in nodes_.items()}
         for iname, IM, rel, has in hx['insts']:
             rest_.setdefault(iname, IM.copy())
         SET_REST[tag] = rest_
-        trig_anims = {}
+        trig_anims, trig_shows = {}, {}
         names_ = hx.get('anim_names') or set()
+        known_ = hx.get('all_names') or set()
         for tn, ch in (hx.get('triggers') or {}).items():
             trig_anims[tn] = _trigger_anims(ch, names_)
+            sh_, hd_ = _trigger_shows(ch, known_)
+            if sh_ or hd_:
+                trig_shows[tn] = (sh_, hd_)
         assets_ = {}
         for mk_ in (hx.get('masks') or {}).values():      # the screen masks' materials (built when they're placed)
             mn = mk_['mat']
@@ -6652,7 +7025,7 @@ def build_set_hmx(path, coll, log, tag, depth=0, cache=None):
                 except Exception:
                     img = None
             assets_[mn] = (slots, img)
-        SET_FX[tag] = {'propanims': hx.get('propanims') or {}, 'triggers': trig_anims, 'nodes': nodes_,
+        SET_FX[tag] = {'propanims': hx.get('propanims') or {}, 'triggers': trig_anims, 'shows': trig_shows, 'nodes': nodes_,
                        'showing': hx.get('showing') or {}, 'masks': hx.get('masks') or {}, 'mask_assets': assets_}
     n_anim = 0
     if SET_ANIMS and depth == 0 and hx.get('anims'):
@@ -6670,7 +7043,7 @@ def build_set_hmx(path, coll, log, tag, depth=0, cache=None):
                 continue
             if pp not in cache:
                 lib = bpy.data.collections.new("prop " + os.path.basename(pp)[:-10])
-                got = build_set_hmx(pp, lib, log, tag, depth + 1, cache) or []
+                got = build_set_walk(pp, lib, log, tag, depth + 1, cache) or []
                 cache[pp] = [(o.data, o.matrix_world.copy(), o.get('milo_material', '')) for o in got if o.type == 'MESH']
                 for o in got:
                     bpy.data.objects.remove(o, do_unlink=True)
@@ -6683,7 +7056,7 @@ def build_set_hmx(path, coll, log, tag, depth=0, cache=None):
                 objs.append(o)
             n_props += 1
     if depth == 0:
-        log("dreamscape sets: %s: %d mesh%s (io_import_milo reader)%s%s%s" % (
+        log("dreamscape sets: %s: %d mesh%s%s%s%s" % (
             tag, len(objs), '' if len(objs) == 1 else 'es',
             (", %d prop instance(s) from world/shared" % n_props) if n_props else "",
             (", %d sharing another's geometry" % n_sh) if n_sh else "", (", %d not readable" % bad) if bad else "")
@@ -6713,16 +7086,15 @@ def _geomless_mesh(mi, ch, name):
 
 def build_set(path, coll, log, tag):
     """the meshes of a dreamscape set milo, placed by their world transforms, with materials + textures"""
-    if SET_READER_HMX:
-        try:
-            got = build_set_hmx(path, coll, log, tag)
-        except Exception as e:
-            got = None
-            log("dreamscape sets: io_import_milo reader failed on %s (%s), using my own" % (tag, e))
-        if got is not None:
-            return got
-    mi = sys.modules.get('milotoolset-main.mesh_importer')
-    ti = sys.modules.get('milotoolset-main.texture_importer')
+    try:
+        got = build_set_walk(path, coll, log, tag)
+    except Exception as e:
+        got = None
+        log("dreamscape sets: set reader failed on %s (%s), using the simple one" % (tag, e))
+    if got is not None:
+        return got
+    mi = milo_tool('mesh_importer')
+    ti = milo_tool('texture_importer')
     if mi is None:
         log("dreamscape sets: milotoolset's mesh importer isn't loaded"); return []
     src = os.path.basename(path)
@@ -7730,6 +8102,11 @@ def build_member(member, char, prefs, opts, scene_coll, log):
             _place_file_bone_meshes(arm, p, objs, member, log)
         except Exception as e:
             log("%s: file-bone placement skipped (%s)" % (member, e))
+        if FUR and opts.get('textures', True):
+            try:
+                fur_outfit(p, objs, log)
+            except Exception as e:
+                log("%s: fur skipped (%s)" % (member, e))
         if set_:
             for o in objs:
                 if o.type == 'MESH':
@@ -7849,7 +8226,7 @@ def _piano_bench(char, arm, coll, opts, log):
         return []
     try:
         sub = bpy.data.collections.new('bench tmp')
-        objs = build_set_hmx(p, sub, lambda *_: None, 'piano bench', depth=1) or []
+        objs = build_set_walk(p, sub, lambda *_: None, 'piano bench', depth=1) or []
         if not objs:
             bpy.data.collections.remove(sub)
             return []
@@ -7947,7 +8324,10 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
     post_effects: BoolProperty(name="Post effects", default=True,
                                description="The song's film looks, colour grades and flashes, in the compositor (Blender 5+)")
     audio: BoolProperty(name="Song audio", default=True,
-                        description="Put <song>.mp3 from the audio folder in the sequencer (skipped if there isn't one)")
+                        description="Put <song>.mp3 in the sequencer: from next to the song's .mid, or the audio folder "
+                                    "(skipped if there isn't one)")
+    audio_folder: StringProperty(name="Audio folder", default=AUDIO_FOLDER, subtype='DIR_PATH',
+                                 description="Where your <song>.mp3 files are")
     lean: BoolProperty(name="Ringo: lean for far hits", default=True,
                        description="When a drum or cymbal is further out than his hit clip reaches, his body leans in "
                                    "through the IK (otherwise only his arm reaches)")
@@ -7956,8 +8336,9 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
                                          "(bigger = leans more often)")
 
     def execute(self, context):
-        if not hasattr(bpy.ops.import_scene, 'tbrb_skeleton'):
-            self.report({'ERROR'}, "Needs milotoolset (import_scene.tbrb_skeleton / tbrb_meshes / tbrb_viseme_set)")
+        if milo_tool('mesh_importer') is None:
+            self.report({'ERROR'}, "The Milo Toolset add-on is missing. In the 3D view press N, open the TBRB tab and click "
+                                   "Get Milo Toolset")
             return {'CANCELLED'}
         root = find_root(self.filepath)
         if not root:
@@ -8041,7 +8422,7 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
                 _activate(arm)
                 try:
                     bpy.ops.import_anim.tbrb_song(filepath=self.filepath, member=m, max_seconds=self.max_seconds,
-                                                  audio=self.audio, lean=self.lean, lean_from=self.lean_from,
+                                                  audio=self.audio, audio_folder=self.audio_folder, lean=self.lean, lean_from=self.lean_from,
                                                   scenes=self.scenes,
                                                   split_tracks=self.split_tracks)
                 except Exception as e:
@@ -8073,7 +8454,7 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
         for p in ("john", "paul", "george", "ringo"):
             row.prop(self, p)
         for p in ("outfit", "outfit_swaps", "custom_outfits", "dream_sets", "textures", "visemes", "instruments", "venue_layout", "bake", "split_tracks",
-                  "max_seconds", "audio", "scenes", "camera_shots", "camera_seed", "post_effects"):
+                  "max_seconds", "audio", "audio_folder", "scenes", "camera_shots", "camera_seed", "post_effects"):
             lay.prop(self, p)
         if self.ringo:
             box = lay.box()
@@ -8626,6 +9007,7 @@ def import_camera_shots(context, root, song_dir, song, seed, log, start_frame=1)
 # keep their real shader and get the lights of their own Environ (john.env ...), each linked to him alone; lights that
 # hang on the game's camera follow the shots. Colours are display values in the game: x^2.2 = Blender's linear.
 LOOK_COLL = 'TBRB lights'
+BACKDROP_FAR = 14.0             # how many times further off the nearest backdrops that hang on the camera go
 _g22 = lambda c: tuple(max(0.0, float(x)) ** 2.2 for x in c[:3])
 
 
@@ -8642,7 +9024,12 @@ def _lk_env(c):
     for _ in range(n):
         a, o = _lk_str(c, o); L.append(a)
     f = struct.unpack_from('>10f', c, o)
-    return {'lights': L, 'ambient': f[0:3], 'fog': (f[4], f[5], f[6:9]) if c[o + 40] else None}
+    d = {'lights': L, 'ambient': f[0:3], 'fog': (f[4], f[5], f[6:9]) if c[o + 40] else None, 'adjust': None}
+    m = re.search(rb'([ -~]{1,80}\.env)([\x00\x01])\x00{4}', c[o + 40:])   # whose ambient and fog it takes, then its own
+    d['owner'] = m.group(1).decode() if m else ''                       # colour grading: a switch and the matrix
+    if m and m.group(2) == b'\x01' and o + 40 + m.end() + 48 <= len(c):
+        d['adjust'] = struct.unpack_from('>12f', c, o + 40 + m.end())
+    return d
 
 
 def _lk_light(c):
@@ -8694,7 +9081,41 @@ def _lk_image(mat):
     return next((i for i in im if not re.search(r'norm|spec', i.name, re.I)), im[0] if im else None)
 
 
-def _lk_shader(name, d, img, env, lights, vcol=None, uv=None):
+def _lk_store_spot(o, node):
+    """keep each point's place and normal in the set as the file has it (for a mesh hung on the camera)"""
+    if node is None:
+        return False
+    if o.data.users > 1:
+        o.data = o.data.copy()
+    me, W = o.data, node[1]; N = W.to_3x3().inverted_safe().transposed()
+    for nm, vals in (('tbrb_p0', [W @ v.co for v in me.vertices]), ('tbrb_n0', [(N @ v.normal).normalized() for v in me.vertices])):
+        a = me.attributes.get(nm) or me.attributes.new(nm, 'FLOAT_VECTOR', 'POINT')
+        a.data.foreach_set('vector', [x for v in vals for x in v])
+    return True
+
+
+def _lk_keys(nt, sock, axis, keys, mode='LINEAR'):
+    """key one number of a node socket. Two keys on a frame are a jump: the first moves a hair earlier"""
+    keys = sorted(((float(f), float(v)) for f, v in keys), key=lambda x: x[0]); out = []
+    for k, (f, v) in enumerate(keys):
+        if k + 1 < len(keys) and keys[k + 1][0] - f < 0.05:
+            if out and out[-1][0] >= f - 0.05:
+                continue
+            f -= 0.05
+        out.append([f, v, mode])
+    if not out:
+        return
+    if axis is None:
+        sock.default_value = out[0][1]
+    else:
+        sock.default_value[axis] = out[0][1]
+    ad = nt.animation_data_create()
+    if ad.action is None:
+        ad.action = bpy.data.actions.new('Set material')
+    _fc_write(new_fcurve(ad.action, nt, sock.path_from_id('default_value'), axis or 0, 'Material'), out)
+
+
+def _lk_shader(name, d, img, env, lights, vcol=None, uv=None, fx=None, pictures=None, spot=False):
     m = bpy.data.materials.new(name); m.use_nodes = True
     m['tbrb_look'] = 1
     nt = m.node_tree; nd, ln = nt.nodes, nt.links
@@ -8744,9 +9165,45 @@ def _lk_shader(name, d, img, env, lights, vcol=None, uv=None):
             mp.inputs['Scale'].default_value = (x[0], x[4], 1.0)
             mp.inputs['Location'].default_value = (x[9], 1.0 - x[4] - x[10], 0.0)
             ln.new(vec, mp.inputs['Vector']); vec = mp.outputs[0]
+        if any(k.startswith('tex_xfm ') for k in fx or {}):     # a moving texture: slides, turns about its middle
+            for l in list(vec.links):
+                ln.remove(l)
+            mp = new('ShaderNodeMapping')
+            mp.inputs['Scale'].default_value = (x[0] or 1.0, x[4] or 1.0, 1.0)
+            mp.inputs['Location'].default_value = (x[9], -x[10], 0.0)
+            ln.new(vm('SUBTRACT', u.outputs[0], (0.5, 0.5, 0.0)), mp.inputs['Vector'])
+            vec = vm('ADD', mp.outputs[0], (0.5, 0.5, 0.0))
+            for k, sock, ax, f_ in (('x', 'Location', 0, lambda v: v), ('y', 'Location', 1, lambda v: -v),
+                                    ('yaw', 'Rotation', 2, lambda v: -math.radians(v)),
+                                    ('x_scale', 'Scale', 0, lambda v: v), ('y_scale', 'Scale', 1, lambda v: v)):
+                if fx.get('tex_xfm ' + k):
+                    _lk_keys(nt, mp.inputs[sock], ax, [(f, f_(v)) for f, v in fx['tex_xfm ' + k]])
         ln.new(vec, t.inputs[0])
-        col = vm('MULTIPLY', col, t.outputs['Color'])
-        alpha = mth('MULTIPLY', alpha, t.outputs['Alpha'])
+        tc, ta = t.outputs['Color'], t.outputs['Alpha']
+        swaps = (fx or {}).get('diffuse_tex') or []
+        for tn in dict.fromkeys(v for _, v in swaps):            # a texture that changes: each picture in its turn
+            im = (pictures or {}).get(tn)
+            if im is None or im is img:
+                continue
+            t2 = new('ShaderNodeTexImage', image=im, extension=t.extension); ln.new(vec, t2.inputs[0])
+            use = new('ShaderNodeValue'); use.outputs[0].default_value = 0.0
+            _lk_keys(nt, use.outputs[0], None, [(f, 1.0 if v == tn else 0.0) for f, v in swaps], 'CONSTANT')
+            for w_ in (0, 1):
+                mx = new('ShaderNodeMix', data_type='VECTOR' if not w_ else 'FLOAT')
+                a_, b_ = (4, 5) if not w_ else (2, 3)
+                ln.new(use.outputs[0], mx.inputs[0]); ln.new(ta if w_ else tc, mx.inputs[a_])
+                ln.new(t2.outputs['Alpha' if w_ else 'Color'], mx.inputs[b_])
+                if w_:
+                    ta = mx.outputs[0]
+                else:
+                    tc = mx.outputs[1]
+        col = vm('MULTIPLY', col, tc)
+        alpha = mth('MULTIPLY', alpha, ta)
+    if (fx or {}).get('color'):
+        for ax in range(3):
+            _lk_keys(nt, rgb.outputs[0], ax, [(f, max(0.0, v[ax]) ** 2.2) for f, v in fx['color'] if v])
+    if (fx or {}).get('alpha'):
+        _lk_keys(nt, mal.outputs[0], None, fx['alpha'])
     if vcol and (d['prelit'] or vcol == 'tbrb_color'):
         a = new('ShaderNodeAttribute', attribute_name=vcol)
         g = new('ShaderNodeGamma'); g.inputs[1].default_value = 2.2
@@ -8754,15 +9211,19 @@ def _lk_shader(name, d, img, env, lights, vcol=None, uv=None):
         col = vm('MULTIPLY', col, g.outputs[0]); alpha = mth('MULTIPLY', alpha, a.outputs['Alpha'])
     if d['env'] and env:
         geo = new('ShaderNodeNewGeometry'); tot = tuple(env['ambient'])
+        pos, nor = geo.outputs['Position'], geo.outputs['Normal']
+        if spot:                    # moved here from where the file has it, and so from its lights: lit as if still there
+            pos = new('ShaderNodeAttribute', attribute_name='tbrb_p0').outputs['Vector']
+            nor = new('ShaderNodeAttribute', attribute_name='tbrb_n0').outputs['Vector']
         for L in lights:
             c = tuple(L['color'])
             if L['type'] == 1:
-                w = mth('MAXIMUM', vm('DOT_PRODUCT', geo.outputs['Normal'],
+                w = mth('MAXIMUM', vm('DOT_PRODUCT', nor,
                                       tuple(-(L['world'].to_3x3() @ Vector((0, 1, 0))).normalized())), 0.0)
             elif L['type'] in (0, 2):
-                to = vm('SUBTRACT', tuple(L['world'].translation), geo.outputs['Position'])
+                to = vm('SUBTRACT', tuple(L['world'].translation), pos)
                 nrm = new('ShaderNodeVectorMath', operation='NORMALIZE'); ln.new(to, nrm.inputs[0])
-                w = mth('MAXIMUM', vm('DOT_PRODUCT', geo.outputs['Normal'], nrm.outputs[0]), 0.0)
+                w = mth('MAXIMUM', vm('DOT_PRODUCT', nor, nrm.outputs[0]), 0.0)
                 span = max(1.0, L['range'] - L['fall'])
                 w = mth('MULTIPLY', w, mth('DIVIDE', mth('SUBTRACT', L['range'], vm('LENGTH', to, None)), span, True))
             else:
@@ -8775,6 +9236,13 @@ def _lk_shader(name, d, img, env, lights, vcol=None, uv=None):
             g = new('ShaderNodeGamma'); g.inputs[1].default_value = 2.2
             ln.new(tot, g.inputs[0]); tot = g.outputs[0]
         col = vm('MULTIPLY', col, tot)
+        if env.get('adjust'):
+            M_ = env['adjust']
+            g = new('ShaderNodeGamma'); g.inputs[1].default_value = 1.0 / 2.2; ln.new(col, g.inputs[0])
+            x3 = new('ShaderNodeCombineXYZ')
+            for ch in range(3):
+                ln.new(mth('ADD', vm('DOT_PRODUCT', g.outputs[0], (M_[ch], M_[3 + ch], M_[6 + ch])), M_[9 + ch], True), x3.inputs[ch])
+            g = new('ShaderNodeGamma'); g.inputs[1].default_value = 2.2; ln.new(x3.outputs[0], g.inputs[0]); col = g.outputs[0]
     em = new('ShaderNodeEmission'); ln.new(col, em.inputs['Color'])
     tr = new('ShaderNodeBsdfTransparent'); out = new('ShaderNodeOutputMaterial')
     b = d['blend']; clear = True
@@ -8848,6 +9316,9 @@ def _lk_shown(objs):
     """[(frame, hidden)] of a set, from one of its objects"""
     best = []
     for o in objs:
+        if o.get('tbrb_onscreen'):
+            return [(float(f), bool(h)) for f, h in json.loads(o['tbrb_onscreen'])]
+    for o in objs:
         act = o.animation_data.action if o.animation_data else None
         for fc in _act_fcurves(act) if act else []:
             if fc.data_path == 'hide_render' and len(fc.keyframe_points) > len(best):
@@ -8863,7 +9334,7 @@ def _lk_key_hide(o, keys):
 
 def _lk_read(root, name):
     p = find_set_milo(root, name)
-    hx = read_milo_hmx(p) if p else None
+    hx = read_milo_set(p) if p else None
     if hx is None:
         return None
     fx = hx.get('fx') or {}
@@ -8878,6 +9349,14 @@ def _lk_read(root, name):
                 out['part'][n] = _lk_parts(c)
         except Exception:
             pass
+    graded = {t for tracks in (hx.get('propanims') or {}).values() for t, path, *_ in tracks
+              if path in ('saturation', 'lightness', 'contrast', 'brightness', 'in_lo', 'in_hi', 'out_lo', 'out_hi')}
+    was = {n: (e['ambient'], e['fog']) for n, e in out['env'].items()}
+    for n, e in out['env'].items():
+        if e['owner'] in was:
+            e['ambient'], e['fog'] = was[e['owner']]
+        if n in graded:             # the set recolours this one itself (Abbey Road's black and white...): what's saved is
+            e['adjust'] = None      # just the last frame somebody looked at, and those anims start from no change
     for n, c in hx['mats'].items():
         try:
             out['mat'][n] = _lk_mat(c)
@@ -8913,7 +9392,7 @@ def dress_sets(context, root, song_dir, song, log):
     cams = next((c for c in scene.collection.children_recursive if c.get('tbrb_cam_shots')), None)
     if cams:
         _lk_follow_cameras(scene, rig, cams)
-    ti = sys.modules.get('milotoolset-main.texture_importer')
+    ti = milo_tool('texture_importer')
     ambient = []
     n_mat = n_board = n_pt = n_lit = n_turn = 0
     env_plan = _lk_env_plan(scene, cams)
@@ -8939,11 +9418,22 @@ def dress_sets(context, root, song_dir, song, log):
             env = D['env'].get(en)
             vc = o.data.color_attributes[0].name if len(o.data.color_attributes) else None
             uv = o.data.uv_layers[0].name if len(o.data.uv_layers) else None
-            key = (mn, en if d['env'] else None, vc if d['prelit'] else None)
+            spot = bool(cams and o.get('tbrb_cam0'))
+            if spot and d['env'] and not _lk_store_spot(o, (D['hx'].get('nodes') or {}).get(o.get('tbrb_milo'))):
+                spot = False
+            key = (mn, en if d['env'] else None, vc if d['prelit'] else None, spot)
             if key not in made:
                 img = _lk_image(src) if d['tex'] else None
+                mfx = json.loads(o['tbrb_matfx']) if o.get('tbrb_matfx') else None
+                pics = {}
+                for tn in {v for _, v in (mfx or {}).get('diffuse_tex', ()) if v}:
+                    if ti and tn in D['hx']['texs']:
+                        try:
+                            pics[tn] = bpy.data.images.get(tn) or ti.build_image(tn, ti.parse_tex(D['hx']['texs'][tn], tn), 'diffuse')
+                        except Exception:
+                            pass
                 made[key] = _lk_shader('%s | %s' % (mn, en or 'plain'), d, img, env,
-                                       [D['lit'][l] for l in (env or {}).get('lights', []) if l in D['lit']], vc, uv)
+                                       [D['lit'][l] for l in (env or {}).get('lights', []) if l in D['lit']], vc, uv, mfx, pics, spot)
                 made[key]['tbrb_src'] = src.name if src else ''
                 if src:
                     src.use_fake_user = True
@@ -8955,6 +9445,25 @@ def dress_sets(context, root, song_dir, song, log):
                     s.material = made[key]
         for o in [o for o in objs if o.get('tbrb_board')]:
             bpy.data.objects.remove(o, do_unlink=True)
+        hung = [o for o in objs if o.name in bpy.data.objects and o.get('tbrb_cam0') and (o.parent is None or o.parent.get('tbrb_hung'))]
+        if hung and cams:
+            back = next((o for o in scene.objects if o.get('tbrb_hung')), None)
+            if back is None:
+                back = bpy.data.objects.new('backdrops on the camera', None); back['tbrb_hung'] = True
+                objs[0].users_collection[0].objects.link(back); back.empty_display_size = 1.0
+            back.parent = rig
+            # the game paints them one over the other in a set order, all behind the band. Here that's done by distance:
+            # moving one off and growing it to match leaves the picture as it is
+            grp, order = D['hx'].get('groups') or {}, D['hx'].get('order') or {}
+            home = {o: next((c for c in list(o.get('tbrb_chain') or [])[1:] if c in grp), None) for o in hung}
+            layers = sorted({order.get(g, 0.0) for g in home.values()}, reverse=True)
+            for o in hung:
+                g = home[o]; k = min(2, layers.index(order.get(g, 0.0)))
+                n = grp[g].index(o['tbrb_milo']) if g and o['tbrb_milo'] in grp[g] else 0
+                far = BACKDROP_FAR * (1.0, 8.0, 30.0)[k] * 0.85 ** n
+                c0 = list(o['tbrb_cam0'])
+                o.parent = back
+                o.matrix_parent_inverse = Matrix.Scale(far, 4) @ Matrix([c0[i:i + 4] for i in (0, 4, 8, 12)]).inverted()
         coll = objs[0].users_collection[0] if objs and objs[0].name in bpy.data.objects else lc
         for n, (W, mn, parts) in D['part'].items():
             d = D['mat'].get(mn)
@@ -9225,7 +9734,7 @@ def song_post_keys(body):
     return out
 
 
-def _pp_values(d):
+def _pp_values(d, strips=()):
     """what the compositor needs of one effect: {(node, socket index): value}"""
     M = d['xfm']; on = 1.0 if d['poster'] >= 0.5 else 0.0
     v = {}
@@ -9244,6 +9753,12 @@ def _pp_values(d):
     v['tbrb posterize back', 1, None] = max(1.0, d['poster'])
     v['tbrb posterize below', 0, None] = (d['poster_max'] if d['poster_max'] < 0.999 else 1.01) * on if d['poster_max'] > 0 else -1.0
     v['tbrb vignette', 1, None] = d['vignette']
+    n, size, angle, far = d['kaleido']
+    v['tbrb kaleido', 1, None] = 1.0 if n >= 1.0 else 0.0
+    v['tbrb kaleido slices', 1, None] = max(1.0, n); v['tbrb kaleido angle', 1, None] = angle
+    v['tbrb kaleido size', 1, None] = size; v['tbrb kaleido radius', 1, None] = far
+    for t in strips:
+        v['tbrb gradient ' + t, 1, None] = d['gradient'][0] if t == d['gradient_map'] else 0.0
     # video feedback, measured on Xbox 360 footage of Nowhere Man (speed 2, mix 0.2): every copy is the one before it
     # 1 / (1 - 5% x speed) times as big (1.111; 1.112 measured) and half the mix (10%) nearer to the colour
     v['tbrb echo', 1, None] = 1.0 if d['echo'] else 0.0
@@ -9304,6 +9819,16 @@ def _pp_grain_image(ti, tex):
     return im
 
 
+def _pp_strip_image(ti, tex, name):
+    """a gradient map texture, kept as display values"""
+    im = bpy.data.images.get('TBRB ' + name)
+    if im is None and ti is not None and name in tex:
+        im = ti.build_image('TBRB ' + name, ti.parse_tex(tex[name], name), 'diffuse')
+        im.name = 'TBRB ' + name; im.colorspace_settings.name = 'Non-Color'
+        im.pack(); im.use_fake_user = True
+    return im
+
+
 def _pp_vignette_image():
     """0 in the middle, 1 in the corners"""
     import numpy as np
@@ -9318,7 +9843,7 @@ def _pp_vignette_image():
     return im
 
 
-def _pp_tree(scene, ti, tex):
+def _pp_tree(scene, ti, tex, fx):
     """the compositor group: echo -> bloom -> grain -> posterize -> the game's colour matrix -> vignette, all on
     display values like the game's"""
     old = bpy.data.node_groups.get(POST_TREE)
@@ -9361,6 +9886,8 @@ def _pp_tree(scene, ti, tex):
         return n.outputs['Value'] if op in ('DOT_PRODUCT', 'LENGTH') else n.outputs['Vector']
 
     def mt(op, a, b=None, name=None, clamp=False):
+        if op == 'MULTIPLY_ADD_':
+            return mt('ADD', mt('MULTIPLY', a, b[0]), b[1])
         n = new('ShaderNodeMath', name, operation=op, use_clamp=clamp)
         put(n.inputs[0], a); put(n.inputs[1], b)
         return n.outputs[0]
@@ -9394,37 +9921,61 @@ def _pp_tree(scene, ti, tex):
     cv.from_color_space = 'Linear Rec.709'; cv.to_color_space = 'sRGB'
     ln.new(rl.outputs['Image'], cv.inputs[0])
     raw = vm('MINIMUM', vm('MAXIMUM', cv.outputs[0], (0.0, 0.0, 0.0)), (1.0, 1.0, 1.0))
-    # video feedback ("hall of time"): the game draws the band over its own last frame, enlarged and tinted a little,
-    # again and again, so a row of ever larger copies runs out from the middle behind them. A compositor has no last
-    # frame, so all copies are made from this one: the band cut out by depth, from the farthest copy to the nearest
-    dep = rl.outputs.get('Depth') or rl.outputs.get('Z')
-    on = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo'); step = mt('MULTIPLY', 1.0, 1.0, 'tbrb echo step')
-    mix = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo mix'); age = mt('MULTIPLY', 1.0, 90.0, 'tbrb echo age')
-    tint = vm('ADD', (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 'tbrb echo colour')
-    front = mt('LESS_THAN', dep, 2000.0, 'tbrb echo depth')
-    try:                                        # depth has hard edges
-        aa = new('CompositorNodeAntiAliasing'); ln.new(front, aa.inputs[0]); front = vm('DOT_PRODUCT', aa.outputs[0], (1.0, 0.0, 0.0))
-    except RuntimeError:
-        pass
-    cut = front                                 # the copies' edge a pixel further in: no rim of the white behind him
-    try:
-        er = new('CompositorNodeDilateErode'); ln.new(front, er.inputs['Mask' if 'Mask' in er.inputs else 0])
-        er.inputs['Size'].default_value = -1; cut = er.outputs[0]
-    except (RuntimeError, KeyError):
-        pass
-    keep = mt('SUBTRACT', 1.0, mix)
-    # what is behind the last copy: the white backdrop, longer and longer under the tint
-    e = lerp(vm('MAXIMUM', vm('SCALE', raw, 0.0), (0.93, 0.93, 0.93)), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, age)))
-    for k in range(ECHO_COPIES, 0, -1):
-        size = mt('POWER', step, float(k)); pair = []
-        for pic in (raw, cut):
-            z = new('CompositorNodeScale'); put(z.inputs['Image'], pic); z.inputs['Type'].default_value = 'Relative'
-            ln.new(size, z.inputs['X']); ln.new(size, z.inputs['Y']); pair.append(z.outputs[0])
-        there = mt('GREATER_THAN', age, k - 0.5)                # the row grows by one copy a frame
-        copy = lerp(vm('ADD', vm('SCALE', raw, 0.0), pair[0]), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, float(k))))
-        shape = vm('DOT_PRODUCT', vm('ADD', vm('SCALE', raw, 0.0), pair[1]), (1.0, 0.0, 0.0))
-        e = lerp(e, copy, mt('MULTIPLY', shape, there))
-    c = lerp(raw, lerp(e, raw, cut), on)
+    c = raw
+    if any(d['echo'] for d in fx):
+        # video feedback ("hall of time"): the game draws the band over its own last frame, enlarged and tinted a little,
+        # again and again, so a row of ever larger copies runs out from the middle behind them. A compositor has no last
+        # frame, so all copies are made from this one: the band cut out by depth, from the farthest copy to the nearest
+        dep = rl.outputs.get('Depth') or rl.outputs.get('Z')
+        on = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo'); step = mt('MULTIPLY', 1.0, 1.0, 'tbrb echo step')
+        mix = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo mix'); age = mt('MULTIPLY', 1.0, 90.0, 'tbrb echo age')
+        tint = vm('ADD', (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 'tbrb echo colour')
+        front = mt('LESS_THAN', dep, 2000.0, 'tbrb echo depth')
+        try:                                        # depth has hard edges
+            aa = new('CompositorNodeAntiAliasing'); ln.new(front, aa.inputs[0]); front = vm('DOT_PRODUCT', aa.outputs[0], (1.0, 0.0, 0.0))
+        except RuntimeError:
+            pass
+        cut = front                                 # the copies' edge a pixel further in: no rim of the white behind him
+        try:
+            er = new('CompositorNodeDilateErode'); ln.new(front, er.inputs['Mask' if 'Mask' in er.inputs else 0])
+            er.inputs['Size'].default_value = -1; cut = er.outputs[0]
+        except (RuntimeError, KeyError):
+            pass
+        keep = mt('SUBTRACT', 1.0, mix)
+        # what is behind the last copy: the white backdrop, longer and longer under the tint
+        e = lerp(vm('MAXIMUM', vm('SCALE', raw, 0.0), (0.93, 0.93, 0.93)), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, age)))
+        for k in range(ECHO_COPIES, 0, -1):
+            size = mt('POWER', step, float(k)); pair = []
+            for pic in (raw, cut):
+                z = new('CompositorNodeScale'); put(z.inputs['Image'], pic); z.inputs['Type'].default_value = 'Relative'
+                ln.new(size, z.inputs['X']); ln.new(size, z.inputs['Y']); pair.append(z.outputs[0])
+            there = mt('GREATER_THAN', age, k - 0.5)                # the row grows by one copy a frame
+            copy = lerp(vm('ADD', vm('SCALE', raw, 0.0), pair[0]), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, float(k))))
+            shape = vm('DOT_PRODUCT', vm('ADD', vm('SCALE', raw, 0.0), pair[1]), (1.0, 0.0, 0.0))
+            e = lerp(e, copy, mt('MULTIPLY', shape, there))
+        c = lerp(raw, lerp(e, raw, cut), on)
+    # kaleidoscope: slices of the picture around the middle, every other one mirrored (2 = one mirror line)
+    if any(d['kaleido'][0] >= 1.0 for d in fx):
+        def xyz(v):
+            n = new('ShaderNodeSeparateXYZ'); ln.new(v, n.inputs[0]); return n.outputs
+        co_ = new('CompositorNodeImageCoordinates'); put(co_.inputs[0], c)
+        inf = new('CompositorNodeImageInfo'); put(inf.inputs[0], c)
+        px, dim = xyz(co_.outputs['Pixel']), xyz(inf.outputs['Dimensions'])
+        asp = mt('DIVIDE', dim[0], dim[1])
+        u = mt('MULTIPLY', mt('SUBTRACT', mt('DIVIDE', mt('ADD', px[0], 0.5), dim[0]), 0.5), asp)
+        v_ = mt('SUBTRACT', mt('DIVIDE', mt('ADD', px[1], 0.5), dim[1]), 0.5)
+        turn = mt('RADIANS', mt('MULTIPLY', 1.0, 0.0, 'tbrb kaleido angle'))
+        part = mt('DIVIDE', 2.0 * math.pi, mt('MULTIPLY', 1.0, 2.0, 'tbrb kaleido slices'))
+        far = mt('ADD', mt('MULTIPLY', mt('SQRT', mt('ADD', mt('MULTIPLY', u, u), mt('MULTIPLY', v_, v_))),
+                           mt('MULTIPLY', 2.0, 0.5, 'tbrb kaleido size')), mt('MULTIPLY', 1.0, 0.0, 'tbrb kaleido radius'))
+        ang = mt('ADD', mt('PINGPONG', mt('SUBTRACT', mt('ARCTAN2', u, v_), turn), part), turn)
+        cu = mt('ADD', mt('DIVIDE', mt('MULTIPLY', far, mt('SINE', ang)), asp), 0.5)
+        cv_ = mt('ADD', mt('MULTIPLY', far, mt('COSINE', ang)), 0.5)
+        at = new('ShaderNodeCombineXYZ'); at.inputs[2].default_value = 1.0      # Map UV reads the third number as alpha
+        for i_, w_ in enumerate((cu, cv_)):              # (kept off the picture's very edge, which reads as nothing)
+            ln.new(mt('MINIMUM', mt('MAXIMUM', mt('PINGPONG', w_, 1.0), 0.002), 0.998), at.inputs[i_])
+        mp = new('CompositorNodeMapUV'); put(mp.inputs['Image'], c); ln.new(at.outputs[0], mp.inputs['UV'])
+        c = lerp(c, mp.outputs[0], mt('MULTIPLY', 1.0, 0.0, 'tbrb kaleido'))
     # bloom: the bright parts, blurred and added
     lum = vm('DOT_PRODUCT', c, LUMA)
     hot = vm('SCALE', c, mt('POWER', mt('MAXIMUM', lum, 0.0001), 4.0, 'tbrb bloom curve'))
@@ -9447,6 +9998,19 @@ def _pp_tree(scene, ti, tex):
     n = nt.nodes.new('ShaderNodeMath'); n.name = n.label = 'tbrb posterize below'; n.operation = 'GREATER_THAN'
     n.inputs[0].default_value = -1.0; ln.new(lum, n.inputs[1])
     c = lerp(c, q, mt('MULTIPLY', n.outputs[0], mt('MAXIMUM', p_amt, 1.0, 'tbrb posterize fine')))
+    # gradient maps: the picture's brightness looked up in a strip of colours. Before the colour matrix: Come Together's
+    # "gradient_hueshift" only turns the hue, which would do nothing the other way round
+    for k, (nm, row) in enumerate(sorted({(d['gradient_map'], round(d['gradient'][1], 3)) for d in fx if d['gradient_map'] and d['gradient'][0]})):
+        im = _pp_strip_image(ti, tex, nm)
+        if im is None:
+            continue
+        at = new('ShaderNodeCombineXYZ'); hw = 0.5 / im.size[0]; at.inputs[2].default_value = 1.0
+        lu = mt('MINIMUM', mt('MAXIMUM', vm('DOT_PRODUCT', c, LUMA), 0.0), 1.0)
+        ln.new(mt('MULTIPLY_ADD_', lu, (1.0 - 4 * hw, 2 * hw)), at.inputs[0])
+        at.inputs[1].default_value = min(1.0 - 0.5 / im.size[1], max(0.5 / im.size[1], 1.0 - row))
+        gi = new('CompositorNodeImage'); gi.image = im
+        mp = new('CompositorNodeMapUV'); ln.new(gi.outputs['Image'], mp.inputs['Image']); ln.new(at.outputs[0], mp.inputs['UV'])
+        c = lerp(c, mp.outputs[0], mt('MULTIPLY', 1.0, 0.0, 'tbrb gradient ' + nm))
     # the game's colour matrix
     rgb = []
     for nm, i in (('red', (1.0, 0.0, 0.0)), ('green', (0.0, 1.0, 0.0)), ('blue', (0.0, 0.0, 1.0))):
@@ -9510,12 +10074,13 @@ def import_post_effects(context, root, song_dir, song, log):
         log("post effects: %s has none" % song); return 0
     for vl in scene.view_layers:
         vl.use_pass_z = True            # the video feedback cuts the band out by depth
-    nt = _pp_tree(scene, sys.modules.get('milotoolset-main.texture_importer'), tex)
+    nt = _pp_tree(scene, milo_tool('texture_importer'), tex, [fx[n] for n in {n for _, _, n in keys}])
     scene.compositing_node_group = nt
     scene.render.use_compositing = True
+    strips = sorted({fx[n]['gradient_map'] for _, _, n in keys if fx[n]['gradient_map']})
     rows = {}
     for k, (f, _, n) in enumerate(keys):
-        v = _pp_values(fx[n])
+        v = _pp_values(fx[n], strips)
         cut = k + 1 < len(keys) and keys[k + 1][0] == f         # replaced on this very frame
         first = k > 0 and keys[k - 1][0] == f
         for key, x in v.items():
@@ -9551,6 +10116,8 @@ def import_post_effects(context, root, song_dir, song, log):
     for (node, sock, ix), pts in rows.items():
         keep = [p for i, p in enumerate(pts) if i in (0, len(pts) - 1) or not (pts[i - 1][1] == p[1] == pts[i + 1][1])]
         for nm in twins.get(node, (node,)):
+            if nm not in nt.nodes:
+                continue                                        # a part this song doesn't use
             s_ = nt.nodes[nm].inputs[sock]
             if ix is None:
                 s_.default_value = keep[0][1]
@@ -9566,9 +10133,8 @@ def import_post_effects(context, root, song_dir, song, log):
             if ar.type == 'VIEW_3D':
                 ar.spaces.active.shading.use_compositor = 'CAMERA'
     used = sorted({n for _, _, n in keys})
-    lack = sorted({w for n in used for w, k in (('kaleidoscope', fx[n]['kaleido'][0]), ('smear', fx[n]['smear']),
-                                                ('screen ripple', fx[n]['refract_map']), ('colour fringes', fx[n]['chroma']),
-                                                ('gradient map', fx[n]['gradient_map'] and fx[n]['gradient'][0])) if k})
+    lack = sorted({w for n in used for w, k in (('light trails', fx[n]['trail'][1]), ('smear', fx[n]['smear']),
+                                                ('screen ripple', fx[n]['refract_map']), ('colour fringes', fx[n]['chroma'])) if k})
     log("post effects: %d keys, %d looks: %s%s" % (len(keys), len(used), ', '.join(n[:-3] for n in used),
                                                    ' (not done yet: %s)' % ', '.join(lack) if lack else ''))
     return len(keys)
@@ -11811,7 +12377,7 @@ class _NoBindFix:
     """temporarily skip milotoolset's bind correction for meshes whose name has one of `keys`"""
     def __init__(self, keys):
         self.keys = tuple(keys or ())
-        self.mi = sys.modules.get('milotoolset-main.mesh_importer')
+        self.mi = milo_tool('mesh_importer')
 
     def __enter__(self):
         if self.keys and self.mi is not None and hasattr(self.mi, 'apply_bind_corrections'):
@@ -11839,7 +12405,7 @@ def _fb_milo(path):
     if path not in _FB_CACHE:
         if len(_FB_CACHE) > 24:
             _FB_CACHE.clear()
-        _FB_CACHE[path] = read_milo_hmx(path)
+        _FB_CACHE[path] = read_milo_set(path)
     return _FB_CACHE[path]
 
 
@@ -11852,7 +12418,7 @@ def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
     then lands in the same spot on the head."""
     if not FILE_BONE_PLACE or arm is None:
         return []
-    mi = sys.modules.get('milotoolset-main.mesh_importer')
+    mi = milo_tool('mesh_importer')
     hb = arm.data.bones.get(FILE_BONE_ROOT) if arm.type == 'ARMATURE' else None
     if mi is None or hb is None:
         return []
@@ -11953,6 +12519,114 @@ def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
         log("  %s: left as stored (would move more than %gin): %s" % (
             os.path.basename(path), FILE_BONE_MAX, ", ".join("%s %.0fin" % x for x in skipped)))
     return done
+
+
+FUR = True                  # the walrus costumes' fur: the game draws the suit again in layers, each a bit further out
+
+
+def _fur_group():
+    """geometry nodes: the mesh again, Layers times, pushed out along its normals (tbrb_fur = 0..1 from skin to tip)"""
+    g = bpy.data.node_groups.get('TBRB fur')
+    if g is not None:
+        return g
+    g = bpy.data.node_groups.new('TBRB fur', 'GeometryNodeTree')
+    g.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+    for n, t, v in (('Layers', 'NodeSocketInt', 8), ('Thickness', 'NodeSocketFloat', 0.5), ('Material', 'NodeSocketMaterial', None)):
+        q = g.interface.new_socket(n, in_out='INPUT', socket_type=t)
+        if v is not None:
+            q.default_value = v
+    g.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    N, K = g.nodes, g.links
+    i, o = N.new('NodeGroupInput'), N.new('NodeGroupOutput')
+
+    def store(geo, name, val, kind, dom):
+        n = N.new('GeometryNodeStoreNamedAttribute'); n.data_type = kind; n.domain = dom
+        n.inputs['Name'].default_value = name; K.new(geo, n.inputs['Geometry']); K.new(val, n.inputs['Value'])
+        return n.outputs[0]
+
+    def read(name, kind):
+        n = N.new('GeometryNodeInputNamedAttribute'); n.data_type = kind; n.inputs['Name'].default_value = name
+        return n.outputs['Attribute']
+
+    def m(op, a, b):
+        n = N.new('ShaderNodeMath'); n.operation = op
+        for x, v in ((0, a), (1, b)):
+            if hasattr(v, 'is_output'):
+                K.new(v, n.inputs[x])
+            else:
+                n.inputs[x].default_value = v
+        return n.outputs[0]
+    skin = store(i.outputs['Geometry'], 'tbrb_fn', N.new('GeometryNodeInputNormal').outputs[0], 'FLOAT_VECTOR', 'POINT')
+    ln = N.new('GeometryNodeMeshLine'); K.new(i.outputs['Layers'], ln.inputs['Count'])
+    for v in ln.inputs:
+        if v.name in ('Offset', 'Start Location') and v.type == 'VECTOR':
+            v.default_value = (0.0, 0.0, 0.0)
+    pts = N.new('GeometryNodeInstanceOnPoints'); K.new(ln.outputs[0], pts.inputs['Points']); K.new(skin, pts.inputs['Instance'])
+    k = m('DIVIDE', m('ADD', N.new('GeometryNodeInputIndex').outputs[0], 1.0), i.outputs['Layers'])
+    real = N.new('GeometryNodeRealizeInstances'); K.new(store(pts.outputs[0], 'tbrb_fur', k, 'FLOAT', 'INSTANCE'), real.inputs[0])
+    sc = N.new('ShaderNodeVectorMath'); sc.operation = 'SCALE'
+    K.new(read('tbrb_fn', 'FLOAT_VECTOR'), sc.inputs[0]); K.new(m('MULTIPLY', read('tbrb_fur', 'FLOAT'), i.outputs['Thickness']), sc.inputs['Scale'])
+    sp = N.new('GeometryNodeSetPosition'); K.new(real.outputs[0], sp.inputs['Geometry']); K.new(sc.outputs[0], sp.inputs['Offset'])
+    sm = N.new('GeometryNodeSetMaterial'); K.new(sp.outputs[0], sm.inputs['Geometry']); K.new(i.outputs['Material'], sm.inputs['Material'])
+    jn = N.new('GeometryNodeJoinGeometry'); K.new(sm.outputs[0], jn.inputs[0]); K.new(i.outputs['Geometry'], jn.inputs[0])
+    K.new(jn.outputs[0], o.inputs[0])
+    return g
+
+
+def fur_outfit(path, objs, log=None):
+    """an outfit's furry parts: the shine off the skin, and the fur layers, cut to strands by the texture's alpha"""
+    hx = _fb_milo(path) or {}
+    furs = {n: struct.unpack_from('>i2f', c, 17) for (t, n), c in (hx.get('fx') or {}).items() if t == 'Fur' and len(c) > 40}
+    if not furs:
+        return 0
+    made, n = {}, 0
+    for mn, c in hx['mats'].items():
+        f = next((f for f in furs if struct.pack('>I', len(f)) + f.encode() in c), None)
+        if f is None or not (1 <= furs[f][0] <= 32 and 0.0 < furs[f][1] < 12.0):
+            continue
+        for o in objs:
+            src = o.material_slots[0].material if o is not None and o.type == 'MESH' and o.material_slots else None
+            if src is None or (o.get('milo_material') or src.name.split('.mat')[0] + '.mat') != mn or not src.node_tree:
+                continue
+            img = _lk_image(src)
+            if img is None:
+                continue
+            for nd in src.node_tree.nodes:
+                for q in ('Specular Color', 'Specular 2 Color'):
+                    if nd.type == 'GROUP' and q in nd.inputs and not nd.inputs[q].is_linked:
+                        nd.inputs[q].default_value = tuple(0.1 * x for x in nd.inputs[q].default_value[:3]) + (1.0,)
+            if src.name not in made:
+                m = made[src.name] = src.copy(); m.name = src.name + ' fur'
+                nt = m.node_tree; nw, ln = nt.nodes.new, nt.links
+                out = next((x for x in nt.nodes if x.type == 'OUTPUT_MATERIAL' and x.is_active_output), None)
+                if out is None or not out.inputs[0].is_linked:
+                    continue
+                was = out.inputs[0].links[0].from_socket
+                t = nw('ShaderNodeTexImage'); t.image = img
+                a = nw('ShaderNodeAttribute'); a.attribute_name = 'tbrb_fur'
+                # a strand is there up to the height its alpha says, with a soft edge
+                h = nw('ShaderNodeMath'); h.operation = 'SUBTRACT'; ln.new(t.outputs['Alpha'], h.inputs[0]); ln.new(a.outputs['Fac'], h.inputs[1])
+                e = nw('ShaderNodeMath'); e.operation = 'MULTIPLY_ADD'; e.use_clamp = True
+                ln.new(h.outputs[0], e.inputs[0]); e.inputs[1].default_value = 3.0; e.inputs[2].default_value = 0.35
+                x = nw('ShaderNodeMixShader'); ln.new(e.outputs[0], x.inputs[0])
+                ln.new(nw('ShaderNodeBsdfTransparent').outputs[0], x.inputs[1]); ln.new(was, x.inputs[2]); ln.new(x.outputs[0], out.inputs[0])
+                for at_, v in (('surface_render_method', 'DITHERED'), ('blend_method', 'HASHED')):
+                    try:
+                        setattr(m, at_, v)
+                    except Exception:
+                        pass
+            md = o.modifiers.new('Fur', 'NODES'); md.node_group = g = _fur_group()
+            for it in g.interface.items_tree:
+                v = {'Layers': furs[f][0], 'Thickness': furs[f][1], 'Material': made[src.name]}.get(it.name)
+                if v is not None and it.in_out == 'INPUT':
+                    try:
+                        md[it.identifier] = v
+                    except TypeError:                       # Blender 5.2 and newer
+                        getattr(md.properties.inputs, it.identifier).value = v
+            n += 1
+    if n and log:
+        log("  %s: fur on %d mesh(es)" % (os.path.basename(path), n))
+    return n
 
 
 def _pm_import(arm, path, coll, member=None, log=None):
@@ -13373,6 +14047,140 @@ def menu_bake(self, context):
     self.layout.operator(OBJECT_OT_tbrb_playermodel_all.bl_idname, text="Export All TBRB Outfits as Playermodels")
 
 
+# ---------------------------------------------------------------- setup: Milo Toolset
+# The band, instruments and textures are read by jimmyeatwaffles' Milo Toolset. It isn't ours to hand out, so it's
+# fetched from his own page: the version this add-on was tested with.
+TOOLSET_PAGE = "https://github.com/Jimmyeatswaffles/milotoolset"
+TOOLSET_ZIP = TOOLSET_PAGE + "/archive/b1d86077bb9e7d2de7547b617e369b41ed6a206d.zip"
+TOOLSET_DIR = 'milotoolset-main'
+
+
+def toolset_state():
+    """'on', the module name of an installed one that is switched off, or None"""
+    if milo_tool('mesh_importer') is not None:
+        return 'on'
+    try:
+        import addon_utils
+        for m in addon_utils.modules(refresh=False):
+            if (getattr(m, 'bl_info', None) or {}).get('name') == 'Milo Toolset':
+                return m.__name__
+    except Exception:
+        pass
+    return None
+
+
+def install_toolset(path):
+    """unpack a Milo Toolset zip into Blender's add-ons folder and switch it on"""
+    import zipfile, addon_utils
+    with zipfile.ZipFile(path) as z:
+        top = next((n[:-len('__init__.py')] for n in sorted(z.namelist(), key=len) if n.endswith('__init__.py')
+                    and b'"Milo Toolset"' in z.read(n)[:4000]), None)
+        if top is None:
+            raise RuntimeError("that zip isn't Milo Toolset")
+        home = os.path.join(bpy.utils.user_resource('SCRIPTS', path='addons', create=True), TOOLSET_DIR)
+        for n in z.namelist():
+            rel = n[len(top):]
+            if not n.startswith(top) or not rel or n.endswith('/') or '__pycache__' in rel:
+                continue
+            to = os.path.normpath(os.path.join(home, *rel.split('/')))
+            if not to.startswith(home + os.sep):
+                raise RuntimeError("odd path in the zip: " + n)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            with open(to, 'wb') as f:
+                f.write(z.read(n))
+    addon_utils.modules(refresh=True)
+    bpy.ops.preferences.addon_enable(module=TOOLSET_DIR)
+    if milo_tool('mesh_importer') is None:
+        raise RuntimeError("it was unpacked but didn't switch on (it needs Blender 5.2 or newer)")
+
+
+class TBRB_OT_get_toolset(bpy.types.Operator):
+    bl_idname = "wm.tbrb_get_toolset"
+    bl_label = "Get Milo Toolset"
+    bl_description = "Download jimmyeatwaffles' Milo Toolset add-on from his GitHub page and switch it on"
+
+    def invoke(self, context, event):
+        try:
+            return context.window_manager.invoke_confirm(
+                self, event, title="Get Milo Toolset?", confirm_text="Download",
+                message="Downloads jimmyeatwaffles' add-on from github.com/Jimmyeatswaffles/milotoolset and switches it on")
+        except TypeError:
+            return context.window_manager.invoke_confirm(self, event)
+
+    def execute(self, context):
+        st = toolset_state()
+        if st == 'on':
+            self.report({'INFO'}, "Milo Toolset is already on"); return {'FINISHED'}
+        try:
+            if st:
+                bpy.ops.preferences.addon_enable(module=st)
+                self.report({'INFO'}, "Milo Toolset switched on"); return {'FINISHED'}
+            if not getattr(bpy.app, 'online_access', True):
+                self.report({'ERROR'}, "Blender's online access is off (Edit > Preferences > System > Network). Turn it on, "
+                                       "or download the zip yourself and use 'From a zip'")
+                return {'CANCELLED'}
+            import tempfile, urllib.request
+            with urllib.request.urlopen(TOOLSET_ZIP, timeout=60) as r:
+                data = r.read(100 * 1024 * 1024)
+            fd, tmp = tempfile.mkstemp(suffix='.zip')
+            try:
+                with os.fdopen(fd, 'wb') as f:
+                    f.write(data)
+                install_toolset(tmp)
+            finally:
+                os.remove(tmp)
+        except Exception as e:
+            self.report({'ERROR'}, "Milo Toolset: %s" % e); return {'CANCELLED'}
+        self.report({'INFO'}, "Milo Toolset is ready")
+        return {'FINISHED'}
+
+
+class TBRB_OT_toolset_zip(bpy.types.Operator, ImportHelper):
+    bl_idname = "wm.tbrb_toolset_zip"
+    bl_label = "Install Milo Toolset from a zip"
+    bl_description = "Use a Milo Toolset zip you downloaded yourself"
+    filename_ext = ".zip"
+    filter_glob: StringProperty(default="*.zip", options={'HIDDEN'})
+
+    def execute(self, context):
+        try:
+            install_toolset(self.filepath)
+        except Exception as e:
+            self.report({'ERROR'}, "Milo Toolset: %s" % e); return {'CANCELLED'}
+        self.report({'INFO'}, "Milo Toolset is ready")
+        return {'FINISHED'}
+
+
+def draw_setup(L):
+    if toolset_state() == 'on':
+        L.label(text="Milo Toolset is on: ready to import", icon='CHECKMARK')
+        L.operator(IMPORT_OT_tbrb_band.bl_idname, text="Import a song's band (.mid)", icon='IMPORT')
+        return
+    L.label(text="One thing missing: Milo Toolset", icon='ERROR')
+    L.operator(TBRB_OT_get_toolset.bl_idname, icon='IMPORT')
+    r = L.row(align=True)
+    r.operator(TBRB_OT_toolset_zip.bl_idname, text="From a zip")
+    r.operator('wm.url_open', text="Its page", icon='URL').url = TOOLSET_PAGE
+
+
+class VIEW3D_PT_tbrb_start(bpy.types.Panel):
+    bl_label = "Beatles Rock Band"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "TBRB"
+    bl_order = -1
+
+    def draw(self, context):
+        draw_setup(self.layout)
+
+
+class TBRBPreferences(bpy.types.AddonPreferences):
+    bl_idname = __name__
+
+    def draw(self, context):
+        draw_setup(self.layout)
+
+
 def menu_func(self, context):
     self.layout.operator(IMPORT_OT_tbrb_clips.bl_idname, text="TBRB Character Clips (.milo_xbox)")
     self.layout.operator(IMPORT_OT_tbrb_song.bl_idname, text="TBRB Song Performance (.mid)")
@@ -13381,6 +14189,8 @@ def menu_func(self, context):
 
 
 def register():
+    for c in _SETUP_CLASSES:
+        bpy.utils.register_class(c)
     bpy.utils.register_class(IMPORT_OT_tbrb_clips)
     bpy.utils.register_class(IMPORT_OT_tbrb_song)
     bpy.utils.register_class(IMPORT_OT_tbrb_band)
@@ -13401,7 +14211,12 @@ def register():
     bpy.types.VIEW3D_MT_object.append(menu_bake)
 
 
+_SETUP_CLASSES = (TBRB_OT_get_toolset, TBRB_OT_toolset_zip, VIEW3D_PT_tbrb_start, TBRBPreferences)
+
+
 def unregister():
+    for c in reversed(_SETUP_CLASSES):
+        bpy.utils.unregister_class(c)
     bpy.types.TOPBAR_MT_file_import.remove(menu_func)
     bpy.types.VIEW3D_MT_object.remove(menu_bake)
     bpy.utils.unregister_class(OBJECT_OT_tbrb_playermodel_all)

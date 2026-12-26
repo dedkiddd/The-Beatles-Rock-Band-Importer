@@ -26,3 +26,8 @@ Colors are display values, so they go to Blender's linear color as `x ^ 2.2`. Th
 
 ## Grass and leaves
 They're `ParticleSys` objects with every particle saved at the end of the file: a count, then 36 bytes each (position xyzw, color rgba, size). The hillside has 1,630. They always face the camera, which the importer does with geometry nodes.
+
+## More about Environs
+- Near its end, an `Environ` names another one: whose **ambient and fog** it uses. John, Paul and Ringo's all name `george.env`, which is why animations that brighten the band only touch George's.
+- After that name comes a switch for its own **color grading** (a finished matrix, then hue, saturation, lightness, contrast, brightness and levels).
+- Abbey Road's sets animate those values: `color_BW_shift.anim`, `color_Blue_shift01.anim`, `color_Bulldog_shift.anim`. That's how Come Together's studio goes gray. What's saved in the file for those is only the last frame someone previewed, so the importer ignores it. Playing these animations isn't done yet.

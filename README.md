@@ -40,7 +40,7 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Sets shaded the way the game does it, with glow and shadow layers
 - The game's own lights on each Beatle, including the ones that follow the camera
 - Grass and leaves, camera shake and focus blur
-- The song's film looks, color grades, white flashes and trailing copies of the band (Blender 5+)
+- The song's film looks, color grades, white flashes, kaleidoscopes and trailing copies of the band (Blender 5+)
 
 ![Post effects in Nowhere Man](images/post_effects.jpg)
 
@@ -51,6 +51,10 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Song animations as ActMod emotes, with animated instruments
 
 ## Pictures
+
+I Am the Walrus:
+
+![I Am the Walrus](images/i_am_the_walrus.jpg)
 
 | | |
 |---|---|
@@ -65,28 +69,45 @@ Every cut in Nowhere Man (quick previews, no lighting):
 
 ## What you need
 
-- **Your own copy of the game, extracted.** No game files are included here, so please don't ask for them.
-- Blender 4.5 or 5.3 (the versions it's installed and used on)
-- The **milotoolset** Blender add-on (required)
-- The **io_import_milo** Blender add-on (for the dreamscape sets)
+- **Your own copy of the Xbox 360 version, extracted.** Files should end in `.milo_xbox`; PS3 and Wii files won't work. No game files are included here, so please don't ask for them.
+- **Blender 5.2 or newer.** Tested on 5.3.
+- **The zip from the [Releases page](https://github.com/dedkiddd/The-Beatles-Rock-Band-Importer/releases).**
+- **[Milo Toolset](https://github.com/Jimmyeatswaffles/milotoolset) by jimmyeatwaffles.** It isn't in the zip because it's his, but the add-on has a button that gets it for you.
+
+Keep the game's folders the way they were extracted, all inside one main folder. The importer looks upwards from the song for the folder that holds `char`:
+
+```
+your game folder/
+  char/
+  world/
+  songs/
+    iamthewalrus/
+      iamthewalrus.mid
+      gen/iamthewalrus.milo_xbox
+```
+
+DLC songs go in there the same way.
 
 ## How to use it
 
-1. Zip the `tbrb_clip_importer` folder and install it in Blender under *Edit > Preferences > Add-ons > Install from Disk*.
-2. Go to *File > Import > TBRB Band for a Song (.mid)* and pick a song's `.mid` in your extracted game folder.
-3. Wait for it to build, then press play in camera view.
-4. For different camera shots, use *Object > Reshuffle TBRB Camera Shots*.
+1. In Blender, go to *Edit > Preferences > Add-ons > Install from Disk* and pick the zip.
+2. In the 3D view, press **N**, open the **TBRB** tab and click **Get Milo Toolset**. You only do this once.
+3. Click **Import a song's band** in the same tab, or use *File > Import > TBRB Band for a Song (.mid)*, and pick a song's `.mid`.
+4. Wait. Blender looks frozen while it builds, usually for a few minutes.
+5. Press play in camera view. For different camera shots, use *Object > Reshuffle TBRB Camera Shots*.
 
-Some default folders in the code (`D:\...`) are from the PC it was made on. Change those if you use the Garry's Mod export.
+**Want sound?** Put an `.mp3` named like the song (`iamthewalrus.mp3`) next to its `.mid`, or choose an audio folder in the import options.
+
+Some default folders in the Garry's Mod export (`D:\...`) are from the PC it was made on. Change those if you use it.
 
 ## What's missing
 
 - Crowds (left out on purpose for now)
 - Falling leaves, birds and other moving particles
-- Some post effects: kaleidoscope, trails, screen ripple
+- Some post effects: light trails, smear, screen ripple
 - Post effects in Blender 4.5
 - Eye contact: shots can tell a Beatle where to look, and that isn't used yet
-- Camera shots and lighting have only been checked on Nowhere Man, so expect surprises on other songs
+- Camera shots and lighting have only been checked on Nowhere Man and I Am the Walrus, so expect surprises on other songs
 
 ## How the game works
 
@@ -103,4 +124,5 @@ Notes on what was figured out from the files:
 ## Credits
 
 - *The Beatles: Rock Band* was made by Harmonix. This is an unofficial fan project with no connection to Harmonix, MTV Games, Apple Corps or The Beatles.
-- Thanks to the people behind milotoolset, io_import_milo and MiloEditor.
+- [Milo Toolset](https://github.com/Jimmyeatswaffles/milotoolset) by jimmyeatwaffles reads the characters, instruments and textures.
+- Thanks to the people behind io_import_milo (alliwantisyou3471, neotame4), MiloEditor (ihatecompvir) and Mackiloha (PikminGuts92), whose work helped with understanding the files.

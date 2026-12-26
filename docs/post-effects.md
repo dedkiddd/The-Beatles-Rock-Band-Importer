@@ -39,7 +39,15 @@ A compositor group called `TBRB post effects` (Blender 5+). Four dials in it are
 
 **Estimates:** the bloom's curve and size, the order of the steps, grain strength and vignette shape.
 
-**Not done:** kaleidoscope, smear, screen ripple, gradient maps, color fringes.
+**Not done:** light trails, smear, screen ripple, color fringes.
+
+Only the parts a song uses are built, so most songs render as fast as before.
+
+## Kaleidoscope
+I Am the Walrus uses it with 2 slices, which is one mirror line through the middle of the screen. The angle turns while the song blends between the `kaleidoposter_a_white_*` effects, so the mirror line spins.
+
+## Gradient maps
+The picture's brightness picks a color from a small strip texture (`gradient_black_lightpurple.tex`, `gradient_black_orange.tex`). This happens before the color matrix: Come Together's `gradient_hueshift` only turns the hue of a gray gradient, which would do nothing the other way round.
 
 ## Video feedback ("hall of time")
 ![Copies behind the band](../images/frame_copies.jpg)
