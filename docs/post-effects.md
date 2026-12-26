@@ -33,13 +33,29 @@
 The color matrix already contains the hue, contrast and levels settings, so nothing has to be guessed: `out = rgb x matrix + offset`, on display (not linear) values.
 
 ## In Blender
-A compositor group called `TBRB post effects` (Blender 5+). Three dials in it are yours to turn: `EFFECTS amount`, `GRAIN amount`, `BLOOM amount`.
+A compositor group called `TBRB post effects` (Blender 5+). Four dials in it are yours to turn: `EFFECTS amount`, `GRAIN amount`, `BLOOM amount`, and `PS3 POSTERIZE` (0 or 1).
 
 **From the game's numbers:** colors, timing, flashes, vignette color, grain texture.
 
-**Estimates:** the bloom's curve and size, the order of the steps, grain strength, vignette shape, and the video feedback, which is faked with three enlarged copies.
+**Estimates:** the bloom's curve and size, the order of the steps, grain strength and vignette shape.
 
 **Not done:** kaleidoscope, smear, screen ripple, gradient maps, color fringes.
+
+## Video feedback ("hall of time")
+![Copies behind the band](../images/frame_copies.jpg)
+
+The game draws the band over its own last frame, slightly enlarged and tinted, again and again. Measured on Xbox 360 footage of Nowhere Man (speed 2, mix 0.2):
+
+- **Size:** each copy is 1.112 times the one before, from the center of the screen. That fits `1 / (1 - 0.05 x speed)`.
+- **Tint:** each copy is about 10% closer to the effect's color, so half the mix value.
+- **Layers:** the band always stays on top. Only the background is replaced.
+
+Blender's compositor has no last frame, so the importer makes 14 copies from the current frame, cutting the band out by depth. Copies appear one per frame, like the game's. The difference: the game's copies show slightly older poses, and these all share the current one. "Solid rings" isn't done yet.
+
+## Xbox 360 and PS3 differ
+The effect files are identical, but in side by side footage the one-step posterize shows on PS3 and not on Xbox 360. The importer follows the Xbox. Set `PS3 POSTERIZE` to 1 for the other look (last picture above).
+
+An effect that names no noise texture shows no grain, whatever its noise strength says.
 
 ## Not everything is a post effect
 Come Together uses black and white `PostProc`s, but its set changes color too. Its `scenetrigger` track fires `cometogether_BW_normal` and `cometogether_contrastgrey`, and Abbey Road holds animations such as `color_BW_shift.anim`. Those are separate from the post effects.

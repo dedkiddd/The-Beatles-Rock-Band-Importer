@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 2, 0),
+    "version": (2, 2, 1),
     "blender": (3, 0, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -9136,6 +9136,7 @@ def _lk_follow_cameras(scene, rig, cams):
 
 
 POST_TREE = 'TBRB post effects'
+ECHO_COPIES = 14        # copies in the video feedback; later ones are off the screen
 
 
 class _PpRd:
@@ -9234,14 +9235,20 @@ def _pp_values(d):
         v['tbrb offset', 1, ch] = M[9 + ch]
         v['tbrb bloom colour', 1, ch] = d['bloom_color'][ch] * max(0.0, d['bloom'])
         v['tbrb vignette colour', 1, ch] = d['vignette_color'][ch]
-        v['tbrb echo tint', 1, ch] = 1.0 - d['echo_mix'] * (1.0 - d['echo_color'][ch]) if d['echo'] else 1.0
+        v['tbrb echo colour', 1, ch] = d['echo_color'][ch]
     v['tbrb bloom curve', 1, None] = max(0.0, d['bloom_at'])
-    v['tbrb grain', 1, None] = d['noise']
+    v['tbrb grain', 1, None] = d['noise'] if d['noise_map'] else 0.0      # no texture, no grain (seen on 360 footage)
+    # one-step posterizing shows on PS3 but not on Xbox 360 (side by side footage of Nowhere Man; the files are the same)
+    v['tbrb posterize fine', 1, None] = 1.0 if d['poster'] > 1.0 else 0.0
     v['tbrb posterize steps', 1, None] = max(1.0, d['poster'])
     v['tbrb posterize back', 1, None] = max(1.0, d['poster'])
     v['tbrb posterize below', 0, None] = (d['poster_max'] if d['poster_max'] < 0.999 else 1.01) * on if d['poster_max'] > 0 else -1.0
     v['tbrb vignette', 1, None] = d['vignette']
-    v['tbrb echo', 0, None] = min(1.0, abs(d['echo'])) if d['echo'] else 0.0
+    # video feedback, measured on Xbox 360 footage of Nowhere Man (speed 2, mix 0.2): every copy is the one before it
+    # 1 / (1 - 5% x speed) times as big (1.111; 1.112 measured) and half the mix (10%) nearer to the colour
+    v['tbrb echo', 1, None] = 1.0 if d['echo'] else 0.0
+    v['tbrb echo step', 1, None] = 1.0 / max(0.4, 1.0 - 0.05 * d['echo'])
+    v['tbrb echo mix', 1, None] = 0.5 * d['echo_mix']
     return v
 
 
@@ -9380,23 +9387,44 @@ def _pp_tree(scene, ti, tex):
         n = new('ShaderNodeValue', name, y=400); n.outputs[0].default_value = v
         return n.outputs[0]
     LUMA = (0.299, 0.587, 0.114)
-    amount = dial('EFFECTS amount', 1.0); g_amt = dial('GRAIN amount', 0.5); b_amt = dial('BLOOM amount', 0.5)
+    amount = dial('EFFECTS amount', 1.0); g_amt = dial('GRAIN amount', 0.5); b_amt = dial('BLOOM amount', 1.0)
+    p_amt = dial('PS3 POSTERIZE', 0.0)     # 1 = the PS3's look
     rl = new('CompositorNodeRLayers'); rl.scene = scene
     cv = new('CompositorNodeConvertColorSpace')
     cv.from_color_space = 'Linear Rec.709'; cv.to_color_space = 'sRGB'
     ln.new(rl.outputs['Image'], cv.inputs[0])
     raw = vm('MINIMUM', vm('MAXIMUM', cv.outputs[0], (0.0, 0.0, 0.0)), (1.0, 1.0, 1.0))
-    # video feedback ("hall of time"): ever larger, tinted copies of the picture behind it
-    e = None
-    for k, x in enumerate((1.12, 1.26, 1.42)):
-        cp = new('CompositorNodeScale'); put(cp.inputs['Image'], raw)
-        cp.inputs['Type'].default_value = 'Relative'
-        cp.inputs['X'].default_value = x; cp.inputs['Y'].default_value = x
-        t = vm('MULTIPLY', cp.outputs[0], (1.0, 1.0, 1.0), 'tbrb echo tint' + ('' if not k else ' %d' % (k + 1)))
-        e = t if e is None else lerp(e, t, 0.5 if k == 1 else 0.33)
-    em = nt.nodes.new('ShaderNodeMath'); em.name = em.label = 'tbrb echo'; em.operation = 'MULTIPLY'
-    em.inputs[1].default_value = 0.2
-    c = lerp(raw, e, em.outputs[0])
+    # video feedback ("hall of time"): the game draws the band over its own last frame, enlarged and tinted a little,
+    # again and again, so a row of ever larger copies runs out from the middle behind them. A compositor has no last
+    # frame, so all copies are made from this one: the band cut out by depth, from the farthest copy to the nearest
+    dep = rl.outputs.get('Depth') or rl.outputs.get('Z')
+    on = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo'); step = mt('MULTIPLY', 1.0, 1.0, 'tbrb echo step')
+    mix = mt('MULTIPLY', 1.0, 0.0, 'tbrb echo mix'); age = mt('MULTIPLY', 1.0, 90.0, 'tbrb echo age')
+    tint = vm('ADD', (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 'tbrb echo colour')
+    front = mt('LESS_THAN', dep, 2000.0, 'tbrb echo depth')
+    try:                                        # depth has hard edges
+        aa = new('CompositorNodeAntiAliasing'); ln.new(front, aa.inputs[0]); front = vm('DOT_PRODUCT', aa.outputs[0], (1.0, 0.0, 0.0))
+    except RuntimeError:
+        pass
+    cut = front                                 # the copies' edge a pixel further in: no rim of the white behind him
+    try:
+        er = new('CompositorNodeDilateErode'); ln.new(front, er.inputs['Mask' if 'Mask' in er.inputs else 0])
+        er.inputs['Size'].default_value = -1; cut = er.outputs[0]
+    except (RuntimeError, KeyError):
+        pass
+    keep = mt('SUBTRACT', 1.0, mix)
+    # what is behind the last copy: the white backdrop, longer and longer under the tint
+    e = lerp(vm('MAXIMUM', vm('SCALE', raw, 0.0), (0.93, 0.93, 0.93)), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, age)))
+    for k in range(ECHO_COPIES, 0, -1):
+        size = mt('POWER', step, float(k)); pair = []
+        for pic in (raw, cut):
+            z = new('CompositorNodeScale'); put(z.inputs['Image'], pic); z.inputs['Type'].default_value = 'Relative'
+            ln.new(size, z.inputs['X']); ln.new(size, z.inputs['Y']); pair.append(z.outputs[0])
+        there = mt('GREATER_THAN', age, k - 0.5)                # the row grows by one copy a frame
+        copy = lerp(vm('ADD', vm('SCALE', raw, 0.0), pair[0]), tint, mt('SUBTRACT', 1.0, mt('POWER', keep, float(k))))
+        shape = vm('DOT_PRODUCT', vm('ADD', vm('SCALE', raw, 0.0), pair[1]), (1.0, 0.0, 0.0))
+        e = lerp(e, copy, mt('MULTIPLY', shape, there))
+    c = lerp(raw, lerp(e, raw, cut), on)
     # bloom: the bright parts, blurred and added
     lum = vm('DOT_PRODUCT', c, LUMA)
     hot = vm('SCALE', c, mt('POWER', mt('MAXIMUM', lum, 0.0001), 4.0, 'tbrb bloom curve'))
@@ -9418,7 +9446,7 @@ def _pp_tree(scene, ti, tex):
     q = vm('SCALE', vm('FLOOR', vm('ADD', vm('SCALE', c, st), (0.5, 0.5, 0.5))), bk)
     n = nt.nodes.new('ShaderNodeMath'); n.name = n.label = 'tbrb posterize below'; n.operation = 'GREATER_THAN'
     n.inputs[0].default_value = -1.0; ln.new(lum, n.inputs[1])
-    c = lerp(c, q, n.outputs[0])
+    c = lerp(c, q, mt('MULTIPLY', n.outputs[0], mt('MAXIMUM', p_amt, 1.0, 'tbrb posterize fine')))
     # the game's colour matrix
     rgb = []
     for nm, i in (('red', (1.0, 0.0, 0.0)), ('green', (0.0, 1.0, 0.0)), ('blue', (0.0, 0.0, 1.0))):
@@ -9445,6 +9473,27 @@ def _pp_tree(scene, ti, tex):
     return nt
 
 
+def _pp_band_depth(scene, frames):
+    """how far from the camera the band ends and the backdrop begins"""
+    masks = [o for o in scene.objects if o.get('tbrb_mask') is not None]
+    if not masks:
+        return 2000.0
+    was, best = scene.frame_current, None
+    cams = sorted((m for m in scene.timeline_markers if m.camera), key=lambda m: m.frame)
+    for f in frames:
+        cam = ([m.camera for m in cams if m.frame <= f] or [scene.camera])[-1]
+        if cam is None:
+            continue
+        scene.frame_set(f)
+        inv = cam.matrix_world.inverted()
+        for o in masks:
+            z = -(inv @ o.matrix_world.translation).z
+            if z > 1.0:
+                best = z if best is None else min(best, z)
+    scene.frame_set(was)
+    return best * 0.85 if best else 2000.0
+
+
 def import_post_effects(context, root, song_dir, song, log):
     """the song's picture effects (film looks, colour grades, flashes) in the compositor, keyed like the game"""
     scene = context.scene
@@ -9459,6 +9508,8 @@ def import_post_effects(context, root, song_dir, song, log):
     keys = sorted(((1 + int(round(f)), i, n) for i, (f, n) in enumerate(keys) if n in fx))
     if not keys:
         log("post effects: %s has none" % song); return 0
+    for vl in scene.view_layers:
+        vl.use_pass_z = True            # the video feedback cuts the band out by depth
     nt = _pp_tree(scene, sys.modules.get('milotoolset-main.texture_importer'), tex)
     scene.compositing_node_group = nt
     scene.render.use_compositing = True
@@ -9477,8 +9528,26 @@ def import_post_effects(context, root, song_dir, song, log):
                     r[-1][2] = 'CONSTANT'
             elif not cut:
                 r.append([f, x, 'LINEAR'])
+    # how many frames each stretch of video feedback has been running
+    age, going = [], False
+    for k, (f, _, n) in enumerate(keys):
+        if k + 1 < len(keys) and keys[k + 1][0] == f:
+            continue                                            # replaced on this very frame
+        if fx[n]['echo'] and not going:
+            if age and age[-1][0] >= f:
+                age.pop()
+            age += [[f, 0.0, 'LINEAR'], [f + 90, 90.0, 'CONSTANT']]
+        going = bool(fx[n]['echo'])
+    if age:
+        clean = []
+        for q in age:                                           # a stretch shorter than 90 frames ends where the next begins
+            while clean and clean[-1][0] >= q[0]:
+                clean.pop()
+            clean.append(q)
+        rows['tbrb echo age', 1, None] = clean
+        nt.nodes['tbrb echo depth'].inputs[1].default_value = _pp_band_depth(scene, [q[0] for q in age if q[1] == 0.0])
     act = bpy.data.actions.new('TBRB post effects'); nt.animation_data_create().action = act
-    twins = {'tbrb echo tint': ('tbrb echo tint', 'tbrb echo tint 2', 'tbrb echo tint 3')}
+    twins = {}
     for (node, sock, ix), pts in rows.items():
         keep = [p for i, p in enumerate(pts) if i in (0, len(pts) - 1) or not (pts[i - 1][1] == p[1] == pts[i + 1][1])]
         for nm in twins.get(node, (node,)):

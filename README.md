@@ -40,9 +40,11 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Sets shaded the way the game does it, with glow and shadow layers
 - The game's own lights on each Beatle, including the ones that follow the camera
 - Grass and leaves, camera shake and focus blur
-- The song's film looks, color grades and white flashes (Blender 5+)
+- The song's film looks, color grades, white flashes and trailing copies of the band (Blender 5+)
 
 ![Post effects in Nowhere Man](images/post_effects.jpg)
+
+![Copies trailing behind the band](images/frame_copies.jpg)
 
 **Garry's Mod export**
 - Playermodels with outfits as bodygroups, face flexes, ragdolls and hair physics
