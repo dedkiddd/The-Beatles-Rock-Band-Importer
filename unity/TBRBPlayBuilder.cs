@@ -462,7 +462,7 @@ public static partial class TBRBAvatarBuilder
             normals = src.normals.Select(v => bind.MultiplyVector(v).normalized).ToArray(), uv = src.uv, triangles = src.triangles };
         me.RecalculateTangents(); me.RecalculateBounds();
         string path = r.play + "/Stick" + side + ".asset";
-        AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(me, path);
+        me = Keep(me, path);
 
         var o = Child(r.b[side + "Hand"], "Stick " + side);
         o.localPosition = hand.InverseTransformPoint(bone.position);
@@ -563,6 +563,13 @@ public static partial class TBRBAvatarBuilder
         Log(all.Length + " guitar(s) on one bone, " + (reach * 100).ToString("0") + " cm long, " + n + " chord shapes on the " + (fretLeft ? "left" : "right") + " hand");
     }
 
+    // made again in the same file, so Beatles that were made from the big prefab keep theirs
+    static Mesh Keep(Mesh me, string path)
+    {
+        var old = AssetDatabase.LoadAssetAtPath<Mesh>(path); if (old == null) { AssetDatabase.CreateAsset(me, path); return me; }
+        EditorUtility.CopySerialized(me, old); EditorUtility.SetDirty(old); UnityEngine.Object.DestroyImmediate(me); return old;
+    }
+
     // a skinned mesh as a plain one, in its bone's own space
     static Mesh Still(Rig r, SkinnedMeshRenderer smr, Transform bone, string name)
     {
@@ -574,8 +581,7 @@ public static partial class TBRBAvatarBuilder
         me.boneWeights = null; me.bindposes = new Matrix4x4[0];
         me.RecalculateBounds();
         string path = r.play + "/" + name + ".asset";
-        AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(me, path);
-        return me;
+        return Keep(me, path);
     }
 
     // ---------------------------------------------------------------- hair

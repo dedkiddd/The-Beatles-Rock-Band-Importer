@@ -51,7 +51,7 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Song animations as ActMod emotes, with animated instruments
 
 **Unity / VRChat export** (new, still being tested)
-- A window in Unity: pick a Beatle and get one prefab with all his outfits, instruments, mics and amps in the menu. Untick what you don't want on the one you upload
+- A window in Unity: Blender runs once and you get one big prefab with all his outfits, instruments, mics and amps. Tick what you want and press a button for an avatar with only that on him, menus included
 - Desktop players can have him play by himself, with the game's own strumming, fretting and drumming
 - Hair, facial hair, glasses, hats and headphones as toggles, faces, the 15 visemes and blinking
 - Drums you can play with contacts, feet pinned to the pedals, guitars you can grab, and the game's chord shapes

@@ -1,5 +1,6 @@
-// Sits on every Beatle the maker makes. Select him and untick what you don't want: it's left out when you upload, as if it
-// had never been on him. His prefab keeps everything, so you can tick it back on, or have another copy with other picks.
+// Sits on the big prefab with everything. The Beatle Maker makes finished ones with only what you ticked. With a copy of the big
+// one in the scene you can also untick things here and press the button: they're deleted from that copy and its menus are rebuilt.
+// Upload it without pressing the button and they're left out all the same.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -26,7 +27,7 @@ public class TBRBBeatleEditor : UnityEditor.Editor
         var b = (TBRBBeatle)target; var all = TBRBAvatarBuilder.Choices(b);
         if (all == null) { UnityEditor.EditorGUILayout.HelpBox("His export is gone. Make him again in TBRB > Beatle Maker.", UnityEditor.MessageType.Warning); return; }
         if (UnityEditor.PrefabUtility.IsPartOfPrefabAsset(b)) UnityEditor.EditorGUILayout.HelpBox("This is the prefab: what you untick here is off for every copy of him. Drop him in a scene to pick for that one only.", UnityEditor.MessageType.Info);
-        else UnityEditor.EditorGUILayout.HelpBox("Untick what you don't want on him. It's left out when you upload or press Play. The prefab keeps everything, so you can always tick it back on.", UnityEditor.MessageType.None);
+        else UnityEditor.EditorGUILayout.HelpBox("This is the big one with everything. Untick what you don't want and press the button at the bottom, or make a finished one in TBRB > Beatle Maker. The big prefab itself always keeps everything.", UnityEditor.MessageType.None);
         foreach (var g in all)
         {
             int on = 0; foreach (var c in g.items) if (c.on) on++;
@@ -47,6 +48,9 @@ public class TBRBBeatleEditor : UnityEditor.Editor
         }
         UnityEditor.EditorGUILayout.Space();
         UnityEditor.EditorGUILayout.LabelField("Hair, moustaches, hats and so on go with their outfits. Tick one to keep it anyway.", UnityEditor.EditorStyles.wordWrappedMiniLabel);
+        if (!UnityEditor.PrefabUtility.IsPartOfPrefabAsset(b) && !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+            using (new UnityEditor.EditorGUI.DisabledScope(b.off.Count == 0))
+                if (GUILayout.Button("Delete what's unticked from this one", GUILayout.Height(30))) { TBRBAvatarBuilder.Finish(b); GUIUtility.ExitGUI(); }
     }
 
     void Set(TBRBBeatle b, TBRBAvatarBuilder.Group g, bool on)

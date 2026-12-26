@@ -157,8 +157,12 @@ public static class TBRBWorldBuilder
         }
         if (man.moveFrames > 0)
         {
-            var t = new Texture2D(man.moveWidth, man.moveFrames, TextureFormat.RGBAHalf, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "moves" };
-            t.SetPixelData(File.ReadAllBytes(Path.GetFullPath(dir + "/moves.bytes")), 0); t.Apply(false, false); Save(t, dir + "/Meshes/moves.asset");
+            // the file's matrices are for the set as it stands. The model file's pieces are turned, so they're turned to match
+            var raw = File.ReadAllBytes(Path.GetFullPath(dir + "/moves.bytes")); var px = new Vector4[raw.Length / 8]; for (int i = 0; i < px.Length; i++) for (int k = 0; k < 4; k++) px[i][k] = Mathf.HalfToFloat(BitConverter.ToUInt16(raw, i * 8 + k * 2));
+            var name = man.materials.First(g => g.moves).name; var piece = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/set.fbx").GetComponentsInChildren<Transform>(true).First(x => x.name.EndsWith(" - " + name)); Matrix4x4 R = piece.localToWorldMatrix, back = R.inverse;
+            for (int f = 0; f < man.moveFrames; f++) for (int i = 0; i < man.moveWidth; i += 3) { var m = Matrix4x4.identity; int at = f * man.moveWidth + i; for (int k = 0; k < 3; k++) m.SetRow(k, px[at + k]); m = back * m * R; for (int k = 0; k < 3; k++) px[at + k] = m.GetRow(k); }
+            var t = new Texture2D(man.moveWidth, man.moveFrames, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "moves" };
+            t.SetPixelData(px, 0); t.Apply(false, false); Save(t, dir + "/Meshes/moves.asset");
         }
     }
 
@@ -276,8 +280,8 @@ public static class TBRBWorldBuilder
         if (man.flares != null && man.flares.Length > 0)
         {
             // The game hides a flare whose lamp is behind something, and here nearly all of them sit behind the bulbs they belong to: from
-            // the field you see one or two on each tower. Its 'intensify' switch doubles the colour
-            var f = man.flares.Where(x => man.venue != "shea" || x.pos[2] < -50 && (x.pos[0] > 0 && x.pos[0] < 32 || x.pos[0] < 0 && x.pos[0] > -28)).ToArray(); var c = f[0].color.Select(x => Mathf.Min(1, x * 4)).ToArray();       // a flare is this share of the view's width across; the game's view is about 75 degrees wide
+            // the field you see one or two on each tower. Its 'intensify' switch doubles the colour, and about three of them overlap
+            var f = man.flares.Where(x => man.venue != "shea" || x.pos[2] < -50 && (x.pos[0] > 0 && x.pos[0] < 32 || x.pos[0] < 0 && x.pos[0] > -28)).ToArray(); var c = f[0].color.Select(x => Mathf.Min(1, x * 6)).ToArray();       // a flare is this share of the view's width across; the game's view is about 75 degrees wide
             make("flares", f[0].tex, f.Select(x => V(x.pos)), i => new Vector2(f[i].size[0] * 2 * Mathf.Tan(37.5f * Mathf.Deg2Rad), 0), new Color(c[0], c[1], c[2], 1), false);
         }
         if (man.flashes != null && man.flashes.Length > 0) make("camera flashes", man.flashTex, Enumerable.Range(0, man.flashes.Length / 3).Select(i => new Vector3(man.flashes[i * 3], man.flashes[i * 3 + 1], man.flashes[i * 3 + 2])), i => new Vector2(.03f, i * .618034f % 1), new Color32(255, 255, 255, 255), true);

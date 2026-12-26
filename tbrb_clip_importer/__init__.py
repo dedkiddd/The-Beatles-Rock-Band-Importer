@@ -7092,6 +7092,8 @@ def build_set_walk(path, coll, log, tag, depth=0, cache=None):
                 continue                    # its model was inline: built above, already in place
             pp = _prop_milo(path, rel)
             if not pp:
+                if 'crowd' not in rel and not iname.startswith(('cop', 'male_cameraman')):     # people are made elsewhere
+                    log("dreamscape sets: %s: %s is MISSING from the set: its file %s isn't there" % (tag, iname, rel))
                 continue
             if pp not in cache:
                 lib = bpy.data.collections.new("prop " + os.path.basename(pp)[:-10])

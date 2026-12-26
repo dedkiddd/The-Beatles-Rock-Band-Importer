@@ -7,16 +7,28 @@ Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been chec
 1. Install the add-on in Blender (2.6 or newer).
 2. Copy the files in [`unity/`](../unity) into one folder in your project's `Assets`. You need the VRChat avatar SDK. The mics and amps also need [VRCFury](https://vrcfury.com).
 3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's Premier kit (see below).
-4. Pick a Beatle and press **Make**. Everything of his is ticked to begin with: that's the idea, see the next step.
-5. Press **Put him in the scene**, select him, and untick what you don't want in his inspector.
+4. Pick a Beatle and press **Get everything**. Blender reads all his outfits, hair, instruments, mics and amps, and Unity makes one big prefab with all of it. You do this once.
+5. Tick what this avatar should have, for example two outfits and one guitar.
+6. Press **Put my John in the scene**. That one has only what you ticked, and it's ready to upload.
 
-**Swap instruments** is a closed section below his own: a drum kit for John, Paul or George, a guitar for Ringo, or a guitar made for the other hand, mirrored (so its headstock logo reads backwards).
+**The big prefab always keeps everything.** What you don't tick is deleted from the one in your scene: meshes, instruments, props, menu entries, even the moustaches that are part of his face mesh. It isn't linked to the big prefab, and it has its own menu, parameters and controllers, saved with it in `<beatle>/Versions/<name>`. Want other picks? Tick them and press the button again: no Blender, and the ones you already made stay as they are. Your ticks are remembered for each Beatle.
 
-A hidden Blender reads the game files, so the one you have open isn't touched. The first build of a Beatle with everything ticked takes about five minutes, most of it Unity importing textures.
+**Making one for somebody else.** Every part can be picked by itself, so "Cavern, Sullivan and Pepper with all the hair and glasses" or "only the J-160E and a Hofner" are both a few clicks:
 
-You get `<Beatle>.prefab`. It's yours to change: making him again updates what's underneath and leaves your changes alone. The same goes for his materials, unless an export brings new values for one. To swap looks later, change **Console Look** on the materials.
+- **Hair & extras** go with the outfits you tick. Open that section to change it, for each kind: **Match outfits**, **All**, **None**, or tick them one by one.
+- **Instruments** are picked one by one too, including everybody else's: a Hofner on John comes mirrored, for his right hand.
+- **Name** is what his prefab and folder are called. Leave it empty and he's named after his outfits.
 
-**One prefab with everything, avatars with what you want.** The prefab keeps every outfit, instrument and prop. What you untick on a copy in your scene is left out when you upload it: its meshes, textures, menu entries, even the moustaches that are part of his face mesh. Nothing is deleted, so you can tick it back on, or have two copies of him with different picks. Hair, glasses and hats go with their outfits, unless you tick one to keep it anyway. It matters: John with everything is about 272,000 triangles and 131 MB of textures; with two outfits and one guitar he's 47,000 and 17 MB.
+
+**Everybody else's instruments** is a closed section below his own: a drum kit for John, Paul or George, a guitar for Ringo, or a guitar made for the other hand, mirrored (so its headstock logo reads backwards).
+
+A hidden Blender reads the game files, so the one you have open isn't touched. Getting everything takes about seven minutes for John: four in Blender, the rest is Unity importing. Making one from it takes seconds, or half a minute if he gets every instrument.
+
+The big one is `<Beatle>.prefab`. It's yours to change: getting everything again updates what's underneath and leaves your changes alone. The same goes for his materials, unless an export brings new values for one. To swap looks later, change **Console Look** on the materials.
+
+You can also drop the big prefab in a scene yourself. Its inspector has the same lists, where you can also keep one hairstyle or hat of an outfit that's off, and a button that deletes what's unticked. If you upload it without pressing that, the unticked things are still left out.
+
+It matters: John with everything is hundreds of thousands of triangles and well over 100 MB of textures; with two outfits, two guitars, a mic and an amp he's 34,000 and 20 MB. Instruments weigh the most: three outfits with all 51 instruments is 311,000 and 126 MB.
 
 **Take pictures** makes contact sheets of all of it (outfits, heads, faces, instruments, playing, props) in `TBRB Renders`, next to the builder's folder.
 

@@ -1,4 +1,6 @@
-// What's unticked on a Beatle (TBRBBeatle) comes off the copy VRChat uploads: meshes, materials, menu entries and all.
+// One big prefab with everything -> a Beatle with only what you picked. Version() makes one in the scene: the rest is really
+// deleted from it and its menus are its own. The big prefab is never touched.
+// A copy of the big prefab that's uploaded as it is loses what's unticked on it (TBRBBeatle) on the way.
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
@@ -116,10 +118,55 @@ public static partial class TBRBAvatarBuilder
         return with.Length == 0 || with.Any(s => HasSuit(b, s)) || b.keep.Contains(id);
     }
 
-    public static string Trim(TBRBBeatle b)
+    // hair, moustaches, glasses, hats and so on: they go with the outfits unless somebody asked for more (keep) or less (off)
+    public static List<Group> Extras(string member, ICollection<string> outfits, ICollection<string> off, ICollection<string> keep)
+    {
+        var man = Read(member); var all = new List<Group>(); if (man == null) return all; var suits = man.wardrobe.First(c => c.name == "Outfit").options;
+        foreach (var c in man.wardrobe.Where(c => c.name != "Outfit"))
+        {
+            var g = new Group { name = c.name };
+            for (int i = 0; i < c.options.Length; i++)
+            {
+                string id = c.name + "/" + c.options[i].label; if (g.items.Any(x => x.id == id)) continue;
+                var with = suits.Where(s => With(c, i, s)).ToArray(); bool auto = with.Length == 0 || with.Any(s => outfits.Contains(s.name));
+                g.items.Add(new Choice { id = id, label = c.options[i].label, extra = auto, on = !off.Contains(id) && (auto || keep.Contains(id)), why = with.Length == 0 ? "" : "Comes with " + string.Join(", ", with.Select(s => s.label)) });
+            }
+            all.Add(g);
+        }
+        return all;
+    }
+
+    // a new Beatle in the scene with only these on him, saved as a prefab of his own
+    public static GameObject Version(string member, ICollection<string> outfits, ICollection<string> instruments, ICollection<string> props, ICollection<string> off = null, ICollection<string> keep = null, string title = "")
+    {
+        var man = Read(member); string he = Nice(member); var full = AssetDatabase.LoadAssetAtPath<GameObject>(Home + "/" + member + "/" + he + ".prefab");
+        if (man == null || full == null) throw new Exception(he + " hasn't been made yet");
+        var suits = man.wardrobe.First(c => c.name == "Outfit").options; if (!suits.Any(s => outfits.Contains(s.name))) throw new Exception("he needs at least one outfit that he's got");
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(full); var b = go.GetComponent<TBRBBeatle>(); if (!b) b = go.AddComponent<TBRBBeatle>(); b.member = member;
+        b.off = suits.Where(s => !outfits.Contains(s.name)).Select(s => "Outfit/" + s.name).Concat(man.instruments.Where(i => !instruments.Contains(i.name)).Select(i => "Inst/" + i.name)).Concat(man.props.Where(p => !props.Contains(p.name)).Select(p => "Prop/" + p.name)).Concat(off ?? new string[0]).ToList(); b.keep = (keep ?? new string[0]).ToList();
+        return Finish(b, title);
+    }
+
+    // deletes what's unticked on a Beatle in the scene, for good
+    public static GameObject Finish(TBRBBeatle b, string title = "")
+    {
+        var go = b.gameObject; var man = Read(b.member); if (man == null) throw new Exception("his export is gone. Make him again in TBRB > Beatle Maker");
+        string at = Home + "/" + b.member + "/Versions"; if (!AssetDatabase.IsValidFolder(at)) AssetDatabase.CreateFolder(Home + "/" + b.member, "Versions");
+        var on = man.wardrobe.First(c => c.name == "Outfit").options.Where(s => HasSuit(b, s)).Select(s => s.label).ToArray(); int total = man.wardrobe.First(c => c.name == "Outfit").options.Length;
+        string name = Nice(b.member) + " (" + (on.Length == total ? "every outfit" : on.Length > 3 ? on.Length + " outfits" : string.Join(", ", on)) + ")"; if (title.Trim() != "") name = title.Trim(); name = string.Concat(name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '-' : ch));
+        string dir = AssetDatabase.GenerateUniqueAssetPath(at + "/" + name); AssetDatabase.CreateFolder(at, Path.GetFileName(dir)); name = Path.GetFileName(dir);
+        if (PrefabUtility.IsPartOfPrefabInstance(go)) PrefabUtility.UnpackPrefabInstance(PrefabUtility.GetOutermostPrefabInstanceRoot(go), PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        try { Log(Trim(b, dir)); } catch { UnityEngine.Object.DestroyImmediate(go); AssetDatabase.DeleteAsset(dir); throw; }
+        go.name = name; PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + name + ".prefab", InteractionMode.AutomatedAction);
+        Undo.RegisterCreatedObjectUndo(go, "Make " + name); Selection.activeGameObject = go; UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go.scene);
+        return go;
+    }
+
+    public static string Trim(TBRBBeatle b, string dir = null)
     {
         var man = Read(b.member); var go = b.gameObject;
-        if (man == null || b.off.Count == 0) { UnityEngine.Object.DestroyImmediate(b); return "everything stays on"; }
+        bool own = dir != null;                       // a version keeps copies of all he uses, so remaking the big one can't break him
+        if (man == null || b.off.Count == 0 && !own) { UnityEngine.Object.DestroyImmediate(b); return "everything stays on"; }
         var suits = man.wardrobe.First(c => c.name == "Outfit").options; var value = Values(suits); int first = First(suits), start = Start(b, suits);
         Dress(b);
         var by = go.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
@@ -163,35 +210,114 @@ public static partial class TBRBAvatarBuilder
         said.Add(np + " props");
 
         // the menu, parameters and controller he's built with are copies
-        var d = go.GetComponent<VRCAvatarDescriptor>(); string dir = Home + "/" + b.member + "/Play/Upload"; if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Home + "/" + b.member + "/Play", "Upload");
+        var d = go.GetComponent<VRCAvatarDescriptor>(); if (dir == null) { dir = Home + "/" + b.member + "/Play/Upload"; if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Home + "/" + b.member + "/Play", "Upload"); }
         var tri = CutBody(by["Body"].GetComponent<SkinnedMeshRenderer>(), lose, dir + "/Body.asset");
         if (tri > 0) said.Add(tri + " triangles of hair and moustache");
         if (d.expressionsMenu) { string mp = dir + "/Menu.asset"; AssetDatabase.DeleteAsset(mp); var root = Prune(d.expressionsMenu, gone, noMenu, mp, true); d.expressionsMenu = root; }
-        if (start != first && d.expressionParameters)
+        if ((own || start != first) && d.expressionParameters)
         {
-            var ps = UnityEngine.Object.Instantiate(d.expressionParameters); foreach (var p in ps.parameters) if (p.name == P + "Outfit") p.defaultValue = value[start];
+            var ps = UnityEngine.Object.Instantiate(d.expressionParameters); foreach (var p in ps.parameters) if (p.name == P + "Outfit" && start != first) p.defaultValue = value[start];
             AssetDatabase.DeleteAsset(dir + "/Parameters.asset"); AssetDatabase.CreateAsset(ps, dir + "/Parameters.asset"); d.expressionParameters = ps;
         }
-        if (start != first || g0 > 0 || d0 > 0)
+        if (own) { d.baseAnimationLayers = Copies(d.baseAnimationLayers, dir); d.specialAnimationLayers = Copies(d.specialAnimationLayers, dir); }
+        if (own || start != first || g0 > 0 || d0 > 0)
         {
             var layers = d.baseAnimationLayers;
             for (int i = 0; i < layers.Length; i++)
             {
                 if (layers[i].type != VRCAvatarDescriptor.AnimLayerType.FX || layers[i].animatorController == null) continue;
-                string fp = dir + "/FX.controller"; AssetDatabase.DeleteAsset(fp); AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(layers[i].animatorController), fp);
+                string fp = dir + "/FX.controller"; if (!own) { AssetDatabase.DeleteAsset(fp); AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(layers[i].animatorController), fp); }
                 var fx = AssetDatabase.LoadAssetAtPath<AnimatorController>(fp); if (fx == null) throw new Exception("his FX controller couldn't be copied");
                 if (start != first) Restart(fx, man, suits, value, first, start);
                 foreach (var st in fx.layers.Where(l => l.name == "Play for me").SelectMany(l => l.stateMachine.states))
                     foreach (var dr in st.state.behaviours.OfType<VRCAvatarParameterDriver>())
                         foreach (var p in dr.parameters) { if (p.name == P + "Guitar" && p.value == 1 && g0 > 0) p.value = g0 + 1; if (p.name == P + "Drums" && p.value == 1 && d0 > 0) p.value = d0 + 1; }
+                if (own) Unreach(fx, gone);
+                if (own) Tidy(fx, go, d.expressionParameters, man.wardrobe.Where(c => c.name != "Outfit" && !Enumerable.Range(0, c.options.Length).Any(k => Kept(b, c, k, suits))).Select(c => c.name));
                 EditorUtility.SetDirty(fx); layers[i].animatorController = fx;
             }
             d.baseAnimationLayers = layers;
         }
+        if (own) foreach (var l in d.baseAnimationLayers) { var c = l.animatorController as AnimatorController; if (c && l.type != VRCAvatarDescriptor.AnimLayerType.FX && AssetDatabase.GetAssetPath(c).StartsWith(dir + "/")) { Unreach(c, gone); Sweep(c); } }
         AssetDatabase.SaveAssets();
         UnityEngine.Object.DestroyImmediate(b);
         string r = "Left off " + go.name + ": " + string.Join(", ", said); Debug.Log("[TBRB] " + r);
         return r;
+    }
+
+    // kinds of extras he has none of left don't need a layer or synced bits, and clips needn't point at what's gone
+    static void Tidy(AnimatorController fx, GameObject go, VRCExpressionParameters ps, IEnumerable<string> empty)
+    {
+        foreach (var n in empty)
+        {
+            string prm = P + n.Replace(" ", "").Replace("&", "And");
+            int l = Array.FindIndex(fx.layers, x => x.name == n); if (l >= 0) fx.RemoveLayer(l);
+            int q = Array.FindIndex(fx.parameters, x => x.name == prm); if (q >= 0) fx.RemoveParameter(q);
+            if (ps) { ps.parameters = ps.parameters.Where(x => x.name != prm).ToArray(); EditorUtility.SetDirty(ps); }
+        }
+        Func<EditorCurveBinding, bool> dead = x => x.path != "" && !go.transform.Find(x.path);
+        // a layer that only moves things that are gone
+        for (int i = fx.layers.Length - 1; i > 0; i--)
+        {
+            var sm = fx.layers[i].stateMachine; if (sm.stateMachines.Length > 0) continue;
+            var all = sm.states.SelectMany(x => Clips(x.state.motion)).Distinct().SelectMany(AnimationUtility.GetCurveBindings).ToArray(); if (all.Length > 0 && all.All(dead)) fx.RemoveLayer(i);
+        }
+        foreach (var c in fx.animationClips.Distinct().Where(c => AssetDatabase.GetAssetPath(c) == AssetDatabase.GetAssetPath(fx)))
+        {
+            var all = AnimationUtility.GetCurveBindings(c); var off = all.Where(dead).ToArray();
+            if (off.Length == 0 || off.Length == all.Length || c.length > .02f) continue;          // an empty clip would get another length
+            AnimationUtility.SetEditorCurves(c, off, new AnimationCurve[off.Length]);
+        }
+        Sweep(fx);
+    }
+
+    static IEnumerable<AnimationClip> Clips(Motion m)
+    {
+        var t = m as BlendTree; if (t) return t.children.SelectMany(c => Clips(c.motion)); var a = m as AnimationClip; return a ? new[] { a } : new AnimationClip[0];
+    }
+
+    // what nothing in the controller uses any more
+    static void Sweep(AnimatorController c)
+    {
+        string p = AssetDatabase.GetAssetPath(c); var used = new HashSet<UnityEngine.Object>(); Action<Motion> use = null; Action<AnimatorStateMachine> all = null;
+        use = m => { if (!m || !used.Add(m)) return; var t = m as BlendTree; if (t) foreach (var k in t.children) use(k.motion); };
+        all = sm => { if (!sm) return; foreach (var x in sm.states) use(x.state.motion); foreach (var x in sm.stateMachines) all(x.stateMachine); };
+        for (int i = 0; i < c.layers.Length; i++) { all(c.layers[i].stateMachine); if (c.layers[i].syncedLayerIndex >= 0) return; }        // a synced layer keeps its clips elsewhere: leave it all
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(p)) if (o && (o is AnimationClip || o is BlendTree) && !used.Contains(o)) { AssetDatabase.RemoveObjectFromAsset(o); UnityEngine.Object.DestroyImmediate(o, true); }
+        EditorUtility.SetDirty(c);
+    }
+
+    // the states only a menu entry that's gone could lead to
+    static void Unreach(AnimatorController c, HashSet<string> gone)
+    {
+        Func<AnimatorTransitionBase, bool> dead = t => t.conditions.Any(x => x.mode == AnimatorConditionMode.Equals && (int)x.threshold != 0 && gone.Contains(x.parameter + "=" + (int)x.threshold));
+        foreach (var l in c.layers)
+        {
+            var sm = l.stateMachine; if (sm.stateMachines.Length > 0) continue;
+            Func<HashSet<AnimatorState>> reach = () =>
+            {
+                var seen = new HashSet<AnimatorState>(); var todo = new Stack<AnimatorState>(sm.anyStateTransitions.Select(t => t.destinationState).Concat(sm.entryTransitions.Select(t => t.destinationState)).Concat(new[] { sm.defaultState }).Where(x => x));
+                while (todo.Count > 0) { var s = todo.Pop(); if (seen.Add(s)) foreach (var t in s.transitions) if (t.destinationState) todo.Push(t.destinationState); }
+                return seen;
+            };
+            var before = reach();
+            foreach (var t in sm.anyStateTransitions.Where(x => dead(x)).ToArray()) sm.RemoveAnyStateTransition(t);
+            foreach (var t in sm.entryTransitions.Where(x => dead(x)).ToArray()) sm.RemoveEntryTransition(t);
+            foreach (var s in before) foreach (var t in s.transitions.Where(x => dead(x)).ToArray()) s.RemoveTransition(t);
+            before.ExceptWith(reach()); foreach (var s in before) sm.RemoveState(s);
+        }
+        EditorUtility.SetDirty(c);
+    }
+
+    static VRCAvatarDescriptor.CustomAnimLayer[] Copies(VRCAvatarDescriptor.CustomAnimLayer[] layers, string dir)
+    {
+        for (int i = 0; layers != null && i < layers.Length; i++)
+        {
+            string p = layers[i].animatorController ? AssetDatabase.GetAssetPath(layers[i].animatorController) : ""; if (!p.StartsWith(Home + "/")) continue;
+            string to = dir + "/" + layers[i].type + ".controller"; if (!AssetDatabase.CopyAsset(p, to)) throw new Exception("couldn't copy " + p);
+            layers[i].animatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(to);
+        }
+        return layers;
     }
 
     // the outfit at value 0 is gone: value 0 (what a toggle falls back to) now wears the first one that's left

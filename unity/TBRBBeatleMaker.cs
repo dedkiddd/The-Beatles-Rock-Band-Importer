@@ -1,10 +1,12 @@
-// TBRB > Beatle Maker: pick a Beatle, his outfits, instruments, mics and amps, press Make, get one VRChat avatar with
-// all of it in the menu.
+// TBRB > Beatle Maker. Blender runs once per Beatle and brings everything: every outfit, hair, instrument, mic and amp, in one
+// big prefab. After that you tick what you want and press the big button: you get a Beatle in the scene with only that on him,
+// menus included, ready to upload. Another one with other picks is another press, without Blender.
 //
 // Blender reads the game files (a hidden one of its own: the one you have open isn't touched), so the TBRB add-on 2.6 or
 // newer has to be installed in it. Then this builds:
 //
-//   <folder>/<beatle>/<Beatle>.prefab         yours: drop it in a scene, change what you like. It's never overwritten
+//   <folder>/<beatle>/<Beatle>.prefab         the big one with everything. It's never overwritten
+//   <folder>/<beatle>/Versions/<name>/        the ones you made from it, with their own menus
 //   <folder>/<beatle>/Play/<beatle>_base.prefab   made new every time; yours is a variant of it, so updates show up there
 //
 // Menu: Clothes, Hair & Extras (each can follow the outfit), Face, Guitars or Drums, Props (world drops, with VRCFury),
@@ -419,8 +421,8 @@ public static partial class TBRBAvatarBuilder
 // -------------------------------------------------------------------- the window
 public class TBRBBeatleMaker : EditorWindow
 {
-    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look; public List<Picks> picks = new List<Picks>(); }
-    [Serializable] class Picks { public string member; public List<string> outfits = new List<string>(), instruments = new List<string>(), props = new List<string>(); }
+    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps; public List<Picks> picks = new List<Picks>(); }
+    [Serializable] class Picks { public string member; public List<string> outfits = new List<string>(), instruments = new List<string>(), props = new List<string>(), extrasOff = new List<string>(), extrasOn = new List<string>(); public string title = ""; }
     [Serializable] class Job { public string root, ps3_root, wii_root, out_dir, member, log; public string[] outfits, instruments, props; }
 
     static readonly string[] Members = { "john", "paul", "george", "ringo" };
@@ -501,6 +503,9 @@ public class TBRBBeatleMaker : EditorWindow
         Func<string, bool> own = i => Member == "ringo" ? i.StartsWith("drum_") : i.Contains(hand);
         instruments = all.Where(own).ToArray();
         swaps = all.Where(i => !own(i)).Select(i => i.StartsWith("drum_") || i.Contains(hand) ? i : i + "_mirrored").ToArray();
+        var has = TBRBAvatarBuilder.Has(Member); if (has == null) return;                // without the game files: what he's got is all there is to pick from
+        if (outfits.Length == 0) outfits = has[0].OrderBy(o => { int i = Array.FindIndex(Order, o.StartsWith); return i < 0 ? 99 : i; }).ThenBy(o => o).ToArray();
+        if (instruments.Length == 0 && swaps.Length == 0) { instruments = has[1].Where(i => own(i) && !i.EndsWith("_mirrored")).ToArray(); swaps = has[1].Except(instruments).ToArray(); }
     }
 
     static string OutfitName(string o)
@@ -520,6 +525,41 @@ public class TBRBBeatleMaker : EditorWindow
             if (now != was) { if (now) on.Add(id); else on.Remove(id); Store(); }
         }
         EditorGUILayout.EndHorizontal();
+    }
+
+    // more or fewer of these than the outfits bring
+    void Extras(Picks p)
+    {
+        var all = TBRBAvatarBuilder.Extras(Member, p.outfits, p.extrasOff, p.extrasOn); if (all.Count == 0) return;
+        extras = EditorGUILayout.Foldout(extras, "Hair & extras (" + string.Join(", ", all.Select(g => g.items.Count(c => c.on) + " of " + g.items.Count + " " + g.name.ToLower())) + ")", true); if (!extras) return;
+        EditorGUILayout.BeginHorizontal(); GUILayout.FlexibleSpace(); GUILayout.Label("All kinds:", EditorStyles.miniLabel); foreach (int k in new[] { 0, 1, 2 }) if (GUILayout.Button(Ways[k], EditorStyles.miniButton)) foreach (var g in all) Way(p, g, k); EditorGUILayout.EndHorizontal();
+        foreach (var g in all)
+        {
+            EditorGUILayout.BeginHorizontal(); GUILayout.Label(g.name + "  (" + g.items.Count(c => c.on) + " of " + g.items.Count + ")", EditorStyles.miniBoldLabel); GUILayout.FlexibleSpace();
+            foreach (int k in new[] { 0, 1, 2 }) if (GUILayout.Button(Ways[k], EditorStyles.miniButton)) Way(p, g, k);
+            EditorGUILayout.EndHorizontal();
+            int cols = Mathf.Max(1, (int)((position.width - 30) / 190)), n = 0; EditorGUILayout.BeginHorizontal();
+            foreach (var c in g.items)
+            {
+                if (n++ == cols) { EditorGUILayout.EndHorizontal(); EditorGUILayout.BeginHorizontal(); n = 1; }
+                bool now = GUILayout.Toggle(c.on, new GUIContent(c.label, c.why), GUILayout.Width(186)); if (now != c.on) { One(p, c, now); Store(); }
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+    }
+    bool extras; static readonly string[] Ways = { "Match outfits", "All", "None" };
+    static void One(Picks p, TBRBAvatarBuilder.Choice c, bool on)
+    {
+        p.extrasOff.Remove(c.id); p.extrasOn.Remove(c.id); if (on != c.extra) (on ? p.extrasOn : p.extrasOff).Add(c.id);
+    }
+    void Way(Picks p, TBRBAvatarBuilder.Group g, int k)
+    {
+        foreach (var c in g.items)
+        {
+            p.extrasOff.Remove(c.id); p.extrasOn.Remove(c.id);
+            if (k == 1) p.extrasOn.Add(c.id); if (k == 2) p.extrasOff.Add(c.id);
+        }
+        Store();
     }
 
     void Title(string t, List<string> on, params KeyValuePair<string, IEnumerable<string>>[] sets)
@@ -565,12 +605,27 @@ public class TBRBBeatleMaker : EditorWindow
             if (EditorGUI.EndChangeCheck()) Store();
         }
         if (!Ready) EditorGUILayout.HelpBox("Point it at the Xbox game files (the folder that holds \"char\") and at blender.exe. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's real Cavern kit, the Premier.", MessageType.Info);
-        var p = Mine;
-        using (new EditorGUI.DisabledScope(!Ready || TBRBMakerJob.Busy))
+        var p = Mine; string he = char.ToUpper(Member[0]) + Member.Substring(1);
+        var made = AssetDatabase.LoadAssetAtPath<GameObject>(TBRBAvatarBuilder.Home + "/" + Member + "/" + he + ".prefab"); var has = made ? TBRBAvatarBuilder.Has(Member) : null;
+        bool idle = !TBRBMakerJob.Busy && !EditorApplication.isPlayingOrWillChangePlaymode; var every = Every(); bool full = has != null && outfits.All(has[0].Contains) && every.All(has[1].Contains) && AllProps.All(has[2].Contains);
+        EditorGUILayout.Space(6);
+        GUILayout.Label("1.  Everything from the game, once", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField(has == null ? "Blender reads every outfit, hair, instrument, mic and amp he has and makes one big " + he + ". You only do this once." : he + " has " + Count(has) + (full ? ". That's everything, so Blender isn't needed any more." : ". There's more in the game files."), EditorStyles.wordWrappedMiniLabel);
+        if (!full || set.noSwaps)
+        {
+            bool sw = EditorGUILayout.ToggleLeft(Member == "ringo" ? "Guitars too" : "Drums and the other hand's guitars too", !set.noSwaps, EditorStyles.miniLabel); if (sw == set.noSwaps) { set.noSwaps = !sw; Store(); }
+        }
+        using (new EditorGUI.DisabledScope(!Ready || !idle || outfits.Length == 0))
+            if (GUILayout.Button(has == null ? "Get everything" : full ? "Get everything again" : "Get the rest", full ? EditorStyles.miniButton : GUI.skin.button, GUILayout.Height(full ? 18 : 30))) MakeAll();
+        if (TBRBMakerJob.Status != "") EditorGUILayout.HelpBox(TBRBMakerJob.Status, TBRBMakerJob.Failed ? MessageType.Error : MessageType.Info);
+        EditorGUILayout.Space(8);
+        GUILayout.Label("2.  Tick what this one gets", EditorStyles.boldLabel);
+        using (new EditorGUI.DisabledScope(TBRBMakerJob.Busy))
         {
             Title("Outfits", p.outfits, S("Classics", Classics.Where(outfits.Contains)), S("All", outfits), S("None", new string[0]));
             Grid(outfits, OutfitName, p.outfits);
-            EditorGUILayout.LabelField("Hair, moustaches, glasses, hats and headphones come along with the outfits.", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("Hair, moustaches, glasses, hats and headphones go with the outfits you tick, unless you pick your own here:", EditorStyles.miniLabel);
+            Extras(p);
             var his = His[Member].Where(instruments.Contains).ToArray();
             Title("Instruments", p.instruments, S("His", his), S("All", instruments.Concat(p.instruments.Intersect(swaps))), S("None", new string[0]));
             Grid(his, TBRBAvatarBuilder.InstName, p.instruments);
@@ -582,7 +637,7 @@ public class TBRBBeatleMaker : EditorWindow
             }
             if (swaps.Length > 0)
             {
-                swap = EditorGUILayout.Foldout(swap, "Swap instruments (" + swaps.Count(p.instruments.Contains) + "/" + swaps.Length + ")", true);
+                swap = EditorGUILayout.Foldout(swap, "Everybody else's instruments (" + swaps.Count(p.instruments.Contains) + "/" + swaps.Length + ")", true);
                 if (swap)
                 {
                     if (Member != "ringo") { GUILayout.Label("Drums", EditorStyles.miniBoldLabel); Grid(swaps.Where(i => i.StartsWith("drum_")), TBRBAvatarBuilder.InstName, p.instruments); }
@@ -607,21 +662,19 @@ public class TBRBBeatleMaker : EditorWindow
             int look = EditorGUILayout.Popup("Console look", set.ps3Look && set.ps3 != "" ? 1 : 0, new[] { "Xbox 360", "PS3" });
             if (look == 1 != set.ps3Look && set.ps3 != "") { set.ps3Look = look == 1; Store(); }
         }
-        if (p.outfits.Count > 13 || p.instruments.Count > 10) EditorGUILayout.HelpBox("That's a lot on one avatar, which is fine for the prefab. Untick most of it on the one you upload, or it's a big download.", MessageType.None);
-        if (TBRBMakerJob.Status != "") EditorGUILayout.HelpBox(TBRBMakerJob.Status, TBRBMakerJob.Failed ? MessageType.Error : MessageType.Info);
-        string he = char.ToUpper(Member[0]) + Member.Substring(1);
-        var made = AssetDatabase.LoadAssetAtPath<GameObject>(TBRBAvatarBuilder.Home + "/" + Member + "/" + he + ".prefab");
-        var has = made ? TBRBAvatarBuilder.Has(Member) : null;
-        bool same = has != null && Same(has[0], outfits.Where(p.outfits.Contains)) && Same(has[1], Wanted(p)) && Same(has[2], p.props);
-        if (!TBRBMakerJob.Busy)
-            EditorGUILayout.HelpBox((has == null ? "" : he + " has " + Count(has) + (same ? ". " : ", which isn't what's ticked above: press Make to change that. "))
-                + "Leave it all ticked, put him in the scene, select him and untick what you don't want on that one. What's unticked there isn't uploaded.", MessageType.None);
+        var lacks = has == null ? new string[0] : outfits.Where(p.outfits.Contains).Except(has[0]).Select(OutfitName).Concat(Wanted(p).Except(has[1]).Select(TBRBAvatarBuilder.InstName)).ToArray();
+        if (lacks.Length > 0) EditorGUILayout.HelpBox("He hasn't got these yet, so they won't be on him: " + string.Join(", ", lacks.Take(6)) + (lacks.Length > 6 ? " and " + (lacks.Length - 6) + " more" : "") + ". Press \"Get the rest\" at the top for them.", MessageType.Warning);
+        if (p.outfits.Count > 6 || Wanted(p).Length > 6) EditorGUILayout.HelpBox("That's a lot to upload. Fewer outfits and instruments make him quicker to load for everybody.", MessageType.None);
+        string title = EditorGUILayout.TextField(new GUIContent("Name (optional)", "Empty: he's named after his outfits"), p.title); if (title != p.title) { p.title = title; Store(); }
+        GUILayout.Label("3.  Everything that isn't ticked is deleted from him, menus too. The big " + he + " keeps it all.", EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.BeginHorizontal();
-        using (new EditorGUI.DisabledScope(!Ready || TBRBMakerJob.Busy || p.outfits.Count == 0 || EditorApplication.isPlayingOrWillChangePlaymode))
-            if (GUILayout.Button("Make " + he, GUILayout.Height(34))) Make(p);
-        using (new EditorGUI.DisabledScope(made == null || TBRBMakerJob.Busy || EditorApplication.isPlayingOrWillChangePlaymode))
-            if (GUILayout.Button("Put him in the scene", GUILayout.Height(34), GUILayout.Width(150))) TBRBMakerJob.Place(made);
-        using (new EditorGUI.DisabledScope(made == null || TBRBMakerJob.Busy || EditorApplication.isPlayingOrWillChangePlaymode))
+        using (new EditorGUI.DisabledScope(has == null || !idle || !p.outfits.Any(has[0].Contains)))
+            if (GUILayout.Button("Put my " + he + " in the scene", GUILayout.Height(34)))
+            {
+                Store(); try { TBRBMakerJob.Say(TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title).name + " is in your scene, ready to upload.", false); } catch (Exception e) { TBRBMakerJob.Say("That didn't work: " + e.Message, true); Debug.LogException(e); }
+                GUIUtility.ExitGUI();
+            }
+        using (new EditorGUI.DisabledScope(made == null || !idle))
             if (GUILayout.Button("Take pictures", GUILayout.Height(34), GUILayout.Width(100))) TBRBAvatarBuilder.TakePictures(Member);
         EditorGUILayout.EndHorizontal();
         EditorGUILayout.Space(4);
@@ -632,11 +685,15 @@ public class TBRBBeatleMaker : EditorWindow
     static string Count(string[][] h) { return Many(h[0].Length, "outfit") + ", " + Many(h[1].Length, "instrument") + " and " + Many(h[2].Length, "prop"); }
     string[] Wanted(Picks p) { return His[Member].Concat(instruments).Concat(swaps).Distinct().Where(i => p.instruments.Contains(i) && (instruments.Contains(i) || swaps.Contains(i))).ToArray(); }
 
-    void Make(Picks p)
+    static string[] AllProps { get { return Enumerable.Range(0, PropList.GetLength(0)).Select(i => PropList[i, 1]).ToArray(); } }
+    string[] Every() { return His[Member].Where(instruments.Contains).Concat(instruments).Concat(set.noSwaps ? new string[0] : swaps).Distinct().ToArray(); }
+
+    // everything he can have, plus anything he's got already
+    void MakeAll()
     {
-        Store();
+        Store(); var has = TBRBAvatarBuilder.Has(Member); var got = has == null ? new string[0] : has[1].Where(i => instruments.Contains(i) || swaps.Contains(i));
         var job = new Job { root = set.game, ps3_root = set.ps3, wii_root = set.wii, out_dir = Work + "/out", member = Member, log = Work + "/" + Member + ".log",
-            outfits = outfits.Where(p.outfits.Contains).ToArray(), instruments = Wanted(p), props = p.props.ToArray() };
+            outfits = outfits, instruments = Every().Union(got).ToArray(), props = AllProps };
         Directory.CreateDirectory(job.out_dir);
         File.WriteAllText(Work + "/" + Member + ".json", JsonUtility.ToJson(job, true));
         TBRBMakerJob.Start(Member, set.blender, Work, set.ps3Look && set.ps3 != "");
@@ -656,12 +713,7 @@ public static class TBRBMakerJob
 
     static TBRBMakerJob() { EditorApplication.update += Tick; }
 
-    public static void Place(GameObject prefab)
-    {
-        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-        Undo.RegisterCreatedObjectUndo(go, "Add " + go.name);
-        Selection.activeGameObject = go;
-    }
+    public static void Say(string s, bool failed) { status = s; Failed = failed; }
 
     public static void Start(string member, string blender, string work, bool ps3)
     {
@@ -699,7 +751,7 @@ public static class TBRBMakerJob
         try
         {
             var go = TBRBAvatarBuilder.MakeBeatle(TBRBAvatarBuilder.Bring(work + "/out/" + member, member), SessionState.GetBool("TBRB.ps3", false));
-            status = go.name + " is ready: " + AssetDatabase.GetAssetPath(go); Failed = false;
+            status = go.name + " has everything now. Tick what you want below and put him in the scene."; Failed = false;
             EditorGUIUtility.PingObject(go);
             Debug.Log("[TBRB] " + text + "\n" + TBRBAvatarBuilder.LastLog);
         }

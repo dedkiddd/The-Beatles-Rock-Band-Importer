@@ -236,6 +236,19 @@ def export_world(root, venue, folder, log=print):
 
     chunks = {m[0]: m[1] for m in hx['meshes']}
     parts, skipped = {}, []
+    lay = c.read_venue_layout(path) or {}
+    lay = lay[0] if isinstance(lay, tuple) else lay
+    # a song starts by putting the mics in front of the band. In the file they're parked wherever they were last left
+    stands = {n: lay[n][0][0] @ W.inverted() for n, W, *_ in hx['insts'] if lay.get(n) and ('mic' in n or 'km54' in n) and lay[n][0][0].translation.length > 0}
+    for o in objs:
+        n = next((x for x in list(o.get('tbrb_chain') or []) if x in stands), None)
+        if n:
+            o.matrix_world = stands[n] @ o.matrix_world
+    twin_env = {}
+    for o in objs:
+        chain = list(o.get('tbrb_chain') or []); e_ = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
+        for x in chain if e_ else ():
+            twin_env.setdefault(x.rstrip('0123456789'), e_)
     for o in objs:
         n = o.get('tbrb_milo') or ''
         mn = o.get('milo_material') or ''
@@ -247,6 +260,8 @@ def export_world(root, venue, folder, log=print):
         s = mats[mn]
         lk = s['lk']
         en = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
+        if en is None and chain:                                       # a second copy of a prop (John's mic) stands in the same light as the first
+            en = twin_env.get(chain[0].rstrip('0123456789'))
         if en is None and ('mic' in o.name or 'mic' in mn):
             en = 'mics.env'
         x = sum((o.matrix_world @ Vector(b)).x for b in o.bound_box) / 8
@@ -298,8 +313,6 @@ def export_world(root, venue, folder, log=print):
     floor = -18.25 if floor < -40 else floor
     zs = [v.co.z for k, v_ in parts.items() for q, mn in v_ if q.name.startswith('stage_area.mesh') for v in q.data.vertices]
     floor = sum(zs) / len(zs) if zs else floor
-    lay = c.read_venue_layout(path) or {}
-    lay = lay[0] if isinstance(lay, tuple) else lay
     if not zs and lay.get('john'):                                     # y 0 is where John stands
         floor = next((v[0].translation.z for v in lay['john'] if v[0].translation.length > 0), floor)
     M = Matrix.Scale(INCH, 4) @ Matrix.Translation((0, 0, -floor))
