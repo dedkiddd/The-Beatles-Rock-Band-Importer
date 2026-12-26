@@ -1,0 +1,62 @@
+// The part of a venue that needs VRChat's UdonSharp: the four buttons.
+// Goes in an Editor folder. TBRBWorldBuilder calls it.
+#if UDONSHARP
+using System.Collections.Generic;
+using System.Linq;
+using UdonSharp;
+using UdonSharpEditor;
+using UnityEditor;
+using UnityEngine;
+
+[InitializeOnLoad]
+public static class TBRBWorldShow
+{
+    static TBRBWorldShow()
+    {
+        TBRBWorldBuilder.After = Add;
+        // the switches' numbers outlive Play mode, and would leave the lights off in the editor
+        EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredEditMode) Reset(); };
+    }
+    public static void Reset() { foreach (var n in new[] { "_UdonTBRBDark", "_UdonTBRBMood", "_UdonTBRBFlat" }) Shader.SetGlobalFloat(n, 0); }
+
+    /// UdonSharp needs a program asset beside each script. True when both were already there and compiled
+    public static bool Programs()
+    {
+        bool ready = true;
+        foreach (var n in new[] { "TBRBShow", "TBRBButton" })
+        {
+            string cs = TBRBWorldBuilder.Home + "/" + n + ".cs", at = TBRBWorldBuilder.Home + "/" + n + ".asset"; if (AssetDatabase.LoadAssetAtPath<UdonSharpProgramAsset>(at)) continue;
+            var a = ScriptableObject.CreateInstance<UdonSharpProgramAsset>(); a.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(cs); AssetDatabase.CreateAsset(a, at); ready = false;
+        }
+        if (!ready) { AssetDatabase.SaveAssets(); UdonSharpProgramAsset.CompileAllCsPrograms(true); }
+        return ready;
+    }
+
+    static void Add(TBRBWorldBuilder.Built b)
+    {
+        // players take their view distance from this camera
+        if (b.world != null)
+        {
+            var d = b.world.GetComponentsInChildren<Component>(true).FirstOrDefault(c => c && c.GetType().Name == "VRCSceneDescriptor"); var so = d ? new SerializedObject(d) : null; var r = so == null ? null : so.FindProperty("ReferenceCamera");
+            if (r != null) { r.objectReferenceValue = b.main.gameObject; so.ApplyModifiedPropertiesWithoutUndo(); } else TBRBWorldBuilder.Log("PROBLEM: no ReferenceCamera on the VRCWorld, so players get VRChat's own camera settings");
+        }
+
+        // ---- the switches
+        Programs();
+        var desk = new GameObject("Switches").transform; desk.SetParent(b.root, false); desk.localPosition = new Vector3(-3.2f, 1.15f, 8.6f); desk.localRotation = Quaternion.Euler(0, -90, 0);
+        var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); show.looks = b.looks; show.look = b.looks.Length; show.lookNames = new[] { "colour film", "black and white TV" }; show.film = b.film;
+        var pic = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/Buttons.mat", "TBRB/Set"); pic.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(TBRBWorldBuilder.Home + "/TBRBButtons.png")); pic.SetFloat("_Lit", 0); pic.DisableKeyword("_LIT"); pic.SetFloat("_Cull", 0);
+        var press = new[] { "NextLights", "NextMood", "NextLook", "NextClose" }; var made = new TBRBButton[4];
+        for (int i = 0; i < 4; i++)
+        {
+            float x = (i - 1.5f) * .46f; var v = new List<Vector3> { new Vector3(-.2f, -.1f, 0), new Vector3(.2f, -.1f, 0), new Vector3(-.2f, .1f, 0), new Vector3(.2f, .1f, 0) }; float top = 1 - i * .25f;
+            var uv = new List<Vector2> { new Vector2(0, top - .25f), new Vector2(1, top - .25f), new Vector2(0, top), new Vector2(1, top) };
+            var g = TBRBWorldBuilder.Put(b.dir, desk, "Button " + press[i].Substring(4), v, uv, new List<int> { 0, 2, 1, 1, 2, 3 }, null, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), pic); g.transform.localPosition = new Vector3(x, 0, 0);
+            var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
+            made[i] = g.AddUdonSharpComponent<TBRBButton>(); made[i].show = show; made[i].press = press[i]; UdonSharpEditorUtility.CopyProxyToUdon(made[i]);
+        }
+        show.lightsButton = made[0]; show.moodButton = made[1]; show.lookButton = made[2]; show.closeButton = made[3]; UdonSharpEditorUtility.CopyProxyToUdon(show);
+        TBRBWorldBuilder.Log("4 switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
+    }
+}
+#endif

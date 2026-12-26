@@ -160,21 +160,26 @@ class Textures:
         for (ty, name), (a, b) in zip(ents, ti._entry_spans(body, len(ents))):
             if ty != 'CubeTex':
                 continue
-            d, faces, p = body[a:b], [], 0
-            while True:
-                p = d.find(b'\x01\x04\x00\x00\x00\x08', p)
-                if p < 0 or p + 32 > len(d):
-                    break
-                mips, w, h = d[p + 6], struct.unpack('>H', d[p + 7:p + 9])[0], struct.unpack('>H', d[p + 9:p + 11])[0]
-                size = sum(max(1, (w >> k) // 4) * max(1, (h >> k) // 4) * 8 for k in range(mips + 1))
-                if w != h or not w or w & (w - 1) or p + 32 + size > len(d):
-                    p += 1
-                    continue
-                faces.append(d[p + 32:p + 32 + size]); dim = (w, mips + 1); p += 32 + size
-            if len(faces) == 6:
-                fn = _stem(name) + '_' + os.path.basename(path).split('.')[0] + '.bytes'
-                open(os.path.join(self.folder, fn), 'wb').write(bytes(ti._byteswap16(b''.join(faces))))
-                return {'file': fn, 'size': dim[0], 'mips': dim[1]}
+            got = self.cube_faces(body[a:b], _stem(name) + '_' + os.path.basename(path).split('.')[0] + '.bytes')
+            if got:
+                return got
+        return None
+
+    def cube_faces(self, d, fn):
+        ti, faces, p = self.ti, [], 0
+        while True:
+            p = d.find(b'\x01\x04\x00\x00\x00\x08', p)
+            if p < 0 or p + 32 > len(d):
+                break
+            mips, w, h = d[p + 6], struct.unpack('>H', d[p + 7:p + 9])[0], struct.unpack('>H', d[p + 9:p + 11])[0]
+            size = sum(max(1, (w >> k) // 4) * max(1, (h >> k) // 4) * 8 for k in range(mips + 1))
+            if w != h or not w or w & (w - 1) or p + 32 + size > len(d):
+                p += 1
+                continue
+            faces.append(d[p + 32:p + 32 + size]); dim = (w, mips + 1); p += 32 + size
+        if len(faces) == 6:
+            open(os.path.join(self.folder, fn), 'wb').write(bytes(ti._byteswap16(b''.join(faces))))
+            return {'file': fn, 'size': dim[0], 'mips': dim[1]}
         return None
 
 

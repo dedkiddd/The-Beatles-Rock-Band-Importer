@@ -15,19 +15,26 @@ using UnityEngine.SceneManagement;
 
 public static class TBRBWorldBuilder
 {
-    [Serializable] public class GLight { public string name, tex; public int type; public float[] pos, color, dir, right, up; public float range, fall, top, bottom; }
-    [Serializable] public class GMat { public string name, env, diffuse, normal, specularMap, emissive; public string[] game; public bool lit, cull, rimAlways, perPixel, repeat; public float[] ambient, specular, rim, tiling; public GLight[] lights; public int blend; public float power, rimPower, deNormal; }
+    [Serializable] public class GLight { public string name, tex; public int type; public float[] pos, color, dark, dir, right, up; public float range, fall, top, bottom; }
+    [Serializable] public class GMat { public string name, env, diffuse, normal, specularMap, emissive; public string[] game; public bool reflects, lit, cull, rimAlways, perPixel, repeat; public float[] ambient, ambientDark, specular, rim, tiling; public GLight[] lights; public int blend; public float power, rimPower, deNormal; }
     [Serializable] public class Part { public string name, room; public int tris; }
-    [Serializable] public class Lamp { public string name, lens; public float[] pos, dir; public float length, top, bottom, size, offset; }
+    [Serializable] public class Lamp { public string name, lens; public float[] pos, dir, color, dark; public float length, top, bottom, size, offset; }
     [Serializable] public class PLight { public float[] color, dir; }
     [Serializable] public class Person { public string name; public float[] ambient; public PLight[] lights; }
     [Serializable] public class Spot { public string name; public float[] pos, dir; }
     [Serializable] public class Setup { public Spot[] spots; }
-    [Serializable] public class Manifest { public string venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
+    [Serializable] public class Crowd { public string name; public int people, girls; public Row[] moves; public float[] ambient, ambientDark, color, dark, dir, near; public float nearRange, nearFall; public GLight[] omni; }
+    [Serializable] public class Row { public int start, length; }
+    [Serializable] public class Look { public string name; public float[] r, g, b; }
+    [Serializable] public class Manifest { public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
 
     public const string Home = "Assets/TBRB Worlds";
+    // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
+    public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public GameObject world; public List<Renderer> real = new List<Renderer>(); }
+    public static Action<Built> After; static Built built;
     public static StringBuilder log = new StringBuilder();
-    static void Log(string s) { log.AppendLine(s); }
+    public static Action<string> Step = s => { };                         // told what's about to happen, so a crash can be traced
+    public static void Log(string s) { log.AppendLine(s); }
     public static Vector3 V(float[] a) { return new Vector3(a[0], a[1], a[2]); }
     static Color C(float[] a, float w = 1) { return new Color(a[0], a[1], a[2], w); }
 
@@ -51,13 +58,13 @@ public static class TBRBWorldBuilder
     {
         log.Length = 0; string dir = Home + "/" + venue; var man = Read(dir);
         foreach (var d in new[] { "Materials", "Meshes" }) if (!AssetDatabase.IsValidFolder(dir + "/" + d)) AssetDatabase.CreateFolder(dir, d);
-        Textures(dir, man);
+        built = new Built { dir = dir, man = man }; Textures(dir, man); Cube(dir, man);
         var mi = (ModelImporter)AssetImporter.GetAtPath(dir + "/set.fbx");
         mi.materialImportMode = ModelImporterMaterialImportMode.None; mi.importAnimation = false; mi.animationType = ModelImporterAnimationType.None; mi.importCameras = mi.importLights = mi.importBlendShapes = false;
         mi.importNormals = ModelImporterNormals.Import; mi.importTangents = ModelImporterTangents.CalculateMikk; mi.isReadable = false; mi.meshCompression = ModelImporterMeshCompression.Off;
         if (EditorUtility.IsDirty(mi) || mi.materialImportMode != ModelImporterMaterialImportMode.None || AssetDatabase.WriteImportSettingsIfDirty(dir + "/set.fbx")) mi.SaveAndReimport();
 
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Step("new scene"); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var root = new GameObject(venue + " set").transform;
         var set = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/set.fbx"));
         PrefabUtility.UnpackPrefabInstance(set, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -75,19 +82,21 @@ public static class TBRBWorldBuilder
         }
         UnityEngine.Object.DestroyImmediate(set);
         foreach (var hidden in new[] { "Control room", "TV shop" }) { Transform t; if (rooms.TryGetValue(hidden, out t)) t.gameObject.SetActive(false); }    // the intro's two little rooms
-        Lamps(dir, man, rooms["Stage"]);
+        Lamps(dir, man, rooms["Stage"]); built.root = root;
+        foreach (var c in man.crowds ?? new Crowd[0]) People(dir, c, root);
         var marks = new GameObject("Band spots").transform; marks.SetParent(root, false);
         foreach (var s in man.setups[0].spots) if (!s.name.Contains("mic") && !s.name.Contains("km54")) { var t = new GameObject(s.name).transform; t.SetParent(marks, false); t.localPosition = V(s.pos); t.localRotation = Quaternion.LookRotation(V(s.dir)); }
 
         RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = Color.black; RenderSettings.fog = false;
         RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom; RenderSettings.reflectionIntensity = 0;
         var world = AssetDatabase.FindAssets("VRCWorld t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/VRCWorld.prefab"));
-        if (world != null) { var w = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); w.transform.SetPositionAndRotation(new Vector3(0, .05f, 8.2f), Quaternion.Euler(0, 180, 0)); }
+        if (world != null) { var w = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); built.world = w; w.transform.SetPositionAndRotation(new Vector3(0, .05f, 8.2f), Quaternion.Euler(0, 180, 0)); }
         else Log("VRChat's VRCWorld prefab wasn't found: add it by hand");
         var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.transform.position = new Vector3(0, 1.6f, 9.5f); cam.transform.rotation = Quaternion.Euler(3, 180, 0); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.fieldOfView = 60;
 
+        built.main = cam; cam.allowHDR = false; built.looks = Looks(dir, man, root); Step("switches"); if (After != null) After(built); else Log("no switches: UdonSharp isn't here");
         string path = dir + "/" + venue + "_test.unity"; EditorSceneManager.SaveScene(scene, path);
-        Probes(man, root); EditorSceneManager.SaveScene(scene, path);
+        Probes(man, root); Step("save"); EditorSceneManager.SaveScene(scene, path);
         int n = root.GetComponentsInChildren<MeshRenderer>().Length;
         Log(venue + ": " + n + " objects showing, " + root.GetComponentsInChildren<MeshRenderer>().Select(x => x.sharedMaterial).Distinct().Count() + " materials, " + root.GetComponentsInChildren<MeshFilter>().Sum(f => (long)f.sharedMesh.GetIndexCount(0) / 3) + " triangles, " + UnityEngine.Object.FindObjectsOfType<Light>().Length + " Unity lights");
     }
@@ -98,7 +107,7 @@ public static class TBRBWorldBuilder
         var clamp = new HashSet<string>(man.materials.SelectMany(m => m.lights).Select(l => l.tex).Where(x => !string.IsNullOrEmpty(x))); foreach (var m in man.materials) if (!m.repeat && !string.IsNullOrEmpty(m.diffuse)) clamp.Add(m.diffuse);
         foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { dir + "/Textures" }))
         {
-            string p = AssetDatabase.GUIDToAssetPath(g), f = Path.GetFileName(p); var ti = (TextureImporter)AssetImporter.GetAtPath(p); bool nm = normals.Contains(f);
+            string p = AssetDatabase.GUIDToAssetPath(g), f = Path.GetFileName(p); var ti = AssetImporter.GetAtPath(p) as TextureImporter; if (ti == null) continue; bool nm = normals.Contains(f);
             // the shader works in display colours, so pictures come in as they are
             ti.textureType = nm ? TextureImporterType.NormalMap : TextureImporterType.Default; if (!nm) ti.sRGBTexture = false;
             ti.mipmapEnabled = true; ti.streamingMipmaps = true; ti.anisoLevel = 4; ti.wrapMode = clamp.Contains(f) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.alphaIsTransparency = false; ti.textureCompression = TextureImporterCompression.CompressedHQ;
@@ -107,7 +116,15 @@ public static class TBRBWorldBuilder
     }
     static Texture2D Tex(string dir, string f) { return string.IsNullOrEmpty(f) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f); }
 
-    static Material Asset(string path, string shader)
+    static void Cube(string dir, Manifest man)
+    {
+        if (string.IsNullOrEmpty(man.cube)) return; string path = dir + "/Textures/reflection.asset"; if (AssetDatabase.LoadAssetAtPath<Cubemap>(path)) return;
+        var raw = File.ReadAllBytes(Path.GetFullPath(dir + "/Textures/" + man.cube)); var c = new Cubemap(man.cubeSize, TextureFormat.DXT1, man.cubeMips); int o = 0;
+        for (int f = 0; f < 6; f++) for (int k = 0; k < man.cubeMips; k++) { int b = Mathf.Max(1, (man.cubeSize >> k) / 4); c.SetPixelData(raw, k, (CubemapFace)f, o); o += b * b * 8; }
+        c.filterMode = FilterMode.Trilinear; c.Apply(false, false); AssetDatabase.CreateAsset(c, path);
+    }
+
+    public static Material Asset(string path, string shader)
     {
         var sh = Shader.Find(shader); if (sh == null) throw new Exception("The shader " + shader + " isn't in the project");
         var m = AssetDatabase.LoadAssetAtPath<Material>(path); if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); } else m.shader = sh;
@@ -121,7 +138,8 @@ public static class TBRBWorldBuilder
         m.SetTexture("_MainTex", Tex(dir, g.diffuse)); m.SetTextureScale("_MainTex", new Vector2(g.tiling[0], g.tiling[1])); m.SetTextureOffset("_MainTex", new Vector2(g.tiling[2], 1 - g.tiling[1] - g.tiling[3]));
         m.SetTexture("_BumpMap", Tex(dir, g.normal)); m.SetTexture("_SpecMap", Tex(dir, g.specularMap)); m.SetTexture("_GlowMap", Tex(dir, g.emissive));
         // colours are display colours: as vectors, so Unity doesn't convert them
-        m.SetVector("_Shine", C(g.specular)); m.SetVector("_Rim", C(g.rim)); m.SetVector("_Ambient", C(g.ambient));
+        On(m, "_Reflect", "_REFLECT", g.reflects); m.SetTexture("_Cube", g.reflects ? AssetDatabase.LoadAssetAtPath<Cubemap>(dir + "/Textures/reflection.asset") : null);
+        m.SetVector("_AmbientDark", C(g.ambientDark)); m.SetVector("_Shine", C(g.specular)); m.SetVector("_Rim", C(g.rim)); m.SetVector("_Ambient", C(g.ambient));
         m.SetFloat("_Power", g.power); m.SetFloat("_RimPower", g.rimPower); m.SetFloat("_RimAlways", g.rimAlways ? 1 : 0); m.SetFloat("_DeNormal", g.deNormal);
         On(m, "_Lit", "_LIT", g.lit); On(m, "_Pixel", "_PIXEL", g.perPixel); On(m, "_Bump", "_BUMP", !string.IsNullOrEmpty(g.normal));
         BlendMode s = BlendMode.One, d = BlendMode.Zero; int q = (int)RenderQueue.Geometry;
@@ -139,7 +157,7 @@ public static class TBRBWorldBuilder
         {
             if (i >= g.lights.Length) { m.SetVector("_P" + i, new Vector4(0, 0, 0, -1)); m.SetVector("_C" + i, new Vector4(0, 0, 0, 1)); continue; }
             var l = g.lights[i]; Vector4 p = at.MultiplyPoint3x4(V(l.pos)), d = at.MultiplyVector(V(l.dir)).normalized;
-            p.w = l.type; d.w = l.fall * k; m.SetVector("_P" + i, p); m.SetVector("_D" + i, d); m.SetVector("_C" + i, new Vector4(l.color[0], l.color[1], l.color[2], l.range * k));
+            p.w = l.type; d.w = l.fall * k; m.SetVector("_P" + i, p); m.SetVector("_D" + i, d); m.SetVector("_C" + i, new Vector4(l.color[0], l.color[1], l.color[2], l.range * k)); m.SetVector("_K" + i, new Vector4(l.dark[0], l.dark[1], l.dark[2], l.range * k));
             if (l.type != 3) continue;
             Vector4 x = at.MultiplyVector(V(l.right)).normalized, y = at.MultiplyVector(V(l.up)).normalized; x.w = l.top * k; y.w = l.bottom * k;
             m.SetVector("_ProjX", x); m.SetVector("_ProjY", y); m.SetTexture("_ProjTex", Tex(dir, l.tex));
@@ -160,31 +178,134 @@ public static class TBRBWorldBuilder
                 t.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
             }
             var m = Asset(dir + "/Materials/" + kind.Key + ".mat", "TBRB/Set"); m.SetTexture("_MainTex", Tex(dir, kind.Key == "spot_lens01" ? man.lensTex01 : man.lensTex)); m.SetTexture("_GlowMap", null);
-            On(m, "_Lit", "_LIT", false); m.SetFloat("_Src", (float)BlendMode.SrcAlpha); m.SetFloat("_Dst", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0); m.SetFloat("_Cull", 0); m.renderQueue = 3001;
+            m.SetVector("_DarkTint", new Vector4(0, 0, 0, 1)); On(m, "_Lit", "_LIT", false); m.SetFloat("_Src", (float)BlendMode.SrcAlpha); m.SetFloat("_Dst", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0); m.SetFloat("_Cull", 0); m.renderQueue = 3001;
             var tint = kind.Key == "spot_lens01" ? new Color32(255, 237, 194, 255) : new Color32(255, 255, 255, 255);
             Put(dir, stage, kind.Key, v, uv, t, null, Enumerable.Repeat(tint, v.Count).ToArray(), m);
         }
-        var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>(); var bn = new List<Vector3>(); const int N = 20;
+        var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>(); var bn = new List<Vector3>(); var bc = new List<Color32>(); const int N = 20;
         foreach (var l in man.lamps.Where(l => l.length > 0))
         {
             var q = Quaternion.LookRotation(V(l.dir)); int b = bv.Count; float slope = (l.bottom - l.top) / l.length;
             for (int i = 0; i <= N; i++)
             {
                 float a = i * Mathf.PI * 2 / N; var o = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
-                for (int e = 0; e < 2; e++) { bv.Add(V(l.pos) + V(l.dir) * l.offset + q * (o * (e == 0 ? l.top : l.bottom) + Vector3.forward * (e * l.length))); bn.Add(q * new Vector3(o.x, o.y, -slope).normalized); bu.Add(new Vector2(i / (float)N, e)); }
+                for (int e = 0; e < 2; e++) { bv.Add(V(l.pos) + V(l.dir) * l.offset + q * (o * (e == 0 ? l.top : l.bottom) + Vector3.forward * (e * l.length))); bn.Add(q * new Vector3(o.x, o.y, -slope).normalized); bu.Add(new Vector2(i / (float)N, e)); bc.Add(new Color(l.color[0] / 1.4f, l.color[1] / 1.4f, l.color[2] / 1.4f)); }
                 if (i < N) { int k = b + i * 2; bt.AddRange(new[] { k, k + 1, k + 2, k + 2, k + 1, k + 3 }); }
             }
         }
-        if (bv.Count > 0) Put(dir, stage, "beams", bv, bu, bt, bn, null, Asset(dir + "/Materials/beams.mat", "TBRB/Beam"));
+        if (bv.Count > 0) Put(dir, stage, "beams", bv, bu, bt, bn, bc.ToArray(), Asset(dir + "/Materials/beams.mat", "TBRB/Beam"));
     }
 
-    static void Put(string dir, Transform parent, string name, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector3> n, Color32[] c, Material mat)
+    public static GameObject Put(string dir, Transform parent, string name, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector3> n, Color32[] c, Material mat)
     {
         string p = dir + "/Meshes/" + name + ".asset"; var m = AssetDatabase.LoadAssetAtPath<Mesh>(p); bool fresh = m == null; if (fresh) m = new Mesh(); m.Clear(); m.name = name;
         m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0); if (n != null) m.SetNormals(n); else m.RecalculateNormals(); if (c != null) m.colors32 = c; m.RecalculateBounds();
         if (fresh) AssetDatabase.CreateAsset(m, p); else EditorUtility.SetDirty(m);
         var g = new GameObject(name); g.transform.SetParent(parent, false); g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
-        r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; EditorUtility.SetDirty(mat);
+        r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; EditorUtility.SetDirty(mat); return g;
+    }
+
+    // film looks: one full-screen square each, off until a button turns it on
+    static GameObject[] Looks(string dir, Manifest man, Transform root)
+    {
+        var home = new GameObject("Film looks").transform; home.SetParent(root, false); var all = new List<GameObject>();
+        foreach (var l in man.looks ?? new Look[0])
+        {
+            var m = Asset(dir + "/Materials/" + l.name + ".mat", "TBRB/Look"); m.renderQueue = -1; m.SetVector("_R", V4(l.r, l.r[3])); m.SetVector("_G", V4(l.g, l.g[3])); m.SetVector("_B", V4(l.b, l.b[3]));
+            var g = Put(dir, home, l.name, new List<Vector3> { new Vector3(-.5f, -.5f), new Vector3(.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f) }, new List<Vector2> { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }, new List<int> { 0, 2, 1, 1, 2, 3 }, null, null, m);
+            g.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000); g.SetActive(false); all.Add(g);
+        }
+        return all.ToArray();
+    }
+
+    // Crowds and crews: see TBRBPeople.shader. The .bytes file holds the thinned people, where each sits and the movement
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct Vtx { public Vector3 p; public sbyte nx, ny, nz, nw; public ushort u, v, who, start; public byte b0, b1, b2, b3, w0, w1, w2, w3; }
+    static readonly VertexAttributeDescriptor[] Layout = {
+        new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+        new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.UNorm8, 4) };
+    class Model { public Vtx[] v; public int[] t; }
+
+    static T Save<T>(T a, string path) where T : UnityEngine.Object { AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(a, path); return a; }
+    static Vector4 V4(float[] a, float w) { return a == null || a.Length < 3 ? new Vector4(0, 0, 0, w) : new Vector4(a[0], a[1], a[2], w); }
+    static Renderer Draw(Transform parent, string name, string dir, Vtx[] v, int[] t, Bounds b, Material m)
+    {
+        var mesh = new Mesh { name = name, indexFormat = v.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; mesh.SetVertexBufferParams(v.Length, Layout); mesh.SetVertexBufferData(v, 0, 0, v.Length);
+        mesh.SetTriangles(t, 0, false); mesh.bounds = b; Save(mesh, dir + "/Meshes/" + name + ".asset");
+        var g = new GameObject(name); g.transform.SetParent(parent, false); g.AddComponent<MeshFilter>().sharedMesh = mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
+        r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return r;
+    }
+    static Vtx[] For(Model m, int who) { var v = (Vtx[])m.v.Clone(); ushort h = Mathf.FloatToHalf(who); for (int i = 0; i < v.Length; i++) v[i].who = h; return v; }
+    static void Merge(List<Vtx> v, List<int> t, Model m, int who) { int b = v.Count; v.AddRange(For(m, who)); foreach (int i in m.t) t.Add(b + i); }
+
+    static void People(string dir, Crowd c, Transform root)
+    {
+        var models = new List<Model>(); Texture2D moves, seats; int[] kind; Vector4[] place;
+        using (var f = new BinaryReader(File.OpenRead(Path.GetFullPath(dir + "/" + c.name + ".bytes"))))
+        {
+            int w = f.ReadInt32(), h = f.ReadInt32(), n = f.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                int nv = f.ReadInt32(), nt = f.ReadInt32(); ushort start = Mathf.FloatToHalf(f.ReadInt32()); var m = new Model { v = new Vtx[nv], t = new int[nt * 3] };
+                for (int i = 0; i < nv; i++)
+                {
+                    var x = new Vtx { p = new Vector3(f.ReadSingle(), f.ReadSingle(), f.ReadSingle()) }; var q = new Vector3(f.ReadSingle(), f.ReadSingle(), f.ReadSingle()).normalized * 127;
+                    x.nx = (sbyte)Mathf.RoundToInt(q.x); x.ny = (sbyte)Mathf.RoundToInt(q.y); x.nz = (sbyte)Mathf.RoundToInt(q.z); x.u = Mathf.FloatToHalf(f.ReadSingle()); x.v = Mathf.FloatToHalf(f.ReadSingle()); x.start = start;
+                    x.b0 = (byte)f.ReadSingle(); x.b1 = (byte)f.ReadSingle(); x.b2 = (byte)f.ReadSingle();
+                    x.w0 = (byte)Mathf.RoundToInt(f.ReadSingle() * 255); x.w1 = (byte)Mathf.RoundToInt(f.ReadSingle() * 255); f.ReadSingle(); x.w2 = (byte)Mathf.Max(0, 255 - x.w0 - x.w1); m.v[i] = x;
+                }
+                for (int i = 0; i < m.t.Length; i++) m.t[i] = f.ReadInt32();
+                models.Add(m);
+            }
+            int people = f.ReadInt32(); kind = new int[people]; place = new Vector4[people]; int sw = Mathf.Max(people, c.moves.Length); var px = new Vector4[sw * 4];
+            for (int i = 0; i < people; i++)
+            {
+                kind[i] = f.ReadInt32(); var s = new float[11]; for (int k = 0; k < 11; k++) s[k] = f.ReadSingle();
+                place[i] = px[i] = new Vector4(s[0], s[1], s[2], s[3]); px[sw + i] = new Vector4(s[8], s[9], s[10], s[6]); px[2 * sw + i] = c.girls > 0 ? new Vector4(s[5], s[4], 0, 0) : new Vector4(0, 0, s[5], 0);
+            }
+            for (int i = 0; i < c.moves.Length; i++) px[3 * sw + i] = new Vector4(c.moves[i].start, c.moves[i].length, 0, 0);
+            seats = new Texture2D(sw, 4, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point, name = c.name + " seats" }; seats.SetPixelData(px, 0); seats.Apply(false, false); Save(seats, dir + "/Meshes/" + c.name + " seats.asset");
+            moves = new Texture2D(w, h, TextureFormat.RGBAHalf, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = c.name + " moves" }; moves.SetPixelData(f.ReadBytes(w * h * 8), 0); moves.Apply(false, false); Save(moves, dir + "/Meshes/" + c.name + " moves.asset");
+        }
+        var home = new GameObject(c.girls > 0 ? "Crowd" : "Cameramen").transform; home.SetParent(root, false);
+        Func<string, string, Material> mat = (name, key) =>
+        {
+            var m = Asset(dir + "/Materials/" + c.name + name + ".mat", "TBRB/People"); foreach (var k in new[] { "_FILM", "_CARD", "_CREW" }) if (k == key) m.EnableKeyword(k); else m.DisableKeyword(k);
+            m.SetTexture("_MainTex", Tex(dir, "people.png")); m.SetTexture("_Moves", moves); m.SetTexture("_Seats", seats); m.SetVector("_Ambient", V4(c.ambient, 1)); m.SetVector("_AmbientDark", V4(c.ambientDark, 1)); m.SetFloat("_Girls", Mathf.Max(1, c.girls));
+            if (c.girls > 0) { m.SetVector("_P0", V4(c.dir, 0)); m.SetVector("_C0", V4(c.color, 1)); m.SetVector("_K0", V4(c.dark, 1)); }
+            else
+            {
+                for (int i = 0; i < c.omni.Length && i < 2; i++) { var l = c.omni[i]; m.SetVector("_P" + i, V4(l.pos, l.fall)); m.SetVector("_C" + i, V4(l.color, l.range)); m.SetVector("_K" + i, V4(l.dark, l.range)); }
+                m.SetVector("_C2", V4(c.near, c.nearRange)); m.SetFloat("_NearFall", c.nearFall);
+            }
+            m.SetFloat("_A2C", key == "_CARD" ? 1 : 0); return m;
+        };
+        Func<IEnumerable<int>, Bounds> around = who => { var b = new Bounds((Vector3)place[who.First()] + Vector3.up, Vector3.zero); foreach (int i in who) b.Encapsulate((Vector3)place[i] + Vector3.up); b.Expand(3); return b; };
+        var all = Enumerable.Range(0, kind.Length); var vs = new List<Vtx>(); var ts = new List<int>();
+        if (c.girls == 0) { foreach (int i in all) Merge(vs, ts, models[kind[i]], i); Draw(home, c.name, dir, vs.ToArray(), ts.ToArray(), around(all), mat("", "_CREW")); Log(c.name + ": " + kind.Length + " people, " + ts.Count / 3 + " triangles"); return; }
+
+        // the film: 8 girls from 12 sides, shot out of sight below the hall by a small flat camera
+        const int Sides = 12; const float W = 1.6f, H = 2.4f; int each = models.Count / c.girls;
+        for (int s = 0; s < Sides; s++) for (int g = 0; g < c.girls; g++) Merge(vs, ts, models[g * each], s * c.girls + g);
+        var studio = new GameObject("Film studio (for the cards)").transform; studio.SetParent(home, false); studio.localPosition = new Vector3(0, -200, 0);
+        var mid = new Vector3(c.girls * W / 2, Sides * H / 2, 0); Draw(studio, c.name + " film", dir, vs.ToArray(), ts.ToArray(), new Bounds(mid, new Vector3(c.girls * W, Sides * H, 3)), mat(" film", "_FILM")); int filmed = ts.Count / 3;
+        var rt = Save(new RenderTexture(c.girls * 128, Sides * 192, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { name = "crowd film", antiAliasing = 2, useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, anisoLevel = 2, wrapMode = TextureWrapMode.Clamp }, dir + "/Meshes/crowd film.renderTexture");
+        var cam = new GameObject("Film camera").AddComponent<Camera>(); cam.transform.SetParent(studio, false); cam.transform.localPosition = mid - Vector3.forward * 4; cam.orthographic = true; cam.orthographicSize = Sides * H / 2; cam.nearClipPlane = .1f; cam.farClipPlane = 8;
+        cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.clear; cam.allowHDR = false; cam.useOcclusionCulling = false; cam.cullingMask = 1; cam.depth = -50; cam.targetTexture = rt; built.film = cam;
+
+        // a card at every seat
+        var card = mat(" cards", "_CARD"); card.SetTexture("_Film", rt); vs.Clear(); ts.Clear();
+        foreach (int i in all) Merge(vs, ts, new Model { v = new[] { 0, 1, 2, 3 }.Select(k => new Vtx { p = place[i], u = Mathf.FloatToHalf(k & 1), v = Mathf.FloatToHalf(k >> 1), start = 0 }).ToArray(), t = new[] { 0, 2, 1, 1, 2, 3 } }, i);
+        Draw(home, c.name + " cards", dir, vs.ToArray(), ts.ToArray(), around(all), card);
+
+        // and the real girls, in blocks so the ones behind you aren't drawn
+        var girls = mat("", ""); int block = 0, tris = 0;
+        foreach (var b in all.GroupBy(i => new Vector3Int(kind[i] % each, Mathf.FloorToInt(place[i].x / 7), Mathf.FloorToInt(place[i].z / 7))))
+        {
+            vs.Clear(); ts.Clear(); foreach (int i in b) Merge(vs, ts, models[kind[i]], i); tris += ts.Count / 3;
+            built.real.Add(Draw(home, c.name + " close " + block++, dir, vs.ToArray(), ts.ToArray(), around(b), girls));
+        }
+        Log(c.name + ": " + kind.Length + " cards, filmed from " + filmed + " triangles; close-up girls: " + tris + " triangles in " + block + " blocks");
     }
 
     // The game lights a Beatle with a warm light from one side and a cool one from the other. That goes into light probes
@@ -194,9 +315,15 @@ public static class TBRBWorldBuilder
         var g = new GameObject("Light probes").AddComponent<LightProbeGroup>(); g.transform.SetParent(root, false); var at = new List<Vector3>();
         for (float z = -7.5f; z <= 44; z += z < 13 ? 2.5f : 6) for (float x = -12; x <= 12.1f; x += 3) foreach (float y in new[] { -.8f, 1f, 2.5f, 6f }) at.Add(new Vector3(x, y, z));
         g.probePositions = at.ToArray();
-        var ls = new LightingSettings { name = "probes", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU, directSampleCount = 1, indirectSampleCount = 8, environmentSampleCount = 1, maxBounces = 1, ao = false };
-        Lightmapping.lightingSettings = ls; bool ok = Lightmapping.Bake(); var probes = LightmapSettings.lightProbes;
-        if (!ok || probes == null || probes.count == 0) { Log("PROBLEM: the light probes didn't bake (" + ok + ")"); return; }
+        // A set that was baked before keeps its probes. The values are written into the asset as data: the LightProbes.bakedProbes
+        // setter takes the whole editor down when probes are baked a second time.
+        string kept = Path.ChangeExtension(SceneManager.GetActiveScene().path, null) + "/LightingData.asset";
+        Func<LightProbes> find = () => AssetDatabase.LoadAllAssetsAtPath(kept).OfType<LightProbes>().FirstOrDefault(); var probes = find();
+        if (probes == null)
+        {
+            var ls = new LightingSettings { name = "probes", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU, directSampleCount = 1, indirectSampleCount = 8, environmentSampleCount = 1, maxBounces = 1, ao = false };
+            Lightmapping.lightingSettings = ls; Step("bake the light probes"); bool ok = Lightmapping.Bake(); probes = find(); if (probes == null) { Log("PROBLEM: the light probes didn't bake (" + ok + ")"); return; }
+        }
         Func<string, SphericalHarmonicsL2> sh = who =>
         {
             var s = new SphericalHarmonicsL2(); var p = man.people.FirstOrDefault(x => x.name == who); if (p == null) return s;
@@ -204,10 +331,18 @@ public static class TBRBWorldBuilder
             foreach (var l in p.lights) { var c = new Color(Mathf.Min(l.color[0] + amb.r, 2), Mathf.Min(l.color[1] + amb.g, 2), Mathf.Min(l.color[2] + amb.b, 2)).linear - amb.linear; s.AddDirectionalLight(-V(l.dir), c, 1); }
             return s;
         };
-        var band = sh("paul"); var seats = sh("crowd"); var vals = probes.bakedProbes; var pos = probes.positions;
-        for (int i = 0; i < vals.Length; i++) { float t = Mathf.InverseLerp(9, 14, root.InverseTransformPoint(pos[i]).z); vals[i] = band * (1 - t) + seats * t; }
-        probes.bakedProbes = vals; EditorUtility.SetDirty(probes); AssetDatabase.SaveAssets();
-        Log(probes.count + " light probes carry the band's and the crowd's light");
+        var band = sh("paul"); var seats = sh("crowd"); Step("set the light probes");
+        var data = new SerializedObject(probes); var where = data.FindProperty("m_Data.m_Positions"); var vals = data.FindProperty("m_BakedCoefficients");
+        if (where == null || vals == null || where.arraySize != at.Count || vals.arraySize != at.Count) { Log("PROBLEM: the light probes don't match this set (" + (vals == null ? -1 : vals.arraySize) + " of " + at.Count + "): delete " + kept + " and build again"); return; }
+        for (int i = 0; i < vals.arraySize; i++)
+        {
+            float t = Mathf.InverseLerp(9, 14, root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value).z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
+            while (e.Next(true) && !SerializedProperty.EqualContents(e, end) && k < 27) if (e.propertyType == SerializedPropertyType.Float) { e.floatValue = v[k / 9, k % 9]; k++; }
+            if (k != 27) { Log("PROBLEM: light probe data isn't laid out as expected (" + k + ")"); return; }
+        }
+        data.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(probes); AssetDatabase.SaveAssets();
+        Step("use the light probes"); Lightmapping.lightingDataAsset = AssetDatabase.LoadAssetAtPath<LightingDataAsset>(kept);
+        Log(at.Count + " light probes carry the band's and the crowd's light");
     }
 }
 #endif

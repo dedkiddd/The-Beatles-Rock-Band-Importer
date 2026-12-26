@@ -10,6 +10,8 @@ Shader "TBRB/Set"
         [Normal] _BumpMap ("Normal map", 2D) = "bump" {}
         _SpecMap ("Shine map (power in alpha)", 2D) = "white" {}
         _GlowMap ("Glow map", 2D) = "black" {}
+        [NoScaleOffset] _Cube ("Reflection", Cube) = "black" {}
+        [Toggle(_REFLECT)] _Reflect ("Reflects", Float) = 0
         _Shine ("Shine colour", Color) = (0,0,0,1)
         _Power ("Shine power", Float) = 10
         _Rim ("Rim colour", Color) = (0,0,0,1)
@@ -27,6 +29,10 @@ Shader "TBRB/Set"
         [HideInInspector] _C2 ("", Vector) = (0,0,0,1) [HideInInspector] _C3 ("", Vector) = (0,0,0,1)
         [HideInInspector] _D0 ("", Vector) = (0,-1,0,0) [HideInInspector] _D1 ("", Vector) = (0,-1,0,0)
         [HideInInspector] _D2 ("", Vector) = (0,-1,0,0) [HideInInspector] _D3 ("", Vector) = (0,-1,0,0)
+        // the same lights in the venue's dark look, faded to by the world's _UdonTBRBDark (0 = lights on)
+        [HideInInspector] _AmbientDark ("", Vector) = (0,0,0,1) [HideInInspector] _DarkTint ("", Vector) = (1,1,1,1)
+        [HideInInspector] _K0 ("", Vector) = (0,0,0,1) [HideInInspector] _K1 ("", Vector) = (0,0,0,1)
+        [HideInInspector] _K2 ("", Vector) = (0,0,0,1) [HideInInspector] _K3 ("", Vector) = (0,0,0,1)
         _ProjTex ("Projected picture", 2D) = "white" {}
         [HideInInspector] _ProjX ("", Vector) = (1,0,0,1) [HideInInspector] _ProjY ("", Vector) = (0,0,1,1)
         [HideInInspector] _Src ("", Float) = 1 [HideInInspector] _Dst ("", Float) = 0
@@ -48,12 +54,13 @@ Shader "TBRB/Set"
             #pragma shader_feature_local _LIT
             #pragma shader_feature_local _PIXEL
             #pragma shader_feature_local _BUMP
+            #pragma shader_feature_local _REFLECT
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "TBRBCore.cginc"
 
-            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST;
-            float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY;
+            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
+            float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -90,8 +97,8 @@ Shader "TBRB/Set"
             void All(TBRBSurface s, float3 p, float3 V, bool pixel, out float3 diff, out float3 spec, out float3 rim)
             {
                 diff = 0; spec = 0; rim = 0;
-                One(s, p, V, _P0, _C0, _D0, pixel, diff, spec, rim); One(s, p, V, _P1, _C1, _D1, pixel, diff, spec, rim);
-                One(s, p, V, _P2, _C2, _D2, pixel, diff, spec, rim); One(s, p, V, _P3, _C3, _D3, pixel, diff, spec, rim);
+                One(s, p, V, _P0, lerp(_C0, _K0, _UdonTBRBDark), _D0, pixel, diff, spec, rim); One(s, p, V, _P1, lerp(_C1, _K1, _UdonTBRBDark), _D1, pixel, diff, spec, rim);
+                One(s, p, V, _P2, lerp(_C2, _K2, _UdonTBRBDark), _D2, pixel, diff, spec, rim); One(s, p, V, _P3, lerp(_C3, _K3, _UdonTBRBDark), _D3, pixel, diff, spec, rim);
             }
             TBRBSurface Surface(float3 n)
             {
@@ -120,7 +127,7 @@ Shader "TBRB/Set"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float4 c = tex2D(_MainTex, i.uv) * i.color;                    // every colour here is a display colour, as in the game
             #if defined(_LIT)
-                float3 diff, spec, rim, N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
+                float3 diff, spec, rim, refl = 0, amb = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
                 #if defined(_PIXEL)
                     float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
                     #if defined(_BUMP)
@@ -129,12 +136,16 @@ Shader "TBRB/Set"
                     #endif
                     TBRBSurface s = Surface(N); s.specular *= sm.rgb; s.power *= sm.a;
                     All(s, i.wpos, V, true, diff, spec, rim);
+                    #if defined(_REFLECT)
+                        refl = LinearToGammaSpace(texCUBE(_Cube, reflect(-V, N)).rgb) * amb;       // the game's: the picture times the ambient light
+                    #endif
                 #else
                     TBRBSurface s = Surface(N); diff = i.diff; spec = i.spec * sm.rgb; rim = i.rim;
                 #endif
                 s.albedo = c.rgb;
-                c.rgb = TBRBCombine(s, _Ambient.rgb, 0, diff, spec, rim);
+                c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
             #endif
+                c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
                 c.rgb = saturate((c.rgb + tex2D(_GlowMap, i.uv).rgb) * _Bright);
                 return float4(GammaToLinearSpace(c.rgb), c.a);
             }
