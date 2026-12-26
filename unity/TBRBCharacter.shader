@@ -15,6 +15,8 @@ Shader "TBRB/Character"
         [Toggle] _AlphaCut ("Alpha Cut", Float) = 0
         _Cutoff ("Alpha Threshold", Range(0,1)) = 0.5
 
+        [Toggle] _Fur ("Fur (needs the export's fur layers)", Float) = 0
+
         [Header(Normals)]
         _BumpMap ("Normal Map", 2D) = "bump" {}
         _DeNormal ("De-Normal (flattens)", Range(0,1)) = 0
@@ -72,7 +74,7 @@ Shader "TBRB/Character"
     float4 _MainTex_ST, _Color, _StageKeyDir, _StageFillDir;
     float4 _SpecRGB, _Spec2RGB, _RimRGB, _StageKey, _StageFill, _StageAmbient;
     float _Variation, _AlphaCut, _Cutoff, _DeNormal, _DetailTiling, _DetailStrength, _SpecPower;
-    float _RimPower, _RimAlways, _EyeReflect, _Stage, _StageDim, _MinLight, _MaxLight;
+    float _Fur, _RimPower, _RimAlways, _EyeReflect, _Stage, _StageDim, _MinLight, _MaxLight;
 
     struct appdata
     {
@@ -80,14 +82,18 @@ Shader "TBRB/Character"
         float3 normal : NORMAL;
         float4 tangent : TANGENT;
         float2 uv : TEXCOORD0;
+        float2 fur : TEXCOORD1;                 // x: how far up the strands this layer is, 0 = skin
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
+
+    // a strand reaches as high as the texture's alpha says
+    void Strands (float a, float height) { if (_Fur > 0.5 && height > 0.001) clip(a - height - 0.05); }
 
     #ifndef UNITY_PASS_SHADOWCASTER
     struct v2f
     {
         float4 pos : SV_POSITION;
-        float2 uv : TEXCOORD0;
+        float3 uv : TEXCOORD0;                  // z: fur height
         float3 wpos : TEXCOORD1;
         float3 wnormal : TEXCOORD2;
         float4 wtangent : TEXCOORD3;
@@ -106,7 +112,7 @@ Shader "TBRB/Character"
         UNITY_TRANSFER_INSTANCE_ID(v, o);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
         o.pos = UnityObjectToClipPos(v.vertex);
-        o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+        o.uv = float3(TRANSFORM_TEX(v.uv, _MainTex), v.fur.x);
         o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
         o.wnormal = UnityObjectToWorldNormal(v.normal);
         o.wtangent = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
@@ -153,14 +159,15 @@ Shader "TBRB/Character"
 
     TBRBSurface Surface (v2f i, out float3 V, out float3 N, out float alpha)
     {
-        float4 tex = Tap(_MainTex, i.uv);
+        float4 tex = Tap(_MainTex, i.uv.xy);
+        Strands(tex.a, i.uv.z);
         alpha = _DstBlend < 0.5 ? 1.0 : tex.a * _Color.a;
         if (_AlphaCut > 0.5) clip(tex.a * _Color.a - _Cutoff);
         N = normalize(i.wnormal);
         float3 T = normalize(i.wtangent.xyz);
         float3 B = cross(N, T) * i.wtangent.w;
         V = normalize(_WorldSpaceCameraPos - i.wpos);
-        float4 sm = Tap(_SpecMap, i.uv);
+        float4 sm = Tap(_SpecMap, i.uv.xy);
         sm.rgb = ToGame(sm.rgb);
 
         TBRBSurface s;
@@ -173,8 +180,8 @@ Shader "TBRB/Character"
         s.rimPower = _RimPower;
         s.rimAlways = _RimAlways;
         s.strand = B;
-        float3 n = ReadNormal(_BumpMap, i.uv);
-        float3 d = ReadNormal(_DetailMap, i.uv * _DetailTiling);
+        float3 n = ReadNormal(_BumpMap, i.uv.xy);
+        float3 d = ReadNormal(_DetailMap, i.uv.xy * _DetailTiling);
         TBRBNormals(s.variation, n.xy, n.z, d.xy, d.z, _DetailStrength, _DeNormal, T, B, N, s.nDiffuse, s.nDetail);
         return s;
     }
@@ -308,7 +315,7 @@ Shader "TBRB/Character"
             #pragma multi_compile_shadowcaster
             #pragma multi_compile_instancing
 
-            struct sv { V2F_SHADOW_CASTER; float2 uv : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+            struct sv { V2F_SHADOW_CASTER; float3 uv : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
 
             sv vs (appdata v)
             {
@@ -317,13 +324,15 @@ Shader "TBRB/Character"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.uv = float3(TRANSFORM_TEX(v.uv, _MainTex), v.fur.x);
                 return o;
             }
 
             float4 fs (sv i) : SV_Target
             {
-                if (_AlphaCut > 0.5) clip(tex2D(_MainTex, i.uv).a * _Color.a - _Cutoff);
+                float a = tex2D(_MainTex, i.uv.xy).a;
+                Strands(a, i.uv.z);
+                if (_AlphaCut > 0.5) clip(a * _Color.a - _Cutoff);
                 SHADOW_CASTER_FRAGMENT(i)
             }
             ENDCG

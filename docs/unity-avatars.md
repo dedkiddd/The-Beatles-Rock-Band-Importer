@@ -1,31 +1,37 @@
 # Unity and VRChat avatars
 
-Made for Unity 2022.3 with the built-in render pipeline. The rig, face and both looks have been checked in the Unity editor on all four Beatles in their Ed Sullivan suits. It hasn't been tested inside VRChat yet.
+Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
 
 ## Using it
 
-1. Copy the files in [`unity/`](../unity) into your project's `Assets`.
-2. In Blender, open the **TBRB** tab, then **Unity / VRChat export > Export a Beatle**. Pick the Beatle, outfit and instrument, and export to a folder inside `Assets`. The PS3 folder is optional.
-3. In Unity, select the new folder and use *TBRB > Build Selected Avatar (Xbox look)* or *(PS3 look)*.
+1. Install the add-on in Blender (2.6 or newer).
+2. Copy the files in [`unity/`](../unity) into one folder in your project's `Assets`. You need the VRChat avatar SDK. The mics and amps also need [VRCFury](https://vrcfury.com).
+3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look.
+4. Pick a Beatle, tick his outfits, instruments, mics and amps, and press **Make**.
 
-You get a prefab with materials, a humanoid rig and, if the VRChat SDK is there, a descriptor with visemes, eye movement, blinking and a **Stage Lights** slider. To swap looks later, change **Console Look** on the materials.
+A hidden Blender reads the game files, so the one you have open isn't touched. The first build of a Beatle with everything ticked takes about five minutes, most of it Unity importing textures.
 
-Building again resets the materials to the game's values, but never replaces an avatar prefab that already exists. Delete the prefab to have it remade.
+You get `<Beatle>.prefab`. It's yours to change: making him again updates what's underneath and leaves your changes alone. To swap looks later, change **Console Look** on the materials.
 
-## Making him playable
+A Beatle with every outfit is a big download, and VRChat will rank him Very Poor. Tick fewer outfits for a lighter one.
 
-> **Still being tested.** In a live test in the Unity editor, the kit locking, every drum hit, the kick, the hi-hat, the chords and the hair worked. **Pin Feet didn't hold his feet yet**, and fixes for relocking the kit after Move Kit and for letting go of a chord haven't been tested. Nothing here has been tried inside VRChat.
+## His menu
 
-Select the same folder and use *TBRB > Make Playable*. It makes a second prefab, `<name>_play`, which is a variant of the avatar's prefab, so changes you make to the avatar show up in it too. This needs the VRChat SDK.
+- **Clothes:** the outfits.
+- **Hair & Extras:** hairstyles, facial hair, glasses, hats and masks, headphones, jewellery. Each one follows the outfit until you pick something else.
+- **Face:** ready-made faces, and sliders to mix your own. Both are made from the game's own face shapes.
+- **Guitars** or **Drums**, below.
+- **Props:** mics, amps and mixing desks. Turning one on leaves it standing in the world. Turn it off and on again to move it.
+- **Stage Lights:** fades from the world's lighting to the game's.
 
-**Drums**
-- The kit appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
+**Drums** (Ringo)
+- The kit you pick appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
 - Hit a drum or cymbal with either stick and it reacts with the game's own animation. Resting a stick on a drum doesn't count.
 - Right fist kicks. Left fist closes the hi-hat.
-- **Pin Feet** keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
+- **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 
-**Guitars and bass**
-- Strapped on where the game has it. Grab the neck and it pivots on its body, and it can be posed.
+**Guitars and bass** (the others)
+- They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
 - **Pick Hand** holds a pick.
 
@@ -35,11 +41,12 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 ## What comes out
 
-- **Body:** head, hands, eyes and anything else the mouth moves (moustaches, beards, sideburns), because VRChat only plays visemes on one mesh. Shape keys: `vrc.v_*`, `Blink`, and each of the game's own face shapes as `tbrb_*`.
+- **Body:** head, eyes and anything else the mouth moves (facial hair, some hairstyles), because VRChat only plays visemes on one mesh. Shape keys: `vrc.v_*`, `Blink`, each of the game's own face shapes as `tbrb_*`, and `hide_*`, which folds a moustache away inside his head.
 - **Eyelid bones:** `LeftEyelidUpper`, `LeftEyelidLower` and the right-hand pair, so lids can be adjusted by hand. The other face bones are merged into the head.
 - **Resting face:** the skeleton's own pose, except for George. His skeleton has half-shut eyes, and the game's `Base` clip opens them by 42 degrees, so that clip is used for him. The others' `Base` clips were made for a slightly different head size and would warp their faces.
-- **Outfit:** the rest of the clothes and the hair. Hair and scarf bones are kept, ready for PhysBones.
-- **Guitars:** one `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.
+- **Outfit_\*, Hair_\*, Glasses_\*** and so on: a mesh for each thing you can switch. Hair and scarf bones are kept.
+- **Fur:** the game draws fur coats and the walrus costumes as the same mesh again in layers, each a little further out. Here those layers are real, and the shader cuts them into strands.
+- **Guitars:** a `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.
 - **Drums:** the kit with the game's own bones and a clip for every hit, plus `Pin_` bones: Ringo's legs, seated with his feet on the pedals.
 - **poses.fbx, refs.fbx:** hand shapes as clips, and where the guitar and sticks sit on him.
 

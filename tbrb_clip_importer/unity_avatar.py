@@ -1,14 +1,8 @@
-"""Unity / VRChat export: one Beatle (rig, outfit, the 15 VRChat visemes, blink) and an instrument, read from the game
-files, plus a manifest.json with every material value so the Unity side can rebuild the materials by itself.
-
-    <folder>/<name>/avatar.fbx            Body (head, hands, shape keys) + Outfit (clothes, hair), humanoid bone names, metres
-    <folder>/<name>/<instrument>.fbx      guitars: one bone, mid-body up through the neck; drums: with the kit's own bones
-    <folder>/<name>/Textures/*.png        the game's textures; PS3/ holds the PS3 normal maps
-    <folder>/<name>/manifest.json
+"""What the Unity / VRChat export is made of: textures and material values, the avatar's rig and face shapes, and the
+instruments. unity_wardrobe.py puts them together, unity_play.py adds what playing needs.
 
 The visemes were measured from the 44 on-disc songs: which face shapes the game's lip sync uses while each sound is sung.
 """
-import json
 import math
 import os
 import struct
@@ -16,8 +10,9 @@ import sys
 import zlib
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, StringProperty
 from mathutils import Matrix, Quaternion, Vector
+
+from . import wii
 
 INCH = 0.0254
 
@@ -101,7 +96,7 @@ def _stem(tex):
 class Textures:
     """collects materials' textures from a milo (and the milos it shares with) and writes them once"""
     def __init__(self, folder, log):
-        self.folder, self.log, self.done = folder, log, {}
+        self.folder, self.log, self.done, self.files = folder, log, {}, set()
         self.ti = _core().milo_tool('texture_importer')
         os.makedirs(folder, exist_ok=True)
 
@@ -120,17 +115,26 @@ class Textures:
             t = texs.get(name)
         return (name, t) if t and t.get('data') else (name, None)
 
-    def write(self, texs, name, normal=False, ps3=False):
-        """-> file name (relative to Textures) or ''"""
+    def write(self, texs, name, normal=False, ps3=''):
+        """-> file name (relative to Textures) or ''. ps3: the Xbox map's file name, when this is its PS3 version"""
         import numpy as np
         if not name:
             return ''
         name, t = self._pixels(texs, name)
         if t is None:
             return ''
-        rel = ('PS3/' if ps3 else '') + _stem(name) + '.png'
-        if rel in self.done:
-            return rel
+        key = (bool(ps3), _stem(name), zlib.crc32(t['data']))
+        if ps3:
+            rel = 'PS3/' + ps3
+            if rel in self.files:
+                return rel
+        else:
+            if key in self.done:
+                return self.done[key]
+            rel, n = _stem(name) + '.png', 1                             # two outfits can use one name for two pictures
+            while rel.lower() in self.files:
+                n += 1
+                rel = '%s_%d.png' % (_stem(name), n)
         if ps3:
             t = dict(t, data=bytes(self.ti._byteswap16(t['data'])))       # the decoder expects Xbox byte order
             px = np.array(self.ti.decode_rgba(t))
@@ -144,7 +148,8 @@ class Textures:
         if px.dtype.kind == 'f':
             px = np.clip(px * (255 if px.max() <= 1.001 else 1), 0, 255)
         write_png(os.path.join(self.folder, *rel.split('/')), px)
-        self.done[rel] = True
+        self.done[key] = rel
+        self.files.add(rel if ps3 else rel.lower())
         return rel
 
     def cube(self, path):
@@ -187,19 +192,19 @@ def material_entries(path, ps3_path, tx, used):
             tx.log("  no material %s in %s" % (n, os.path.basename(path))); continue
         nxt = mats.get(s.get('next_pass') or '')
         spec = tx.write(texs, s.get('specular'))
+        nrm, det = tx.write(texs, s.get('normal'), True), tx.write(texs, s.get('detail_normal'), True)
         e = {'name': _stem(n), 'variation': int(s.get('shader_variation') or 0),
              'color': [float(x) for x in s['color']],
-             'diffuse': tx.write(texs, s.get('diffuse')), 'normal': tx.write(texs, s.get('normal'), True),
-             'specular': spec, 'detail': tx.write(texs, s.get('detail_normal'), True),
-             'normalPS3': tx.write(p3, s.get('normal'), True, True) if p3 else '',
-             'detailPS3': tx.write(p3, s.get('detail_normal'), True, True) if p3 else '',
+             'diffuse': tx.write(texs, s.get('diffuse')), 'normal': nrm, 'specular': spec, 'detail': det,
+             'normalPS3': tx.write(p3, s.get('normal'), True, nrm) if p3 and nrm else '',
+             'detailPS3': tx.write(p3, s.get('detail_normal'), True, det) if p3 and det else '',
              'detailTiling': float(s.get('detail_tiling') or 1), 'detailStrength': float(s.get('detail_strength') or 0),
              'deNormal': float(s.get('de_normal') or 0),
              'specRGB': [float(x) for x in s.get('specular_rgb') or (0, 0, 0)], 'specPower': float(s.get('specular_power') or 0),
              'spec2RGB': [float(x) for x in s.get('specular2_rgb') or (0, 0, 0)],
              'rimRGB': [float(x) for x in s.get('rim_rgb') or (0, 0, 0)], 'rimPower': float(s.get('rim_power') or 0),
              'rimAlways': bool(s.get('rim_always_show')), 'cull': bool(s.get('cull')),
-             'transparent': int(s.get('blend') or 1) == 3, 'alphaCut': bool(s.get('alpha_cut')),
+             'transparent': int(s.get('blend') or 1) == 3, 'zWrite': int(s.get('z_mode', 1)) in (1, 3), 'alphaCut': bool(s.get('alpha_cut')),
              'alphaThreshold': float(s.get('alpha_threshold') or 0) / 255.0,
              'eye': tx.write(texs, nxt.get('diffuse')) if nxt and nxt.get('tex_gen') == 5 else '',
              'cube': cube['file'] if cube and s.get('environ_map') else '',
@@ -247,6 +252,8 @@ def _pose(arm, c, poses, neutral, weights):
     for pb in arm.pose.bones:
         b = pb.name
         pb.matrix_basis = Matrix()
+        if BONES.get(_short(b)) in ('Head', 'Neck'):                 # one of Ringo's shapes turns his whole head
+            continue
         if not any(b in x for x in (loc, quat, euler, neutral['loc'], neutral['quat'], neutral['euler'])):
             continue
         q = Quaternion(neutral['quat'].get(b, (1, 0, 0, 0))) @ quat.get(b, Quaternion())
@@ -344,32 +351,8 @@ def _material_names(obs):
     return used, undo
 
 
-def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
-    c = _core()
-    sc = context.scene
-    raw = bpy.data.collections.new('_tbrb_raw'); sc.collection.children.link(raw)
-    new = bpy.data.collections.new('_tbrb_new'); sc.collection.children.link(new)
-    gen = os.path.join(char, member, 'gen')
-    objs = c._new_objects(lambda: bpy.ops.import_scene.tbrb_skeleton(
-        filepath=os.path.join(gen, member + '_skeleton.milo_xbox'), import_collisions=False))
-    arm = next(o for o in objs if o.type == 'ARMATURE')
-    c._into(objs, raw)
-    era = c.PM_ERA.index(next((e for e in c.PM_ERA if outfit.startswith(e)), 'rooftop'))
-    first = 'short' if era < c.PM_ERA.index('straw') else 'long'
-    head = next(p for p in (os.path.join(gen, '%s_headhands_%s.milo_xbox' % (member, k))
-                            for k in (first, 'long' if first == 'short' else 'short')) if os.path.exists(p))
-    wear = os.path.join(char, member, 'outfit', 'gen', outfit + '.milo_xbox')
-    body = c._pm_import(arm, head, raw, member, log)
-    clothes = c._pm_import(arm, wear, raw, member, log)
-    a0 = set(bpy.data.actions)
-    c._activate(arm)
-    bpy.ops.import_scene.tbrb_viseme_set(filepath=os.path.join(gen, 'viseme.milo_xbox'), neutral_from_base=True)
-    poses, neutral = c.viseme_poses(arm)
-    neutral = _fitting_neutral(neutral, log)
-    if arm.animation_data:
-        arm.animation_data.action = None
-
-    # which bones stay
+def kept_bones(arm):
+    """{game bone: avatar bone} for the bones an avatar needs"""
     keep = {}
     for b in arm.data.bones:
         s = _short(b.name)
@@ -377,25 +360,27 @@ def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
             keep[b.name] = BONES[s]
         elif any(w in s.lower() for w in KEEP_WORDS) and not s.startswith('spot'):
             keep[b.name] = s.replace('bone_', '')
-    vmap = {b.name: keep[_final_bone(b, keep)] for b in arm.data.bones}
+    return keep
 
-    # the face, sampled at rest and in every shape
-    face = [o for o in body if 'hand' not in o.name.lower()]
-    _pose(arm, c, poses, neutral, {})
-    rest = _coords(body + clothes, context)
-    shapes = []
+
+def face_shapes(arm, poses, neutral, obs, context):
+    """[(shape key, {object: coords})]: the 15 visemes, Blink, and every face shape of the game's by itself"""
+    c = _core()
+    out = []
     for k in ('sil', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR', 'aa', 'E', 'ih', 'oh', 'ou'):
-        _pose(arm, c, poses, neutral, VISEMES[k]); shapes.append(('vrc.v_' + k.lower(), _coords(face + clothes, context)))
-    _pose(arm, c, poses, neutral, {'l_lids': 1.0, 'r_lids': 1.0}); shapes.append(('Blink', _coords(face + clothes, context)))
+        _pose(arm, c, poses, neutral, VISEMES[k]); out.append(('vrc.v_' + k.lower(), _coords(obs, context)))
+    _pose(arm, c, poses, neutral, {'l_lids': 1.0, 'r_lids': 1.0}); out.append(('Blink', _coords(obs, context)))
     for n in sorted(poses):
         if not n.startswith('head_rot') and any(poses[n].values()):
-            _pose(arm, c, poses, neutral, {n: 1.0}); shapes.append(('tbrb_' + n, _coords(face + clothes, context)))
+            _pose(arm, c, poses, neutral, {n: 1.0}); out.append(('tbrb_' + n, _coords(obs, context)))
+    return out
 
-    _pose(arm, c, poses, neutral, {})
 
-    # the clean rig: same joints and bone directions as the game, metres, facing Unity's forward
+def clean_rig(arm, keep, coll):
+    """the avatar's rig: same joints and bone directions as the game, metres, facing Unity's forward"""
+    c = _core()
     turn = Matrix.Scale(INCH, 4) @ Matrix.Rotation(math.pi, 4, 'Z')
-    ad = bpy.data.armatures.new('Armature'); ao = bpy.data.objects.new('Armature', ad); new.objects.link(ao)
+    ad = bpy.data.armatures.new('Armature'); ao = bpy.data.objects.new('Armature', ad); coll.objects.link(ao)
     c._activate(ao)
     bpy.ops.object.mode_set(mode='EDIT')
     R = Matrix.Rotation(math.pi, 4, 'Z')
@@ -414,35 +399,7 @@ def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
             if p and p != n:
                 ad.edit_bones[n].parent = ad.edit_bones[p]
     bpy.ops.object.mode_set(mode='OBJECT')
-
-    # VRChat only moves the mouth on one mesh, so a beard or moustache has to be part of Body
-    import numpy as np
-    moving = [o for o in clothes if max(float(np.abs(cc[o.name] - rest[o.name]).max()) for _, cc in shapes) > 0.02]
-    if moving:
-        log("  on the face mesh, so they follow the mouth: " + ', '.join(_short(o.name) for o in moving))
-
-    used, undo = _material_names(body + clothes)
-    try:
-        B = [_new_mesh(o, rest, shapes if o in face or o in moving else None, turn, vmap, ao, new) for o in body + moving]
-        O = [_new_mesh(o, rest, None, turn, vmap, ao, new) for o in clothes if o not in moving]
-        B, O = _join(B, 'Body'), _join(O, 'Outfit')
-        _fbx(os.path.join(folder, 'avatar.fbx'), [ao, B, O])
-    finally:
-        for m, n in reversed(undo):
-            m.name = n
-    names = {_stem(n) for n in used}
-    ps = lambda p: os.path.splitext(p.replace(char, ps3_char))[0] + '.milo_ps3' if ps3_char else ''
-    hm = {m.name.split('.mat')[0] + '.mat' for o in body for m in o.data.materials if m}
-    om = {m.name.split('.mat')[0] + '.mat' for o in clothes for m in o.data.materials if m}
-    mats = material_entries(head, ps(head), tx, hm) + material_entries(wear, ps(wear), tx, om - hm)
-    eyes = [ao.data.bones[s + 'Eye'].head_local for s in ('Left', 'Right')]
-    info = {'mesh': 'avatar.fbx', 'materials': mats, 'eyes': [list(e) for e in eyes], 'shapes': [k for k, _ in shapes],
-            'triangles': sum(len(p.vertices) - 2 for o in (B, O) for p in o.data.polygons), 'bones': len(ad.bones)}
-    log("  %s %s: %d triangles, %d bones, %d shapes, %d materials" % (
-        member, outfit, info['triangles'], info['bones'], len(shapes), len(names)))
-    for a in [a for a in bpy.data.actions if a not in a0]:
-        bpy.data.actions.remove(a)
-    return info
+    return ao, turn
 
 
 # ------------------------------------------------------------------ the instrument
@@ -476,11 +433,19 @@ def _guitar_line(meshes):
     return head, Vector([float(x) for x in tail])
 
 
-def export_instrument(context, char, inst, folder, tx, ps3_char, log):
+MIRROR = '_mirrored'           # a left-handed guitar for a right-handed player, or the other way round
+
+
+def export_instrument(context, char, inst, folder, tx, ps3_char, log, member='ringo', wii_root=''):
     c = _core()
     sc = context.scene
     coll = bpy.data.collections.new('_tbrb_inst'); sc.collection.children.link(coll)
-    path = os.path.join(char, 'instrument', 'gen', inst + '.milo_xbox')
+    base, flip = (inst[:-len(MIRROR)], True) if inst.endswith(MIRROR) else (inst, False)
+    path = os.path.join(char, 'instrument', 'gen', base + '.milo_xbox')
+    premier = inst == wii.PREMIER
+    if premier:
+        wii.enable()
+        path = os.path.join(wii_root, *wii.PREMIER_FILE.split('/'))
     objs = c._new_objects(lambda: bpy.ops.import_scene.tbrb_skeleton(filepath=path, import_collisions=False))
     arm = next(o for o in objs if o.type == 'ARMATURE')
     c._activate(arm)
@@ -488,7 +453,11 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log):
                                                                     parent_to_armature=True))
     c._into(objs, coll)
     ms = [o for o in objs if o.type == 'MESH' and 'shadow' not in o.name.lower()]
+    if premier:
+        wii.lend_bones(ms)
     turn = Matrix.Scale(INCH, 4) @ Matrix.Rotation(math.pi, 4, 'Z')
+    if flip:
+        turn = Matrix.Scale(-1, 4, Vector((1, 0, 0))) @ turn
     used, undo = _material_names(ms)
     rigged = inst.startswith('drum')
     bones = {}
@@ -501,13 +470,15 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log):
                 b.name = _short(b.name)
             out = [_join([_new_mesh(o, None, None, turn, vmap, ao, coll) for o in ms], 'Kit')]
             from . import unity_play
-            play = unity_play.kit_play(context, char, arm, ao, out[0], coll, log)
+            play = unity_play.kit_play(context, char, arm, ao, out[0], coll, log, member)
             bones = {'play': play} if play else {}
             _fbx(os.path.join(folder, inst + '.fbx'), [ao] + out, anim=bool(play))
         else:
             out = []
             for o in ms:
                 me = o.data.copy(); me.transform(turn @ o.matrix_world)
+                if flip:
+                    me.flip_normals()
                 n = bpy.data.objects.new('Strings' if 'string' in o.name else 'Guitar', me)
                 n.vertex_groups.clear(); coll.objects.link(n); out.append(n)
             head, tail = _guitar_line(out)
@@ -528,142 +499,9 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log):
     finally:
         for m, n in reversed(undo):
             m.name = n
-    ps3 = os.path.join(ps3_char, 'instrument', 'gen', inst + '.milo_ps3') if ps3_char else ''
-    info = {'mesh': inst + '.fbx', 'rigged': True, **bones, 'materials': material_entries(path, ps3, tx, used),
+    ps3 = os.path.join(ps3_char, 'instrument', 'gen', base + '.milo_ps3') if ps3_char else ''
+    mats = wii.premier_materials(char, path, tx, used) if premier else material_entries(path, ps3, tx, used)
+    info = {'mesh': inst + '.fbx', 'rigged': True, **bones, 'materials': mats,
             'triangles': sum(len(p.vertices) - 2 for o in out for p in o.data.polygons)}
     log("  %s: %d triangles, %d materials" % (inst, info['triangles'], len(used)))
     return info
-
-
-def export_avatar(context, root, member, outfit, instrument, out_dir, ps3_root='', log=print):
-    """everything for one Beatle. The open scene isn't touched: the work happens in a scratch scene"""
-    char = os.path.join(root, 'char')
-    ps3 = os.path.join(ps3_root, 'char') if ps3_root and os.path.isdir(os.path.join(ps3_root, 'char')) else ''
-    name = '%s_%s' % (member, outfit)
-    folder = os.path.join(out_dir, name)
-    os.makedirs(folder, exist_ok=True)
-    tx = Textures(os.path.join(folder, 'Textures'), log)
-    prev = context.window.scene
-    sc = bpy.data.scenes.new('_tbrb_unity')
-    before = {k: set(getattr(bpy.data, k)) for k in ('objects', 'meshes', 'armatures', 'materials', 'images', 'collections', 'actions')}
-    context.window.scene = sc
-    try:
-        man = {'format': 1, 'name': name, 'member': member, 'outfit': outfit, 'instrument': instrument or '',
-               'hasPS3': bool(ps3), 'avatar': export_beatle(context, char, member, outfit, folder, tx, ps3, log)}
-        if instrument:
-            man['prop'] = export_instrument(context, char, instrument, folder, tx, ps3, log)
-            from . import unity_play
-            man['play'] = unity_play.export_play(context, char, member, instrument, folder, man['prop'], log)
-        with open(os.path.join(folder, 'manifest.json'), 'w') as f:
-            json.dump(man, f, indent=1)
-    finally:
-        if context.object and context.object.mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-        context.window.scene = prev
-        bpy.data.scenes.remove(sc)
-        for k in ('objects', 'collections', 'meshes', 'armatures', 'materials', 'images', 'actions'):
-            for x in [x for x in getattr(bpy.data, k) if x not in before[k]]:
-                getattr(bpy.data, k).remove(x)
-    return folder, man
-
-
-# ------------------------------------------------------------------ in Blender's interface
-FOLDERS = ('root', 'ps3_root', 'out_dir')
-
-
-def _memory():
-    return os.path.join(bpy.utils.user_resource('CONFIG', create=True), 'tbrb_unity_export.json')
-
-
-def load_folders():
-    """the folders used last time"""
-    try:
-        with open(_memory(), encoding='utf8') as f:
-            d = json.load(f)
-        return {k: d[k] for k in FOLDERS if isinstance(d.get(k), str) and os.path.isdir(d[k])}
-    except (OSError, ValueError):
-        return {}
-
-
-def save_folders(d):
-    try:
-        with open(_memory(), 'w', encoding='utf8') as f:
-            json.dump(d, f, indent=1)
-    except OSError:
-        pass
-
-
-_items = {}
-
-
-def _listing(key, folder, test, extra=()):
-    try:
-        v = list(extra) + [(n, n, '') for n in sorted(os.path.splitext(f)[0] for f in os.listdir(folder)
-                                                      if f.endswith('.milo_xbox')) if test(n)]
-    except OSError:
-        v = list(extra)
-    _items[key] = v or [('', 'none found', '')]
-    return _items[key]                      # Blender needs these strings kept alive
-
-
-def _outfits(self, context):
-    return _listing('o', os.path.join(bpy.path.abspath(self.root), 'char', self.member, 'outfit', 'gen'), lambda n: True)
-
-
-def _instruments(self, context):
-    return _listing('i', os.path.join(bpy.path.abspath(self.root), 'char', 'instrument', 'gen'),
-                    lambda n: n.startswith(('guitar', 'bass', 'drum')), [('NONE', 'No instrument', '')])
-
-
-class EXPORT_OT_tbrb_unity(bpy.types.Operator):
-    """Export one Beatle with an outfit, VRChat visemes and an instrument, ready for the TBRB Unity scripts"""
-    bl_idname = "export_scene.tbrb_unity"
-    bl_label = "Export TBRB Avatar (Unity / VRChat)"
-    bl_options = {'REGISTER'}
-    root: StringProperty(name="Xbox game files", subtype='DIR_PATH', description="The folder that holds char")
-    ps3_root: StringProperty(name="PS3 game files", subtype='DIR_PATH',
-                             description="Optional: adds the PS3 normal maps, so Unity can switch to the PS3 look")
-    member: EnumProperty(name="Beatle", items=[(m, m.capitalize(), "") for m in ('john', 'paul', 'george', 'ringo')])
-    outfit: EnumProperty(name="Outfit", items=_outfits)
-    instrument: EnumProperty(name="Instrument", items=_instruments)
-    out_dir: StringProperty(name="Export to", subtype='DIR_PATH', description="A folder inside your Unity project's Assets")
-
-    def invoke(self, context, event):
-        for k, v in load_folders().items():
-            if not getattr(self, k):
-                setattr(self, k, v)
-        return context.window_manager.invoke_props_dialog(self, width=460)
-
-    def execute(self, context):
-        if not self.outfit:
-            self.report({'ERROR'}, "No outfits found: the Xbox folder should be the one that holds char"); return {'CANCELLED'}
-        if not os.path.isdir(bpy.path.abspath(self.out_dir)):
-            self.report({'ERROR'}, "Pick a folder to export to"); return {'CANCELLED'}
-        save_folders({k: getattr(self, k) for k in FOLDERS})
-        folder, man = export_avatar(context, bpy.path.abspath(self.root), self.member, self.outfit,
-                                    '' if self.instrument in ('', 'NONE') else self.instrument,
-                                    bpy.path.abspath(self.out_dir), bpy.path.abspath(self.ps3_root),
-                                    lambda s: print("[TBRB Unity]" + s))
-        self.report({'INFO'}, "Exported %s to %s" % (man['name'], folder))
-        return {'FINISHED'}
-
-
-class VIEW3D_PT_tbrb_unity(bpy.types.Panel):
-    bl_label = "Unity / VRChat export"
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'UI'
-    bl_category = "TBRB"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw(self, context):
-        self.layout.operator(EXPORT_OT_tbrb_unity.bl_idname, text="Export a Beatle", icon='EXPORT')
-
-
-def register():
-    bpy.utils.register_class(EXPORT_OT_tbrb_unity)
-    bpy.utils.register_class(VIEW3D_PT_tbrb_unity)
-
-
-def unregister():
-    bpy.utils.unregister_class(VIEW3D_PT_tbrb_unity)
-    bpy.utils.unregister_class(EXPORT_OT_tbrb_unity)

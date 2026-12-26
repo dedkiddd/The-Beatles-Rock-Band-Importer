@@ -1,0 +1,459 @@
+"""One Beatle with his whole wardrobe, for Unity / VRChat: every outfit, hairstyle, moustache, pair of glasses, hat and
+instrument you ask for, on one rig, like the Garry's Mod bodygroup models.
+
+It runs in a Blender of its own, in the background, so the Blender you have open isn't touched. TBRB > Beatle Maker in
+Unity starts it and reads the log. By hand:
+
+    blender -b --python-expr "import tbrb_clip_importer.unity_wardrobe as w; w.run_job(r'job.json')"
+
+job.json: {"root": <folder with char>, "ps3_root": "", "out_dir": <folder in Assets>, "member": "john",
+           "outfits": ["sullivan", ...], "instruments": ["guitar_rh_ricken_325bigsby", ...], "props": ["mic_sullivan", ...],
+           "wii_root": "", "log": <file>}
+Instruments can be swapped: anyone can have a drum_*, and a guitar for the other hand works with _mirrored after its name.
+
+    <out_dir>/<member>/avatar.fbx     Body (head, facial hair, shape keys), Hands_*, Outfit_*, and a mesh per hairstyle etc.
+    <out_dir>/<member>/<instrument>.fbx, poses.fbx, refs.fbx, Textures/, manifest.json
+"""
+import json
+import math
+import os
+import re
+import struct
+import time
+import traceback
+
+import bpy
+from mathutils import Matrix, Vector
+
+from . import unity_avatar as ua
+
+CATS = [   # first match wins, anything else is the outfit itself
+    ('Jewellery', r'^obj(ring|watch|gold)|_ring|watch|necklace|chain'),
+    ('Hats & Masks', r'accessory|mask|hat\b|_hat|cap\b'),
+    ('Facial Hair', r'sideburn|stache|beard|facehair|goatee'),
+    ('Hair', r'hair'),
+    ('Glasses', r'glass|lens'),
+    ('Headphones', r'headphone'),
+]
+SKIP = re.compile(r'placeholder|_lod0[1-9]|lod[1-9]|shadow|^blend_', re.I)
+NOT_WORN = ('silhouette',)                                    # the black cut-outs of Cavern 2
+VARIANT = re.compile(r'_(alt|hdp)$|_alt_hdp$')
+LABELS = {'cavern': 'Cavern', 'sullivan': 'Ed Sullivan', 'shea': 'Shea Stadium', 'budokan': 'Budokan', 'revolver': 'Revolver',
+          'straw': 'Strawberry Fields', 'sgtpepper': 'Sgt. Pepper', 'love': 'All You Need Is Love', 'walrus': 'Walrus',
+          'yellow': 'Yellow Submarine', 'sixtyeight': '1968', 'sixtynine': '1969', 'rooftop': 'Rooftop'}
+ERAS = [('cv', 'Cavern'), ('cav', 'Cavern'), ('sul', 'Ed Sullivan'), ('shea', 'Shea Stadium'), ('bud', 'Budokan'), ('rev', 'Revolver'),
+        ('str', 'Strawberry Fields'), ('sgt', 'Sgt. Pepper'), ('pep', 'Sgt. Pepper'), ('love', 'Love'), ('lv', 'Love'),
+        ('wal', 'Walrus'), ('yel', 'Yellow Submarine'), ('sixtyeight', '1968'), ('68', '1968'), ('sixtynine', '1969'), ('roof', 'Rooftop')]
+KINDS = [('sideburn', 'Sideburns'), ('stache', 'Moustache'), ('beard', 'Beard'), ('facehair', 'Beard'), ('goatee', 'Goatee'), ('mask', 'Mask')]
+
+
+def outfit_label(o):
+    base = VARIANT.sub('', o)
+    n = re.search(r'\d+$', base)
+    key = re.sub(r'\d+$', '', base)
+    s = LABELS.get(key, key.capitalize()) + (' %d' % int(n.group()) if n else '')
+    return s + (' (other)' if '_alt' in o else ' (studio)' if '_hdp' in o else '')
+
+
+def _name(o):
+    return re.sub(r'\.mesh.*$|\.\d{3}$', '', o.name)
+
+
+def _cat(n):
+    n = n.lower()
+    return next((c for c, p in CATS if re.search(p, n)), None)
+
+
+def _era(n):
+    n = '_' + re.sub(r'^[jpgr]_', '', n.lower())
+    return next((v for k, v in ERAS if '_' + k in n), '')
+
+
+class _Library:
+    """materials by what they are, so the same trousers in five outfits are one material"""
+    def __init__(self):
+        self.by, self.names, self.entries = {}, {}, []
+
+    def add(self, e):
+        """gives entry e its material file name -> (file name, whether it's new)"""
+        key = json.dumps({k: v for k, v in e.items() if k not in ('name', 'file')}, sort_keys=True)
+        if key in self.by:
+            e['file'] = self.by[key]; return e['file'], False
+        f, n = e['name'], 1
+        while f.lower() in self.names:
+            n += 1; f = '%s_%d' % (e['name'], n)
+        self.by[key] = f; self.names[f.lower()] = key; e['file'] = f
+        return f, True
+
+
+def _fur(path):
+    """{material: (layers, inches)} for the furry parts of an outfit"""
+    c = ua._core()
+    hx = c._fb_milo(path) or {}
+    out = {}
+    for (t, n), ch in (hx.get('fx') or {}).items():
+        if t != 'Fur' or len(ch) < 41:
+            continue
+        layers, thick, _ = struct.unpack_from('>i2f', ch, 17)
+        if 1 <= layers <= 32 and 0.0 < thick < 12.0:
+            out.update({mn: (layers, thick) for mn, m in hx['mats'].items() if struct.pack('>I', len(n)) + n.encode() in m})
+    return out
+
+
+def _grow_fur(o, slots):
+    """the game draws fur as the same mesh again in layers, each a bit further out: here they're real. The second UV set
+    says how far up the strands a layer is. slots: {material slot: (layers, inches)}"""
+    import bmesh
+    import numpy as np
+    o.data.uv_layers.new(name='fur', do_init=False)
+    grown = [o]
+    for k in range(1, max(n for n, _ in slots.values()) + 1):
+        me = o.data.copy()
+        d = o.copy(); d.data = me
+        for c in o.users_collection:
+            c.objects.link(d)
+        n = len(me.vertices)
+        nor = np.empty(n * 3, 'f'); me.vertices.foreach_get('normal', nor)
+        co = np.empty(n * 3, 'f'); me.vertices.foreach_get('co', co)
+        push = np.zeros(n, 'f')
+        for p in me.polygons:
+            if p.material_index in slots:
+                L, t = slots[p.material_index]
+                for v in p.vertices:
+                    push[v] = t * k / L if k <= L else 0
+        me.vertices.foreach_set('co', (co.reshape(-1, 3) + nor.reshape(-1, 3) * push[:, None]).ravel())
+        uv = np.zeros(len(me.loops) * 2, 'f'); uv[::2] = k / max(L for L, _ in slots.values())
+        me.uv_layers['fur'].data.foreach_set('uv', uv)
+        b = bmesh.new(); b.from_mesh(me)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index not in slots or k > slots[f.material_index][0]], context='FACES')
+        b.to_mesh(me); b.free()
+        grown.append(d)
+    ua._join(grown, o.name)
+
+
+def with_variants(outfits, there):
+    """the outfits asked for, each with its alternates: that's where the hats, glasses and headphones are"""
+    c = ua._core()
+    want = {VARIANT.sub('', o) for o in outfits}
+    return sorted((o for o in there if VARIANT.sub('', o) in want and not o.startswith(NOT_WORN)), key=c._pm_outfit_key)
+
+
+def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, log):
+    import numpy as np
+    c = ua._core()
+    sc = context.scene
+    raw = bpy.data.collections.new('_raw'); sc.collection.children.link(raw)
+    new = bpy.data.collections.new('_new'); sc.collection.children.link(new)
+    gen = os.path.join(char, member, 'gen')
+    objs = c._new_objects(lambda: bpy.ops.import_scene.tbrb_skeleton(
+        filepath=os.path.join(gen, member + '_skeleton.milo_xbox'), import_collisions=False))
+    arm = next(o for o in objs if o.type == 'ARMATURE')
+    c._into(objs, raw)
+    ps = lambda p: os.path.splitext(p.replace(char, ps3_char))[0] + '.milo_ps3' if ps3_char else ''
+    mats, mat_list, look = {}, [], {'': ''}                   # look: material -> its picture, enough to tell two pieces apart
+
+    def bring(path):
+        """a game file's meshes, with library materials"""
+        obs = [o for o in c._pm_import(arm, path, raw, member, None) if not SKIP.search(_name(o))]
+        game = lambda m: m.name.split('.mat')[0] + '.mat'
+        used = {game(m) for o in obs for m in o.data.materials if m}
+        to, fur = {}, _fur(path)
+        for e in ua.material_entries(path, ps(path), tx, used):
+            was = e['name'] + '.mat'
+            if was in fur:                                    # the strands' alpha is for the layers: his skin isn't glass
+                e.update(fur=True, transparent=False, specRGB=[0.1 * x for x in e['specRGB']], spec2RGB=[0.1 * x for x in e['spec2RGB']])
+            f, fresh = lib.add(e)
+            if fresh or f not in mats:
+                mats[f] = bpy.data.materials.new('lib:' + f)
+                mat_list.append(dict(e, name=f)); look['lib:' + f] = e['diffuse'] or f
+            to[was] = mats[f]
+        for o in obs:
+            slots = {i: fur[game(m)] for i, m in enumerate(o.data.materials) if m and game(m) in fur}
+            if slots:
+                _grow_fur(o, slots)
+            for i, m in enumerate(o.data.materials):
+                if m and game(m) in to:
+                    o.data.materials[i] = to[game(m)]
+        return obs
+
+    pieces, order = {}, {}                                    # signature -> piece name; category -> [names]
+    worn = {}                                                 # piece name -> object(s)
+
+    def piece(cat, o):
+        """the piece this mesh is: an old one if another outfit has the very same"""
+        n = re.sub(r'\.\d+$', '', _name(o))
+        sig = (cat, n.lower())
+        if sig not in pieces:
+            stem = re.sub(r'\W+', '_', '%s_%s' % (cat.split(' ')[0], re.sub(r'^[jpgr]_', '', n)))
+            stem = re.sub(r'_lod00', '', stem); nm, k = stem, 1
+            while nm in worn:
+                k += 1; nm = '%s_%d' % (stem, k)
+            pieces[sig] = nm; worn[nm] = [o]
+            return nm, True
+        return pieces[sig], False
+
+    # head and hands: the early years' set and the later one
+    body, hands = [], {}
+    for hh in ('short', 'long'):
+        p = os.path.join(gen, '%s_headhands_%s.milo_xbox' % (member, hh))
+        if not os.path.exists(p):
+            continue
+        obs = bring(p)
+        hands[hh] = [o for o in obs if 'hand' in o.name.lower() or 'nail' in o.name.lower()]
+        if not body:
+            body = [o for o in obs if o not in hands[hh]]
+    base = {re.sub(r'\.\d+$', '', _name(o)).lower() for o in body}
+    hand_names = {re.sub(r'\.\d+$', '', _name(o)).lower() for v in hands.values() for o in v}
+    late = c.PM_ERA.index('straw')
+
+    cats = {k: [] for k in ['Outfit', 'Hair', 'Facial Hair', 'Glasses', 'Hats & Masks', 'Headphones', 'Jewellery']}   # options: (name, label, pieces)
+    suits = []                                                # (outfit, signature, objects, {category: option index})
+    for of in outfits:
+        t0 = time.time()
+        obs = bring(os.path.join(char, member, 'outfit', 'gen', of + '.milo_xbox'))
+        obs = [o for o in obs if re.sub(r'\.\d+$', '', _name(o)).lower() not in base | hand_names]
+        mine = {}
+        for o in obs:
+            mine.setdefault(_cat(_name(o)) or 'Outfit', []).append(o)
+        auto = {}
+        for cat, os_ in mine.items():
+            if cat == 'Outfit':
+                continue
+            names = []
+            for o in os_:
+                nm, fresh = piece(cat, o)
+                if nm not in names:
+                    names.append(nm)
+            key = sorted(names)
+            opt = next((i for i, x in enumerate(cats[cat]) if sorted(x['pieces']) == key), None)
+            if opt is None:
+                txt = ' '.join(re.sub(r'\.\d+$', '', _name(o)).lower() for o in os_)
+                kinds = [v for k, v in KINDS if k in txt] if cat in ('Facial Hair', 'Hats & Masks') else []
+                era = next((e for e in (_era(_name(o)) for o in os_) if e), '') or outfit_label(VARIANT.sub('', of))
+                lab = (' + '.join(dict.fromkeys(kinds)) + ' (%s)' % era) if kinds else era
+                n, k = lab, 1
+                while any(x['label'] == n for x in cats[cat]):
+                    k += 1; n = '%s %d' % (lab, k)
+                cats[cat].append({'name': of, 'label': n, 'pieces': names}); opt = len(cats[cat]) - 1
+            auto[cat] = opt
+        clothes = mine.get('Outfit', [])
+        sig = tuple(sorted((re.sub(r'\.\d+$', '', _name(o)).lower(), len(o.data.vertices), tuple(look[m.name if m else ''] for m in o.data.materials)) for o in clothes))
+        plain = next((s for s in suits if s[0] == VARIANT.sub('', of) != of), None)
+        studio = plain and ('_hdp' in of or [x[0] for x in plain[1]] == [x[0] for x in sig])     # the same suit, with headphones or so
+        if clothes and not studio and not any(s[1] == sig for s in suits):
+            suits.append((of, sig, clothes, auto))
+        gone = [o for o in obs if not any(o in s[2] for s in suits) and not any(o in v for v in worn.values())]
+        for o in gone:
+            bpy.data.objects.remove(o)
+        log("  %s: %s (%.0f s)" % (outfit_label(of), 'new clothes' if suits and suits[-1][0] == of else 'same clothes, extras only', time.time() - t0))
+    for of, _, clothes, auto in suits:
+        hh = 'short' if c._pm_outfit_key(of)[0] < late else 'long'
+        cats['Outfit'].append({'name': of, 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + (['Hands_' + hh] if hh in hands else ['Hands_' + k for k in hands][:1]),
+                               'auto': [{'category': k, 'option': v} for k, v in auto.items()]})
+
+    # the face at rest and in every shape, with whatever sits on it
+    a0 = set(bpy.data.actions)
+    c._activate(arm)
+    bpy.ops.import_scene.tbrb_viseme_set(filepath=os.path.join(gen, 'viseme.milo_xbox'), neutral_from_base=True)
+    poses, neutral = c.viseme_poses(arm)
+    neutral = ua._fitting_neutral(neutral, log)
+    if arm.animation_data:
+        arm.animation_data.action = None
+    keep = ua.kept_bones(arm)
+    vmap = {b.name: keep[ua._final_bone(b, keep)] for b in arm.data.bones}
+    allhands = [o for v in hands.values() for o in v]
+    suit_obs = [o for s in suits for o in s[2]]
+    onface = [o for n, v in worn.items() if n.split('_')[0] in ('Hair', 'Facial', 'Glasses', 'Hats') for o in v]
+    other = [o for v in worn.values() for o in v if o not in onface]
+    ua._pose(arm, c, poses, neutral, {})
+    rest = ua._coords(body + allhands + suit_obs + onface + other, context)
+    for o in suit_obs + allhands + other:
+        o.hide_viewport = True
+    shapes = ua.face_shapes(arm, poses, neutral, body + onface, context)
+    ua._pose(arm, c, poses, neutral, {})
+    for o in suit_obs + allhands + other:
+        o.hide_viewport = False
+    context.view_layer.update()
+    ao, turn = ua.clean_rig(arm, keep, new)
+
+    # VRChat moves the mouth on one mesh only, so a moustache has to be part of Body. A shape key folds it away instead
+    # of a toggle: every point goes to one spot inside his head
+    far = {n: max(float(np.linalg.norm(cc[o.name] - rest[o.name], axis=1).max()) for _, cc in shapes for o in v)
+           for n, v in worn.items() if v[0] in onface}
+    moving = {n for n, d in far.items() if d > (0.02 if n.startswith('Facial') else 0.12)}         # inches
+    log("  moved by the face: " + ', '.join('%s %.2f in%s' % (n, d, '' if n in moving else ' (left as it is)') for n, d in sorted(far.items()) if d > 0.02))
+    inside = ao.data.bones['Head'].head_local + Vector((0, 0.01, 0.07))
+    out, B = [], [ua._new_mesh(o, rest, shapes, turn, vmap, ao, new) for o in body]
+    for n in sorted(worn):
+        v = worn[n]
+        if n in moving:
+            for o in v:
+                m = ua._new_mesh(o, rest, shapes, turn, vmap, ao, new)
+                sk = m.shape_key_add(name='hide_' + n)
+                sk.data.foreach_set('co', np.tile(np.array(inside, 'f'), len(m.data.vertices)))
+                sk.value = 0
+                B.append(m)
+        else:
+            out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in v], n))
+    for of, _, clothes, _a in suits:
+        out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in clothes], 'Outfit_' + of))
+    for hh, v in hands.items():
+        if v:
+            out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in v], 'Hands_' + hh))
+    Body = ua._join(B, 'Body')
+    for o in bpy.data.materials:                              # the names Unity will see
+        if not o.name.startswith('lib:'):
+            o.name = 'x:' + o.name
+    for f, m in mats.items():
+        m.name = f
+    for cat in cats.values():
+        for x in cat:
+            x['pieces'] = ['hide_' + p if p in moving else p for p in x['pieces']]
+    ua._fbx(os.path.join(folder, 'avatar.fbx'), [ao, Body] + out)
+    eyes = [ao.data.bones[s + 'Eye'].head_local for s in ('Left', 'Right')]
+    tris = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
+    seen = {m.name for o in [Body] + out for m in o.data.materials if m}
+    info = {'mesh': 'avatar.fbx', 'materials': [e for e in mat_list if e['name'] in seen], 'eyes': [list(e) for e in eyes],
+            'shapes': [k.name for k in Body.data.shape_keys.key_blocks][1:], 'triangles': tris(Body) + sum(map(tris, out)), 'bones': len(ao.data.bones)}
+    log("  %d outfits, %s" % (len(suits), ', '.join('%d %s' % (len(v), k.lower()) for k, v in cats.items() if k != 'Outfit' and v)))
+    log("  %d meshes, %d triangles in all, %d materials, %d bones" % (len(out) + 1, info['triangles'], len(info['materials']), info['bones']))
+    for a in [a for a in bpy.data.actions if a not in a0]:
+        bpy.data.actions.remove(a)
+    return info, [{'name': k, 'options': v} for k, v in cats.items() if v]
+
+
+PROPS = [   # (id, label, kind, game file): things to stand in the world
+    ('mic_cavern', 'Cavern Mic', 'Mics', 'world/shared/mics/gen/mic_cavern_club'),
+    ('mic_sullivan', 'Ed Sullivan Mic', 'Mics', 'world/shared/mics/gen/mic_sullivan'),
+    ('mic_shea', 'Shea Stadium Mic', 'Mics', 'world/shared/mics/gen/mic_shea'),
+    ('mic_budokan', 'Budokan Mic', 'Mics', 'world/shared/mics/gen/mic_budokan'),
+    ('mic_rooftop', 'Rooftop Mic', 'Mics', 'world/shared/mics/gen/mic_rooftop'),
+    ('mic_neumann_u47', 'Neumann U47', 'Mics', 'world/shared/mics/gen/neumann_u47_stand02_up'),
+    ('mic_neumann_u47_boom', 'Neumann U47 Hanging', 'Mics', 'world/shared/mics/gen/neumann_u47_stand03_down'),
+    ('mic_akg_c12', 'AKG C12', 'Mics', 'world/shared/mics/gen/akg_c_12_stand03_down'),
+    ('mic_akg_d19', 'AKG D19', 'Mics', 'world/shared/mics/gen/akg_d_19_c_stand01_down'),
+    ('amp_ac100_guitar', 'Vox AC100', 'Amps', 'char/prop/amps/gen/ac100_guitar'),
+    ('amp_ac100_bass', 'Vox AC100 Bass', 'Amps', 'char/prop/amps/gen/ac100_bass'),
+    ('amp_ac50_supertwin', 'Vox AC50 Super Twin', 'Amps', 'char/prop/amps/gen/ac50_supertwin'),
+    ('amp_vox_7120', 'Vox 7120', 'Amps', 'char/prop/amps/gen/vox_7120'),
+    ('amp_fender_bassman', 'Fender Bassman', 'Amps', 'char/prop/amps/gen/fender_bassman'),
+    ('amp_fender_twin', 'Fender Twin Reverb', 'Amps', 'char/prop/amps/gen/fender_twin_reverb'),
+    ('desk_emi_redd', 'EMI REDD Desk', 'Desks', 'char/prop/mixer/gen/emi_redd_mixer'),
+    ('desk_emi_tg', 'EMI TG Desk', 'Desks', 'char/prop/mixer/gen/emi_tg_mixer'),
+]
+
+
+def export_prop(context, root, ps3_root, pid, folder, tx, log):
+    """a mic, amp or desk as one plain mesh standing on the floor, its middle over the origin"""
+    c = ua._core()
+    _, label, kind, rel = next(p for p in PROPS if p[0] == pid)
+    path = os.path.join(root, *rel.split('/')) + '.milo_xbox'
+    coll = bpy.data.collections.new('_prop'); context.scene.collection.children.link(coll)
+    objs = c._new_objects(lambda: bpy.ops.import_scene.tbrb_meshes(filepath=path, import_textures=False, parent_to_armature=False))
+    c._into(objs, coll)
+    ms = [o for o in objs if o.type == 'MESH' and not SKIP.search(_name(o)) and len(o.data.polygons)]
+    context.view_layer.update()
+    turn = Matrix.Scale(ua.INCH, 4) @ Matrix.Rotation(math.pi, 4, 'Z')
+    used, undo = ua._material_names(ms)
+    out = []
+    for o in ms:
+        me = o.data.copy(); me.transform(turn @ o.matrix_world)
+        n = bpy.data.objects.new(pid, me); n.vertex_groups.clear(); coll.objects.link(n); out.append(n)
+    P = ua._join(out, pid)
+    co = [v.co for v in P.data.vertices]
+    lo, hi = Vector([min(v[i] for v in co) for i in range(3)]), Vector([max(v[i] for v in co) for i in range(3)])
+    foot = [v for v in co if v.z < lo.z + 0.05]               # the stand's foot, not the boom hanging off it
+    mx, my = ((min(v[i] for v in foot) + max(v[i] for v in foot)) / 2 for i in (0, 1))
+    P.data.transform(Matrix.Translation((-mx, -my, -lo.z)))
+    if kind == 'Mics':                                        # its head leans towards the singer
+        co = [v.co for v in P.data.vertices]
+        top = [v for v in co if v.z > (hi.z - lo.z) * 0.96]
+        head = Vector((sum(v.x for v in top), sum(v.y for v in top), 0)) / len(top)
+        if head.length > 0.02:
+            P.data.transform(Matrix.Rotation(-math.pi / 2 - math.atan2(head.y, head.x), 4, 'Z'))
+    else:                                                     # the game stands amps and desks the other way round
+        P.data.transform(Matrix.Rotation(math.pi, 4, 'Z'))
+    reach = max([-v.co.y for v in P.data.vertices if v.co.z > 0.6] + [0.0])                 # how far it comes towards him
+    ua._fbx(os.path.join(folder, pid + '.fbx'), [P])
+    ps3 = os.path.join(ps3_root, *rel.split('/')) + '.milo_ps3' if ps3_root else ''
+    info = {'mesh': pid + '.fbx', 'materials': ua.material_entries(path, ps3, tx, used), 'triangles': sum(len(p.vertices) - 2 for p in P.data.polygons)}
+    size = hi - lo
+    log("  %s: %d triangles, %.2f x %.2f x %.2f m" % (label, info['triangles'], size.x, size.y, size.z))
+    return {'name': pid, 'label': label, 'kind': kind, 'part': info, 'size': list(size), 'reach': reach}
+
+
+def _wipe():
+    for k in ('objects', 'collections', 'meshes', 'armatures', 'materials', 'images', 'actions'):
+        d = getattr(bpy.data, k)
+        for x in list(d):
+            d.remove(x)
+
+
+def export_member(context, root, ps3_root, member, outfits, instruments, props, out_dir, log, wii_root=''):
+    from . import unity_play
+    char = os.path.join(root, 'char')
+    ps3 = os.path.join(ps3_root, 'char') if ps3_root and os.path.isdir(os.path.join(ps3_root, 'char')) else ''
+    folder = os.path.join(out_dir, member)
+    os.makedirs(folder, exist_ok=True)
+    mf = os.path.join(folder, 'manifest.json')
+    try:
+        old = set(json.load(open(mf)).get('files') or ())
+    except (OSError, ValueError):
+        old = set()
+    there = [os.path.splitext(f)[0] for f in os.listdir(os.path.join(char, member, 'outfit', 'gen')) if f.endswith('.milo_xbox')]
+    tx, lib = ua.Textures(os.path.join(folder, 'Textures'), log), _Library()
+    _wipe()
+    man = {'format': 2, 'name': member, 'member': member, 'hasPS3': bool(ps3)}
+    man['avatar'], man['wardrobe'] = export_wardrobe(context, char, ps3, member, with_variants(outfits, there), folder, tx, lib, log)
+    man['instruments'] = []
+    for i in instruments:
+        _wipe()
+        part = ua.export_instrument(context, char, i, folder, tx, ps3, log, member, wii_root)
+        for e in part['materials']:
+            lib.add(e)
+        man['instruments'].append({'name': i, 'kind': i.split('_')[0], 'part': part})
+    if instruments:
+        _wipe()
+        guitars = [x['part'] for x in man['instruments'] if x['kind'] != 'drum']
+        man['play'] = unity_play.export_play(context, char, member, folder, len(guitars) < len(instruments), guitars, log)
+    man['props'] = []
+    for i in props:
+        _wipe()
+        try:
+            pr = export_prop(context, root, ps3_root if ps3 else '', i, folder, tx, log)
+        except Exception as e:                                # one odd prop shouldn't cost the whole avatar
+            log("  %s didn't work: %s" % (i, e)); continue
+        for e in pr['part']['materials']:
+            lib.add(e)
+        man['props'].append(pr)
+    files = ['avatar.fbx'] + [i + '.fbx' for i in instruments] + [p['name'] + '.fbx' for p in man['props']] + (['poses.fbx', 'refs.fbx'] if instruments else [])
+    for d, _, fs in os.walk(os.path.join(folder, 'Textures')):
+        rel = os.path.relpath(d, folder).replace(os.sep, '/')
+        files += [rel + '/' + f for f in fs if (rel + '/' + f)[9:] in tx.files | set(tx.done.values()) or f.endswith('.bytes')]
+    man['files'] = sorted(files)
+    for f in old - set(files):                                # what an earlier export left that this one doesn't use
+        for x in (f, f + '.meta'):
+            x = os.path.join(folder, *x.split('/'))
+            if os.path.isfile(x):
+                os.remove(x)
+    with open(mf, 'w') as f:
+        json.dump(man, f, indent=1)
+    return folder, man
+
+
+def run_job(path):
+    """what the background Blender runs"""
+    job = json.load(open(path, encoding='utf-8-sig'))
+    f = open(job['log'], 'w', encoding='utf8')
+
+    def log(s):
+        print('[TBRB]', s); f.write(s + '\n'); f.flush()
+    try:
+        log("%s: %d outfits, %d instruments" % (job['member'].capitalize(), len(job['outfits']), len(job['instruments'])))
+        t = time.time()
+        folder, man = export_member(bpy.context, job['root'], job.get('ps3_root') or '', job['member'], job['outfits'],
+                                    job['instruments'], job.get('props') or [], job['out_dir'], log, job.get('wii_root') or '')
+        log("DONE in %.0f s" % (time.time() - t))
+    except Exception:
+        log("FAILED\n" + traceback.format_exc())
+    f.close()

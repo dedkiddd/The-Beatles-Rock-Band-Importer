@@ -123,11 +123,11 @@ def _basis(ob, bone, M, parent_pose=None):
 
 
 # ------------------------------------------------------------------ drums
-def _seated(context, char, arm, kit, coll, log):
-    """Ringo's own rig, sitting at the kit. Returns a function (right, left) -> {pin bone: matrix}, with right / left the
+def _seated(context, char, arm, kit, coll, log, member='ringo'):
+    """his own rig (Ringo's, unless someone else has a go), sitting at the kit the way Ringo does. Returns a function (right, left) -> {pin bone: matrix}, with right / left the
     pedal clips' frames"""
     c = ua._core()
-    ringo = _skeleton(char, 'ringo', coll)
+    ringo = _skeleton(char, member, coll)
     body = c.Bank(os.path.join(char, 'ringo', 'body', 'gen', 'drum_early_medium.milo_xbox'))
     sit = body.get('idle_play_112') or body.get(body.names()[0])
     base = {b: v for b, v in sit.at(0.0).items() if b != 'bone_facing'}
@@ -183,7 +183,7 @@ def _seated(context, char, arm, kit, coll, log):
     return legs, err
 
 
-def kit_play(context, char, arm, ao, mesh, coll, log):
+def kit_play(context, char, arm, ao, mesh, coll, log, member='ringo'):
     """adds the pin legs to the exported kit rig `ao` and a take per hit / pedal. arm: the kit as the game has it"""
     import numpy as np
     c = ua._core()
@@ -191,7 +191,7 @@ def kit_play(context, char, arm, ao, mesh, coll, log):
     if not os.path.isdir(D):
         log("  drums: no char/rigging/drum/gen, so no hit animations"); return None
     bank = lambda f: c.Bank(os.path.join(D, f + '.milo_xbox'))
-    legs, err = _seated(context, char, arm, ao, coll, log)
+    legs, err = _seated(context, char, arm, ao, coll, log, member)
     kick, hat = bank('pedal_right').get('kick_01'), bank('pedal_left')
     down, up = hat.get('hihat_down').frames[-1], hat.get('hihat_open').frames[-1]
     rest = kick.frames[-1]
@@ -322,7 +322,8 @@ def _human_rig(arm, coll):
     return ao, keep
 
 
-def export_play(context, char, member, instrument, folder, prop, log):
+def export_play(context, char, member, folder, drums, guitars, log):
+    """what his hands do. drums: whether he gets a kit. guitars: the exported guitars' parts, placed as Guitar, Guitar_1 ..."""
     c = ua._core()
     sc = context.scene
     coll = bpy.data.collections.new('_tbrb_play'); sc.collection.children.link(coll)
@@ -345,24 +346,29 @@ def export_play(context, char, member, instrument, folder, prop, log):
             world[n] = M
         _strip(ao, name, [d, d])
 
+    def owner(bone, who):
+        """his rig, or `who`'s if his doesn't have that bone: only Ringo's holds sticks, and only the others' a guitar"""
+        return arm if c.find_bone(arm, bone) else _skeleton(char, who, coll)
+
     refs = {}                                             # name: (parent, matrix)
     mesh = None
-    if instrument.startswith('drum'):
+    if drums:
         D = os.path.join(char, 'rigging', 'drum', 'gen')
         sticks = {}
         for side, word in (('R', 'right'), ('L', 'left')):
             k = c.Bank(os.path.join(D, 'stick_%s_medium.milo_xbox' % word)).get('ready')
             take('Sticks' + dict(ua.SIDES)[side], k.frames[0], side)
-            _pose(arm, k.frames[0]); _update()
-            hand = arm.pose.bones[c.find_bone(arm, 'bone_%s-hand' % side)].matrix
-            st = arm.pose.bones[c.find_bone(arm, 'bone_%s-stick' % side)].matrix
+            who = owner('bone_%s-stick' % side, 'ringo')
+            _pose(who, k.frames[0]); _update()
+            hand = who.pose.bones[c.find_bone(who, 'bone_%s-hand' % side)].matrix
+            st = who.pose.bones[c.find_bone(who, 'bone_%s-stick' % side)].matrix
             rest_hand = arm.data.bones[c.find_bone(arm, 'bone_%s-hand' % side)].matrix_local
             refs[dict(ua.SIDES)[side] + 'Hand'] = (None, _out(rest_hand))
             refs[dict(ua.SIDES)[side] + 'Stick'] = (dict(ua.SIDES)[side] + 'Hand', _out(rest_hand @ hand.inverted() @ st))
             sticks[side] = rest_hand @ hand.inverted() @ st
         mesh = _stick_meshes(char, sticks, coll)
         info['stickColor'] = [0.72, 0.52, 0.30, 1.0]
-    else:
+    if guitars:
         lefty = member == 'paul'
         fret, pick = ('R', 'L') if lefty else ('L', 'R')
         g = c.Bank(os.path.join(char, 'rigging', 'gen', 'guitar_%s.milo_xbox' % ('lh' if lefty else 'rh')))
@@ -382,26 +388,27 @@ def export_play(context, char, member, instrument, folder, prop, log):
         k = s.get('pick_down_slow') or s.get(s.names()[0])
         take('PickHand', k.at(k.impact), pick)
         # the guitar as he wears it in the game, relative to his chest
-        body = c.Bank(os.path.join(char, member, 'body', 'gen', 'guitar_early_medium.milo_xbox'))
+        body = os.path.join(char, member, 'body', 'gen', 'guitar_early_medium.milo_xbox')
+        body = c.Bank(body if os.path.exists(body) else body.replace(os.sep + 'ringo' + os.sep, os.sep + 'john' + os.sep))      # Ringo wears it like John
         idle = body.get(next((x for x in body.names() if 'idle' in x), body.names()[0]))
-        _pose(arm, {b: v for b, v in idle.at(0.0).items() if b != 'bone_facing'}); _update()
+        who = owner('bone_guitar', 'john')
+        _pose(who, {b: v for b, v in idle.at(0.0).items() if b != 'bone_facing'}); _update()
         cb = c.find_bone(arm, 'bone_spine2')
-        chest, rest_chest = arm.pose.bones[cb].matrix, arm.data.bones[cb].matrix_local
-        gb = arm.pose.bones[c.find_bone(arm, 'bone_guitar')].matrix
+        chest, rest_chest = who.pose.bones[c.find_bone(who, 'bone_spine2')].matrix, arm.data.bones[cb].matrix_local
+        gb = who.pose.bones[c.find_bone(who, 'bone_guitar')].matrix
         W = rest_chest @ chest.inverted() @ gb @ Matrix.Rotation(-math.pi / 2, 4, 'Z')
-        head, tail = (Vector(p) for p in prop['guitarBone'])
-        # the exported guitar's own bone, moved with the guitar: _out(W) works on game space, the bone is in export space
+        # each exported guitar's own bone, moved with the guitar: _out(W) works on game space, the bone is in export space
         toG = Matrix.Scale(1 / INCH, 4) @ TURN.inverted()
-        h, t = toG @ head, toG @ tail
-        y = (t - h).normalized()
-        bone = bpy.data.armatures.new('_g'); go = bpy.data.objects.new('_g', bone); coll.objects.link(go)
-        c._activate(go); bpy.ops.object.mode_set(mode='EDIT')
-        e = bone.edit_bones.new('Guitar'); e.head, e.tail = head, tail
-        bpy.ops.object.mode_set(mode='OBJECT')
-        B = bone.bones['Guitar'].matrix_local                    # with the roll the guitar's FBX has
-        game = Matrix.LocRotScale(h, (TURN.inverted() @ B).to_quaternion(), None)
         refs['Chest'] = (None, _out(rest_chest))
-        refs['Guitar'] = ('Chest', _out(W @ game))
+        for i, pr in enumerate(guitars):
+            head, tail = (Vector(p) for p in pr['guitarBone'])
+            bone = bpy.data.armatures.new('_g'); go = bpy.data.objects.new('_g', bone); coll.objects.link(go)
+            c._activate(go); bpy.ops.object.mode_set(mode='EDIT')
+            e = bone.edit_bones.new('Guitar'); e.head, e.tail = head, tail
+            bpy.ops.object.mode_set(mode='OBJECT')
+            B = bone.bones['Guitar'].matrix_local                    # with the roll the guitar's FBX has
+            game = Matrix.LocRotScale(toG @ head, (TURN.inverted() @ B).to_quaternion(), None)
+            refs['Guitar_%d' % i if i else 'Guitar'] = ('Chest', _out(W @ game))
         info['idle'] = idle.name
     ua._fbx(os.path.join(folder, 'poses.fbx'), [ao], anim=True)
 
@@ -418,7 +425,7 @@ def export_play(context, char, member, instrument, folder, prop, log):
         obs.append(o)
     ua._fbx(os.path.join(folder, 'refs.fbx'), obs)
     info['takes'] = [t.name for t in ao.animation_data.nla_tracks]
-    log("  playing: %d hand shapes%s" % (len(info['takes']), ", sticks" if mesh else ", guitar placed from " + info['idle']))
+    log("  playing: %d hand shapes%s" % (len(info['takes']), (", sticks" if mesh else "") + (", guitar placed from " + info['idle'] if guitars else "")))
     return info
 
 

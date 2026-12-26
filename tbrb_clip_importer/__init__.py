@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 5, 0),
+    "version": (2, 6, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -40,8 +40,44 @@ def milo_tool(name):
     if m is None:
         for k in list(sys.modules):
             if k.endswith('.' + name) and 'milotoolset' in k.lower().replace('_', '').replace('-', '').replace(' ', ''):
-                return sys.modules[k]
+                m = sys.modules[k]
+                break
+    if name == 'texture_importer' and hasattr(m, 'parse_mat') and not hasattr(m, '_tbrb_parse_mat'):
+        m._tbrb_parse_mat = m.parse_mat
+        m.parse_mat = lambda chunk, *a, **k: m._tbrb_parse_mat(plain_mat(chunk), *a, **k)
     return m
+
+
+def plain_mat(c):
+    """a material with the notes some carry at the front taken off (Paul's stripped Rickenbacker has "dreamscape_switch"
+    and four more): the toolset expects none, and would read its colours from the wrong place"""
+    def text(p):
+        n = struct.unpack_from('>I', c, p)[0]
+        if n > 256:
+            raise ValueError
+        return p + 4 + n
+    try:
+        if struct.unpack_from('>I', c, 0)[0] != 55:
+            return c
+        p = text(8)
+        if p == 12 and c[12] == 0:
+            return c
+        if c[p]:
+            n = struct.unpack_from('>H', c, p + 1)[0]
+            p += 7
+            for _ in range(n):
+                kind = struct.unpack_from('>I', c, p)[0]
+                if kind in (0, 1, 6):                           # a number
+                    p += 8
+                elif kind in (2, 4, 5, 18):                     # a word
+                    p = text(p + 4)
+                else:
+                    return c
+        else:
+            p += 1
+        return c[:8] + bytes(5) + c[p:]
+    except (struct.error, IndexError, ValueError):
+        return c
 
 
 # ------------------------------------------------------------------ milo container
@@ -12483,9 +12519,16 @@ def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
             continue
         names = md.get('bone_names') or []
         extra = [b for b in names if b not in core]
-        if FILE_BONE_ROOT not in names or len(md.get('verts') or []) != len(o.data.vertices):
+        if len(md.get('verts') or []) != len(o.data.vertices):
             continue
-        if extra:
+        # John's Strawberry Fields boots are stored 2.5 times too big, and their bone tables shrink them again
+        size = [_xfm_matrix(m_).to_3x3().determinant() for m_ in md.get('bone_mats') or []]
+        scaled = bool(size) and all(b in arm.data.bones for b in names) and max(abs(abs(x) ** (1 / 3) - 1.0) for x in size) > 0.05
+        if not scaled and FILE_BONE_ROOT not in names:
+            continue
+        if scaled:
+            mode = 'skin'
+        elif extra:
             if not all(on_head(b) for b in extra):
                 continue
             mode = 'rigid'
@@ -12523,7 +12566,7 @@ def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
                 cos[3 * i:3 * i + 3] = q[:]
         if mx < 0.02:
             continue
-        if mx > FILE_BONE_MAX:
+        if mx > FILE_BONE_MAX and not scaled:
             skipped.append((n, mx)); continue
         o.data.vertices.foreach_set('co', cos)
         o.data.update()
@@ -14225,16 +14268,12 @@ def register():
     bpy.utils.register_class(OBJECT_OT_tbrb_playermodel_all)
     bpy.types.TOPBAR_MT_file_import.append(menu_func)
     bpy.types.VIEW3D_MT_object.append(menu_bake)
-    from . import unity_avatar
-    unity_avatar.register()
 
 
 _SETUP_CLASSES = (TBRB_OT_get_toolset, TBRB_OT_toolset_zip, VIEW3D_PT_tbrb_start, TBRBPreferences)
 
 
 def unregister():
-    from . import unity_avatar
-    unity_avatar.unregister()
     for c in reversed(_SETUP_CLASSES):
         bpy.utils.unregister_class(c)
     bpy.types.TOPBAR_MT_file_import.remove(menu_func)
