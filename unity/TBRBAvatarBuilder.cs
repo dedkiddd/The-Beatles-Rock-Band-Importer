@@ -215,6 +215,27 @@ public static class TBRBAvatarBuilder
         };
     }
 
+    // Also run again when an export brings bones the saved rig doesn't know yet
+    static bool MakeHuman(ModelImporter mi, string fbx)
+    {
+        var known = new HashSet<string>(mi.humanDescription.skeleton.Select(b => b.name.Replace("(Clone)", "")));
+        var bones = AssetDatabase.LoadAssetAtPath<GameObject>(fbx).GetComponentsInChildren<Transform>().Skip(1);
+        if (mi.animationType == ModelImporterAnimationType.Human && bones.All(t => known.Contains(t.name))) return false;
+        mi.animationType = ModelImporterAnimationType.Generic;
+        mi.SaveAndReimport();
+        var src = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+        var tmp = UnityEngine.Object.Instantiate(src);
+        tmp.name = src.name;
+        tmp.hideFlags = HideFlags.HideAndDontSave;
+        HumanDescription hd;
+        try { hd = Describe(tmp); }
+        finally { UnityEngine.Object.DestroyImmediate(tmp); }
+        mi.animationType = ModelImporterAnimationType.Human;
+        mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        mi.humanDescription = hd;
+        return true;
+    }
+
     // ---------------------------------------------------------------- build
     static GameObject Build(string dir, bool ps3)
     {
@@ -225,21 +246,7 @@ public static class TBRBAvatarBuilder
         string fbx = dir + "/" + man.avatar.mesh;
         var mi = (ModelImporter)AssetImporter.GetAtPath(fbx);
         Remap(mi, Materials(dir, man.avatar, ps3));
-        if (mi.animationType != ModelImporterAnimationType.Human)
-        {
-            mi.animationType = ModelImporterAnimationType.Generic;
-            mi.SaveAndReimport();
-            var src = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
-            var tmp = UnityEngine.Object.Instantiate(src);
-            tmp.name = src.name;
-            tmp.hideFlags = HideFlags.HideAndDontSave;
-            HumanDescription hd;
-            try { hd = Describe(tmp); }
-            finally { UnityEngine.Object.DestroyImmediate(tmp); }
-            mi.animationType = ModelImporterAnimationType.Human;
-            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-            mi.humanDescription = hd;
-        }
+        MakeHuman(mi, fbx);
         mi.SaveAndReimport();
         var rig = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Avatar>().FirstOrDefault();
         Log("Humanoid rig: " + (rig ? "valid " + rig.isValid + ", human " + rig.isHuman : "MISSING"));
@@ -482,6 +489,10 @@ public static class TBRBAvatarBuilder
             var man = JsonUtility.FromJson<Manifest>(File.ReadAllText(Path.GetFullPath(dir + "/manifest.json")));
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/" + man.name + ".prefab");
             if (prefab == null) prefab = Build(dir, false);
+            var bodyImp = (ModelImporter)AssetImporter.GetAtPath(dir + "/" + man.avatar.mesh);
+            if (MakeHuman(bodyImp, dir + "/" + man.avatar.mesh)) { bodyImp.SaveAndReimport(); Log("Rig updated for new bones"); }
+            var rigNow = AssetDatabase.LoadAllAssetsAtPath(dir + "/" + man.avatar.mesh).OfType<Avatar>().FirstOrDefault();
+            Log("Humanoid rig: " + (rigNow ? "valid " + rigNow.isValid + ", human " + rigNow.isHuman : "MISSING"));
             var propImp = man.prop == null ? null : AssetImporter.GetAtPath(dir + "/" + man.prop.mesh) as ModelImporter;
             if (propImp != null && propImp.animationType != ModelImporterAnimationType.Generic)
             {
@@ -527,6 +538,23 @@ public static class TBRBAvatarBuilder
                         body.SetBlendShapeWeight(bi, 0);
                     }
                     sheet.Apply(); Save(dir, "visemes.png", sheet);
+
+                    // eyes: at rest, blinking, and with the lid bones turned by hand
+                    var eyes = new Texture2D(1500, 300, TextureFormat.RGB24, false);
+                    var lids = go.GetComponentsInChildren<Transform>().Where(t => t.name.EndsWith("EyelidUpper")).ToArray();
+                    int blink = body.sharedMesh.GetBlendShapeIndex("Blink");
+                    Log("Upper lid bones: " + lids.Length);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        body.SetBlendShapeWeight(blink, k == 1 ? 50 : k == 2 ? 100 : 0);
+                        var was = lids.Select(l => l.localRotation).ToArray();
+                        if (k > 2) foreach (var l in lids) l.rotation = Quaternion.AngleAxis(k == 3 ? -15 : 15, Vector3.right) * l.rotation;
+                        var t = Posed(go, cam, 300, 300, eye + new Vector3(-.06f, .01f, .55f), eye, 16);
+                        eyes.SetPixels(300 * k, 0, 300, 300, t.GetPixels()); UnityEngine.Object.DestroyImmediate(t);
+                        for (int q = 0; q < lids.Length; q++) lids[q].localRotation = was[q];
+                    }
+                    body.SetBlendShapeWeight(blink, 0);
+                    eyes.Apply(); Save(dir, "eyes.png", eyes);
 
                     // move the humanoid rig through its muscles: T-pose, then arms down with bent elbows and a turned head
                     var an = go.GetComponent<Animator>();

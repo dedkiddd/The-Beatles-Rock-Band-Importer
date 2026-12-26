@@ -55,7 +55,8 @@ def _bone_map():
         for a, b in (('clavicle', 'Shoulder'), ('upperArm', 'UpperArm'), ('foreArm', 'LowerArm'), ('hand', 'Hand'),
                      ('thigh', 'UpperLeg'), ('knee', 'LowerLeg'), ('ankle', 'Foot'), ('toe', 'Toes'), ('eye', 'Eye'),
                      ('upperTwist1', 'UpperArmTwist1'), ('upperTwist2', 'UpperArmTwist2'),
-                     ('foreTwist1', 'LowerArmTwist1'), ('foreTwist2', 'LowerArmTwist2')):
+                     ('foreTwist1', 'LowerArmTwist1'), ('foreTwist2', 'LowerArmTwist2'),
+                     ('lid', 'EyelidUpper'), ('eyelid-low', 'EyelidLower')):
             m['bone_%s-%s' % (s, a)] = side + b
         for a, b in FINGERS:
             for i, part in enumerate(('Proximal', 'Intermediate', 'Distal'), 1):
@@ -228,6 +229,19 @@ def _coords(obs, context):
     return out
 
 
+def _fitting_neutral(neutral, log):
+    """The set's Base clip is the game's resting face, but only George's was made for his own skeleton: it opens his
+    eyelids 42 degrees. The others' sit on a slightly different head size (nearly every bone is moved) and warp the face"""
+    if not neutral:
+        return None
+    moved = [b for b, v in neutral['loc'].items() if Vector(v).length > 0.1]
+    if len(moved) > 3:
+        return None
+    lids = [math.degrees(Quaternion(q).angle) for b, q in neutral['quat'].items() if 'lid' in b]
+    log("  resting face from the game's Base clip (eyelids turned %.0f degrees)" % max(lids, default=0))
+    return neutral
+
+
 def _pose(arm, c, poses, neutral, weights):
     """the game's face: its neutral pose, with the weighted shapes added on top"""
     neutral = neutral or {'loc': {}, 'quat': {}, 'euler': {}}
@@ -349,8 +363,9 @@ def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
     clothes = c._pm_import(arm, wear, raw, member, log)
     a0 = set(bpy.data.actions)
     c._activate(arm)
-    bpy.ops.import_scene.tbrb_viseme_set(filepath=os.path.join(gen, 'viseme.milo_xbox'))
+    bpy.ops.import_scene.tbrb_viseme_set(filepath=os.path.join(gen, 'viseme.milo_xbox'), neutral_from_base=True)
     poses, neutral = c.viseme_poses(arm)
+    neutral = _fitting_neutral(neutral, log)
     if arm.animation_data:
         arm.animation_data.action = None
 
@@ -376,6 +391,8 @@ def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
         if not n.startswith('head_rot') and any(poses[n].values()):
             _pose(arm, c, poses, neutral, {n: 1.0}); shapes.append(('tbrb_' + n, _coords(face + clothes, context)))
 
+    _pose(arm, c, poses, neutral, {})
+
     # the clean rig: same joints and bone directions as the game, metres, facing Unity's forward
     turn = Matrix.Scale(INCH, 4) @ Matrix.Rotation(math.pi, 4, 'Z')
     ad = bpy.data.armatures.new('Armature'); ao = bpy.data.objects.new('Armature', ad); new.objects.link(ao)
@@ -386,7 +403,7 @@ def export_beatle(context, char, member, outfit, folder, tx, ps3_char, log):
         if b.name not in keep:
             continue
         e = ad.edit_bones.new(keep[b.name])
-        M = R @ arm.matrix_world @ b.matrix_local
+        M = R @ arm.matrix_world @ (arm.pose.bones[b.name].matrix if 'lid' in b.name else b.matrix_local)
         e.head = M.to_translation() * INCH
         e.tail = e.head + (M.to_3x3().normalized() @ Vector((0, 1, 0))) * 0.02
         e.align_roll(M.to_3x3().normalized() @ Vector((0, 0, 1)))

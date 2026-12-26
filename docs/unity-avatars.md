@@ -15,6 +15,8 @@ Building again resets the materials to the game's values, but never replaces an 
 ## What comes out
 
 - **Body:** head, hands, eyes and anything else the mouth moves (moustaches, beards, sideburns), because VRChat only plays visemes on one mesh. Shape keys: `vrc.v_*`, `Blink`, and each of the game's own face shapes as `tbrb_*`.
+- **Eyelid bones:** `LeftEyelidUpper`, `LeftEyelidLower` and the right-hand pair, so lids can be adjusted by hand. The other face bones are merged into the head.
+- **Resting face:** the skeleton's own pose, except for George. His skeleton has half-shut eyes, and the game's `Base` clip opens them by 42 degrees, so that clip is used for him. The others' `Base` clips were made for a slightly different head size and would warp their faces.
 - **Outfit:** the rest of the clothes and the hair. Hair and scarf bones are kept, ready for PhysBones.
 - **Guitars:** one `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`. Put a PhysBone on it and you can grab the neck and pivot the guitar on its body. No PhysBone is added for you.
 - **Drums:** the kit with the game's own bones.
