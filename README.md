@@ -24,6 +24,7 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Ringo's drumming, foot pedals and cymbal grabs
 - Lip sync and facial animation
 - Outfit swaps in the middle of a song, and leaning in to the mics
+- Sitting down when the game says so, like George in the studio
 
 **The sets**
 - Live venue band spots and mic stands
@@ -39,6 +40,9 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Sets shaded the way the game does it, with glow and shadow layers
 - The game's own lights on each Beatle, including the ones that follow the camera
 - Grass and leaves, camera shake and focus blur
+- The song's film looks, color grades and white flashes (Blender 5+)
+
+![Post effects in Nowhere Man](images/post_effects.jpg)
 
 **Garry's Mod export**
 - Playermodels with outfits as bodygroups, face flexes, ragdolls and hair physics
@@ -77,7 +81,8 @@ Some default folders in the code (`D:\...`) are from the PC it was made on. Chan
 
 - Crowds (left out on purpose for now)
 - Falling leaves, birds and other moving particles
-- The color filters on some shots
+- Some post effects: kaleidoscope, trails, screen ripple
+- Post effects in Blender 4.5
 - Eye contact: shots can tell a Beatle where to look, and that isn't used yet
 - Camera shots and lighting have only been checked on Nowhere Man, so expect surprises on other songs
 
@@ -87,6 +92,7 @@ Notes on what was figured out from the files:
 
 - [Camera shots](docs/camera-shots.md)
 - [Lighting, materials and grass](docs/lighting-and-materials.md)
+- [Post effects](docs/post-effects.md)
 - [Venues, dreamscapes and mics](docs/venues-and-sets.md)
 - [Drumming](docs/drums.md)
 - [Guitar hands](docs/guitar-hands.md)

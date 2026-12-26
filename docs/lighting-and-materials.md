@@ -5,6 +5,8 @@ An `Environ` is an ambient color, a list of lights and optional fog. Groups of s
 
 On the hillside, the band's lights are parented to `world.cam`, the live camera. The warm light always comes from one side of the picture and the cool one from the other, whatever the shot.
 
+In Abbey Road the band's lights have no parent. The waypoint table holds their angle for each mic setup, and the angle saved in the light itself is a leftover.
+
 Light types seen: 0 point, 1 directional, 3 projected texture.
 
 ## Materials (Mat rev 55)
@@ -15,6 +17,8 @@ Light types seen: 0 point, 1 directional, 3 projected texture.
 | 3 | see-through by alpha |
 | 4 | add, scaled by alpha |
 | 6 | multiply (tints what's behind it) |
+
+Backface culling is a byte stored after the texture and next-pass names. It's on for nearly everything; the butterfly wings are an exception.
 
 Also stored: color, whether it uses the Environ, whether it uses baked vertex light, alpha cut-off, texture tiling and the texture name. `hill_lighting.mat` is a multiply layer, so ignoring blend modes turns it into a solid shell over the hill.
 

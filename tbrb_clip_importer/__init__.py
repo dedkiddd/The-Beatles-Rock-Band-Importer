@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 1, 0),
+    "version": (2, 2, 0),
     "blender": (3, 0, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -713,6 +713,8 @@ def body_candidates(names, kind, mood, sing, era):
                 want = ('_qtr_', 'qtr_lh', 'qtr_rh', '1and3')
             pats = [n for n in mine if ('lh_' in n or 'rh_' in n)]
             c = [n for n in pats if any(w in n for w in want)] or pats
+    elif kind == 'seated':
+        c = [n for n in names if ('idle' in n) == mood.startswith('idle')] or list(names)
     elif kind == 'sitar':
         if mood.startswith('idle'):
             c = [n for n in names if 'idle' in n]
@@ -764,6 +766,8 @@ class BodyTrack:
     def __init__(self, bank, kind, era, seq, end, tempo=None):
         self.place = []  # (start, Clip)
         names = bank.names()
+        if kind == 'seated':
+            names = [n for n in names if 'seated' in n]
         rot = {}
         motion = {}
 
@@ -827,6 +831,78 @@ class BodyTrack:
             ps, pc = self.place[k - 1]
             pose = blend(pc.at(t - ps), pose, smooth((t - s) / self.XF))
         return pose
+
+
+class WalkClip:
+    """a walk that outlasts its clip: it goes on from where the last round left him (his root motion adds up), so he
+    keeps going instead of popping back. The next round starts at the moment of the clip where his legs are doing what
+    they do at its end, and the two fade over the last steps of the round - no skipped or sliding step"""
+    JOIN = 0.25
+    LEGS = ('thigh', 'knee', 'ankle', 'pelvis')
+
+    def __init__(self, clip, off=0.0):
+        self.clip = clip; self.off = off; self.name = clip.name; self.fps = clip.fps
+        self.bones = clip.bones; self.secs = 1e6; self.impact = getattr(clip, 'impact', 0.0)
+        self._back = None
+
+    def _gap(self, a, b):
+        d = 0.0
+        for n in a:
+            if n in b and any(k in n for k in self.LEGS):
+                p, q = a[n], b[n]
+                if 'quat' in p and 'quat' in q:
+                    d += 1.0 - min(1.0, abs(sum(x * y for x, y in zip(p['quat'], q['quat']))))
+                if 'rotz' in p and 'rotz' in q:
+                    d += 1.0 - math.cos((p['rotz'] - q['rotz']) / 2.0)
+                if 'pos' in p and 'pos' in q:
+                    d += 0.002 * sum((x - y) ** 2 for x, y in zip(p['pos'], q['pos']))
+        return d
+
+    def back(self):
+        """the time in the clip the next round starts from"""
+        if self._back is None:
+            S, J = self.clip.secs, self.JOIN
+            ends = [self.clip.at(S - x) for x in (0.0, J / 2, J)]
+            t, best = J, None
+            while t < S * 0.6:
+                g = sum(self._gap(e, self.clip.at(t - x)) for e, x in zip(ends, (0.0, J / 2, J)))
+                if best is None or g < best[0]:
+                    best = (g, t)
+                t += 1.0 / 30.0
+            self._back = best[1] if best else 0.0
+        return self._back
+
+    def _root(self, a, b, base):
+        """base (x, y, yaw) moved the way the clip's root goes from pose a to pose b"""
+        pa, pb = a.get('pos'), b.get('pos')
+        t = base[2] - a.get('rotz', 0.0)
+        dx, dy = (pb[0] - pa[0], pb[1] - pa[1]) if pa and pb else (0.0, 0.0)
+        return (base[0] + dx * math.cos(t) - dy * math.sin(t), base[1] + dx * math.sin(t) + dy * math.cos(t),
+                base[2] + b.get('rotz', 0.0) - a.get('rotz', 0.0))
+
+    def at(self, t, loop=False):
+        S, J = self.clip.secs, self.JOIN; t = max(0.0, t) + self.off
+        if S <= 4 * J:
+            return self.clip.at(min(t, S))
+        if t <= S - J:
+            return self.clip.at(t)
+        u0 = self.back(); n = 0; u = t
+        if t > S:
+            n = int((t - S) // (S - u0)) + 1; u = t - n * (S - u0)
+        pose = self.clip.at(u)
+        out = dict(blend(pose, self.clip.at(u - S + u0), smooth((u - S + J) / J)) if u > S - J else pose)
+        F = pose.get('bone_facing') or {}
+        if 'pos' in F:
+            f = dict(F)
+            if n:
+                F0 = self.clip.at(u0)['bone_facing']; F1 = self.clip.at(S)['bone_facing']
+                at_ = (F1['pos'][0], F1['pos'][1], F1.get('rotz', 0.0))
+                for _ in range(n - 1):
+                    at_ = self._root(F0, F1, at_)
+                x, y, z = self._root(F0, F, at_)
+                f['pos'] = (x, y) + tuple(F['pos'][2:]); f['rotz'] = z
+            out['bone_facing'] = f
+        return out
 
 
 class OffsetClip:
@@ -908,7 +984,8 @@ def venue_shots(root, venue, P, end):
     (Birthday's dc_trio_jam: John, Paul and George come together and jam). Shots of the same clip group with only
     a short cut-away between them are merged so the jam plays through."""
     shots = []
-    seq = [(fr / 30.0, nm) for nm, fr in P.get('shot', []) if nm]
+    # (on whole frames, like the camera cuts: a cut at 1649.02 showed the old pose for one frame)
+    seq = [(round(fr) / 30.0, nm) for nm, fr in P.get('shot', []) if nm]
     seq.sort()
     if not seq or not venue:
         return []
@@ -966,7 +1043,9 @@ class HistTrack:
         """0..1: how much a song mocap owns the arms at time t (never while a guitarist has his guitar)"""
         w = 0.0
         for s, e, c, arms in self.spans:
-            if arms and s - self.XF < t < e + self.XF:
+            if arms and isinstance(c, (WalkClip, OffsetClip)):
+                w = max(w, 1.0 if s - 1e-4 <= t < e - 1e-4 else 0.0)
+            elif arms and s - self.XF < t < e + self.XF:
                 w = max(w, smooth((t - (s - self.XF)) / self.XF) if t < s else (1 - smooth((t - e) / self.XF) if t > e else 1.0))
         if w > 0 and self.held is not None:
             w *= 1.0 - self.held(t)
@@ -975,6 +1054,10 @@ class HistTrack:
     def at(self, t):
         best = None
         for s, e, c, arms in self.spans:
+            if isinstance(c, (WalkClip, OffsetClip)):       # staged by a camera shot: on and off with the cut
+                if s - 1e-4 <= t < e - 1e-4 and (best is None or best[0] < 1.0 or s > best[1]):
+                    best = (1.0, s, c, arms)
+                continue
             if s - self.XF < t < e + self.XF:
                 w = smooth((t - (s - self.XF)) / self.XF) if t < s else (1 - smooth((t - e) / self.XF) if t > e else 1.0)
                 if best is None or w > best[0] or (w == best[0] and s > best[1]):
@@ -1414,6 +1497,115 @@ class SwitchBody:
         return pose
 
 
+class SeatSwitch:
+    """his standing body clips, and the seated ones while the set's band layout has him on a chair or a couch"""
+    def __init__(self, stand, sit, plan):
+        self.stand = stand; self.sit = sit
+        self.plan = plan            # [(second, seated)]
+        self.times = [t for t, _ in plan]
+        self.place = [p for p in stand.place if not self.seated(p[0])] + [p for p in sit.place if self.seated(p[0])]
+        self.place.sort(key=lambda p: p[0])
+
+    def seated(self, t):
+        k = bisect.bisect_right(self.times, t + 1e-4) - 1
+        return k >= 0 and self.plan[k][1]
+
+    def at(self, t):
+        return (self.sit if self.seated(t) else self.stand).at(t)
+
+
+def seat_spots(root, song_dir, song, prefs, P, member):
+    """[(second, seated, set, mic setup, set layout)]: the set's waypoint table says for every mic setup whether each Beatle stands or sits (the
+    game's george_stand, john_stand ...); follows the song's set changes and mic setups"""
+    venue = (prefs.get('Venue') or '').strip()
+    cfgs = _song_configs(song_dir, song) or [(0.0, VENUE_DEFAULT_CONFIG)]
+    names = [n for n in list(prefs.get('MiniVenues') or []) + list(prefs.get('Scenes') or []) if n]
+    seq = []
+    for f, n in sorted((f, n) for n, f in P.get('scenetrigger', []) if n):
+        k = next((k for k in sorted(names, key=len, reverse=True) if n.lower().startswith(k.lower())), None)
+        if k and (not seq or seq[-1][1] != k):
+            seq.append((f, k))
+    if names and (not seq or seq[0][0] > 1.0):
+        seq.insert(0, (0.0, names[0]))
+    lay = {}
+    for k in {k for _, k in seq} or {venue}:
+        path = find_set_milo(root, k) if seq else venue_file(root, venue)
+        lay[k] = _set_layout(root, path) if path else None
+    seq = seq or [(0.0, venue)]
+    out = []
+    for f in sorted({0.0} | {round(x[0]) for x in seq} | {round(x[0]) for x in cfgs}):
+        k = [x[1] for x in seq if x[0] <= f + 1.5][-1:] or [seq[0][1]]
+        c = [x[1] for x in cfgs if x[0] <= f + 1.5][-1:] or [cfgs[0][1]]
+        L = lay.get(k[0])
+        run = (L[0].get(member) or []) if L else []
+        i = min(VENUE_CONFIGS.index(c[0]), len(run) - 1) if run else 0
+        sit = bool(run and run[i] is not None and not run[i][1])
+        out.append((round(f) / 30.0, sit, k[0], i, L[0] if L else {}))
+    return out
+
+
+def seat_plan(root, song_dir, song, prefs, P, member):
+    """[(second, seated)]"""
+    out = []
+    for t, sit, _, _, _ in seat_spots(root, song_dir, song, prefs, P, member):
+        if not out or out[-1][1] != sit:
+            out.append((t, sit))
+    return out
+
+
+SEAT_NEAR = 32.0      # inches: a couch, chair or stool this close is his seat
+
+
+def seat_chairs(context, root, song_dir, song, log):
+    """some mic setups sit a guitarist where the set has nothing to sit on. He gets a copy of the studio's own chair,
+    placed under him the way the game places John's in the sitar setup (a stand-in: not something the game's files show)"""
+    scene = context.scene
+    prefs = load_song_prefs(song_dir, song)
+    sm = song_file(song_dir, song, song + '.milo_xbox')
+    body = milo_unpack(open(sm, 'rb').read())
+    P = director_props(body); end = scene.frame_end / 30.0
+    for o in [o for o in scene.objects if o.get('tbrb_seat')]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    n = 0
+    for member, arm in _cam_members(scene).items():
+        if member == 'ringo':
+            continue
+        insts = prefs.get(member.capitalize() + 'Instruments') or ['']
+        segs = inst_segments(song_directions(body, member)['Body'], insts, end)
+        rows, src, rel = [], None, None
+        spots = seat_spots(root, song_dir, song, prefs, P, member)
+        times = sorted({(t, i) for i, (t, _, _, _, _) in enumerate(spots)} | {(a, None) for a, _, _ in segs}, key=lambda x: x[0])
+        for t, _ in times:
+            _, sit, k, i, lay = [x for x in spots if x[0] <= t + 1e-4][-1]
+            inst = ([x[2] for x in segs if x[0] <= t + 1e-4] or [insts[0]])[-1]
+            need = sit and inst_kind(member, inst)[0] not in ('keys', 'sitar', 'drum')
+            if need:
+                me = lay[member][i][0].translation
+                for nm, run in lay.items():
+                    if re.search('chair|couch|stool|pillow', nm) and i < len(run) and run[i] is not None \
+                            and (run[i][0].translation.xy - me.xy).length < SEAT_NEAR and run[i][0].translation.z > -100:
+                        need = False
+            if need and src is None:
+                src = next((o for o in scene.objects if o.type == 'MESH' and o.get('tbrb_set') == k
+                            and o.name.lower().startswith('chair0') and len(o.data.vertices)), None)
+                j = VENUE_CONFIGS.index('kP9Sitar') if 'kP9Sitar' in VENUE_CONFIGS else -1
+                a, b = lay.get('john') or [], lay.get('chair02.mesh') or []
+                rel = a[j][0].inverted() @ b[j][0] if 0 <= j < min(len(a), len(b)) and a[j] and b[j] else Matrix()
+            rows.append((1 + int(round(t * 30)), not (need and src is not None)))
+        if src is None:
+            continue
+        o = src.copy(); o.animation_data_clear(); o.name = '%s chair' % member.capitalize()
+        o['tbrb_seat'] = 1
+        if 'tbrb_set' in o:
+            del o['tbrb_set']
+        arm.users_collection[0].objects.link(o)
+        o.parent = arm; o.matrix_parent_inverse = Matrix(); o.matrix_basis = rel
+        keep = [r for q, r in enumerate(rows) if not q or rows[q - 1][1] != r[1]]
+        _lk_key_hide(o, keep); n += 1
+        log("  sitting: %s had no seat in this mic setup, so he gets a studio chair" % member)
+    return n
+
+
 def song_file(song_dir, song, *rel):
     """a file of a song's extracted data, wherever the extraction put it: on-disc songs have it in <song>/gen/...,
     some DLC songs one level deeper in gen/<song>/... or <song>/gen/..."""
@@ -1502,6 +1694,28 @@ def plan_song(mid_path, member, opts, log):
                                    tempo=midi.get('__TEMPO__'))
         body_segs.append((a, b, bodies[sn]))
     body = SwitchBody(body_segs) if len(body_segs) > 1 else body_segs[0][2]
+    if member != 'ringo' and opts.get('body', True) and os.path.exists(sm) \
+            and any(set_for(i)[0] not in ('keys_sit', 'keys_stand', 'sitar', 'drum') for _, _, i in segs):
+        try:
+            plan = seat_plan(root, song_dir, song, prefs, director_props(milo_unpack(open(sm, 'rb').read())), member)
+        except Exception as e:
+            plan = []; log("  sitting: can't tell (%s)" % e)
+        if any(x for _, x in plan):
+            sb = body_bank if any('seated' in n for n in body_bank.names()) else \
+                Bank(os.path.join(char, member, 'body', 'gen', 'guitar_dream_%s.milo_xbox' % tempo))
+            if any('seated' in n for n in sb.names()):
+                chair = BodyTrack(sb, 'seated', era, dirs['Body'], end, tempo=midi.get('__TEMPO__'))
+                gtr = [(a, b, set_for(i)[0]) for a, b, i in segs]
+                if len(gtr) > 1:        # at the piano or on the sitar he has his own seated clips
+                    cuts = sorted({t for t, _ in plan} | {a for a, _, _ in gtr})
+                    full = []
+                    for t in cuts:
+                        kd = [k for a, b, k in gtr if a <= t + 1e-4][-1]
+                        sit = [x for q, x in plan if q <= t + 1e-4][-1]
+                        full.append((t, sit and kd not in ('keys_sit', 'keys_stand', 'sitar')))
+                    plan = full
+                body = SeatSwitch(body, chair, plan)
+                log("  sitting: " + ", ".join("%s from %.1fs" % ('sits' if x else 'stands', t) for t, x in plan))
     if len(segs) > 1:
         log("  instruments: " + ", ".join("%s %.0f-%.0fs" % (i, a, b) for a, b, i in segs))
     hist = None
@@ -1531,7 +1745,8 @@ def plan_song(mid_path, member, opts, log):
             if not c:
                 continue
             arms = any('upperArm' in b or 'foreArm' in b for b in c.bones) or member == 'ringo'
-            oc = OffsetClip(c, off)
+            walks = 'walk' in (grp + c.name).lower() and 'pos' in c.at(0.0).get('bone_facing', {})
+            oc = WalkClip(c, off) if walks else OffsetClip(c, off)
             # like the game: while its camera shot is up. A short cut-away before the next shot of the same scene
             # mocap keeps it playing on (the next shot then re-stages him, as the game does at the cut)
             e1 = e0
@@ -4955,7 +5170,8 @@ def key_scene_moves(arm, member, roots, start_frame, fps, end, log):
         if fa - 1 not in pts:
             pts[fa - 1] = home(fa - 1); steps.add(fa - 1)
         prev = None
-        for f in range(fa, fb + 1):
+        fb = max(fb, fa + 1)
+        for f in range(fa, fb):
             F = clip.at((f - fa) / fps).get('bone_facing', {}) if 'pos' in F0 else {}
             if 'pos' in F:
                 a = yaw_x - F0.get('rotz', 0.0)
@@ -4965,17 +5181,23 @@ def key_scene_moves(arm, member, roots, start_frame, fps, end, log):
                 wyaw = yaw_x + F.get('rotz', 0.0) - F0.get('rotz', 0.0)
             else:
                 wx, wy, wyaw = pos_x[0], pos_x[1], yaw_x
-            d = mp(wx, wy)
             rot = hr + wyaw + yaw0
+            if 'pos' in F:      # from the shot's spot, his own steps in the direction he really faces (the fit onto the
+                #                 band's spots can be turned against his facing: then he'd slide backwards)
+                d = mp(pos_x[0], pos_x[1])
+                a = hr + yaw_x + yaw0 - F0.get('rotz', 0.0)
+                d = Vector((d.x + dx * math.cos(a) - dy * math.sin(a), d.y + dx * math.sin(a) + dy * math.cos(a)))
+            else:
+                d = mp(wx, wy)
             if prev is not None:
                 rot += round((prev - rot) / (2 * math.pi)) * 2 * math.pi
             else:
                 rot += round((hr - rot) / (2 * math.pi)) * 2 * math.pi
             prev = rot
             pts[f] = (hx + d.x, hy + d.y, rot)
-        steps.add(fb)                    # pop at the cut: to the next shot's staging, or home
-        if fb + 1 not in pts:
-            pts[fb + 1] = home(fb + 1)
+        steps.add(fb - 1)                # pop on the cut's own frame: to the next shot's staging, or home
+        if fb not in pts:
+            pts[fb] = home(fb)
         used += 1
     # the song's setup switches (band moves between mic layouts), where no shot is staging him
     switches = _switch_frames(arm, start_frame)
@@ -7722,6 +7944,8 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
                                description="The song's cuts as cameras bound to timeline markers, each a real shot of the "
                                            "game's of the right kind. Shots move and hide Beatles, like in the game")
     camera_seed: IntProperty(name="Shuffle", default=1, min=0, description="Another number picks other shots")
+    post_effects: BoolProperty(name="Post effects", default=True,
+                               description="The song's film looks, colour grades and flashes, in the compositor (Blender 5+)")
     audio: BoolProperty(name="Song audio", default=True,
                         description="Put <song>.mp3 from the audio folder in the sequencer (skipped if there isn't one)")
     lean: BoolProperty(name="Ringo: lean for far hits", default=True,
@@ -7831,6 +8055,15 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
                     dress_sets(context, root, song_dir, song, log)
                 except Exception as e:
                     log("lighting failed (%s)" % e)
+                try:
+                    seat_chairs(context, root, song_dir, song, log)
+                except Exception as e:
+                    log("chairs failed (%s)" % e)
+                if self.post_effects:
+                    try:
+                        import_post_effects(context, root, song_dir, song, log)
+                    except Exception as e:
+                        log("post effects failed (%s)" % e)
         self.report({'INFO'}, "Built %d Beatle(s) for %s" % (len(built), song))
         return {'FINISHED'}
 
@@ -7840,7 +8073,7 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
         for p in ("john", "paul", "george", "ringo"):
             row.prop(self, p)
         for p in ("outfit", "outfit_swaps", "custom_outfits", "dream_sets", "textures", "visemes", "instruments", "venue_layout", "bake", "split_tracks",
-                  "max_seconds", "audio", "scenes", "camera_shots", "camera_seed"):
+                  "max_seconds", "audio", "scenes", "camera_shots", "camera_seed", "post_effects"):
             lay.prop(self, p)
         if self.ringo:
             box = lay.box()
@@ -8429,7 +8662,9 @@ def _lk_mat(c):
          'cut_at': struct.unpack_from('>I', c, 44)[0] / 255.0, 'gen': struct.unpack_from('>I', c, 49)[0],
          'repeat': struct.unpack_from('>I', c, 53)[0] == 1}
     d['uv'] = struct.unpack_from('>12f', c, 57)
-    d['tex'], _ = _lk_str(c, 105)
+    d['tex'], o = _lk_str(c, 105)
+    _, o = _lk_str(c, o)            # next pass
+    d['cull'] = bool(c[o + 1])      # (after the intensify switch) back faces are not drawn: nearly everything
     return d
 
 
@@ -8566,7 +8801,7 @@ def _lk_shader(name, d, img, env, lights, vcol=None, uv=None):
             setattr(m, at_, v)
         except Exception:
             pass
-    m.use_backface_culling = False
+    m.use_backface_culling = d.get('cull', True)     # the file's own switch: off only for a few (butterfly wings)
     m.diffuse_color = tuple(d['color'][:3]) + (1.0,)
     return m
 
@@ -8680,7 +8915,7 @@ def dress_sets(context, root, song_dir, song, log):
         _lk_follow_cameras(scene, rig, cams)
     ti = sys.modules.get('milotoolset-main.texture_importer')
     ambient = []
-    n_mat = n_board = n_pt = n_lit = 0
+    n_mat = n_board = n_pt = n_lit = n_turn = 0
     env_plan = _lk_env_plan(scene, cams)
     end = scene.frame_end
     for k, objs in sets.items():
@@ -8734,22 +8969,21 @@ def dress_sets(context, root, song_dir, song, log):
                     img = None
             en = next((e for g, e in D['grp_env'].items() if n in (D['hx'].get('groups') or {}).get(g, ())), None)
             env = D['env'].get(en)
-            d = dict(d, env=False)      # flat cards: the stored colours carry their light
+            d = dict(d, env=False, cull=False)  # flat cards: the stored colours carry their light; they always face the camera
             m = _lk_shader('%s | cards' % mn, d, img, None, [], 'tbrb_color', 'UVMap')
             o = _lk_boards(n, W, parts, m, coll)
             o['tbrb_set'] = k; o['tbrb_board'] = 1
             _lk_key_hide(o, shown)
             n_board += 1; n_pt += len(parts)
         # the band's lights while this set is up
-        amb = []
+        amb = [D['env']['%s.env' % m]['ambient'] for m in arms if '%s.env' % m in D['env']]
+        avg = [max(0.0, sum(x[i] for x in amb) / len(amb)) for i in range(3)] if amb else [0.3] * 3
         for mem, arm in arms.items():
             recv = arm.users_collection[0]
             for en in ['%s.env' % mem] + sorted({e for f, x in env_plan.get(mem, []) if x for e in [x]} - {'%s.env' % mem}):
                 env = D['env'].get(en)
                 if env is None:
                     continue
-                if en == '%s.env' % mem:
-                    amb.append(env['ambient'])
                 on = _lk_and(shown, env_plan.get(mem, []), en, '%s.env' % mem)
                 if not any(not h for f, h in on):
                     continue
@@ -8758,14 +8992,30 @@ def dress_sets(context, root, song_dir, song, log):
                     if L is None or max(L['color']) < 0.004:
                         continue
                     da = bpy.data.lights.new('%s %s %s' % (k, mem, ln_), 'SUN')
-                    da.color = _g22(L['color']); da.energy = math.pi; da.use_shadow = False
+                    # the game adds ambient and light as display values, Blender as linear ones: this much light on top
+                    # of the ambient gives the game's brightness on a surface facing it
+                    q = [(a_ + c_) ** 2.2 - a_ ** 2.2 for a_, c_ in zip(avg, L['color'])]
+                    top = max(q)
+                    da.color = tuple(x / top for x in q); da.energy = math.pi * top; da.use_shadow = False
                     lo = bpy.data.objects.new(da.name, da); lc.objects.link(lo)
                     if L['parent'].lower().endswith('.cam') or (k in _lk_gs(root, sets) and L['type'] == 1):
-                        lo.parent = rig; lo.matrix_local = Matrix.LocRotScale(
+                        lo.parent = rig; lo.matrix_parent_inverse = Matrix.Identity(4)
+                        lo.matrix_basis = Matrix.LocRotScale(
                             L['local'].translation, L['local'].to_quaternion() @ _CAM_TO_BL.to_quaternion(), None)
                     elif L['type'] == 1:
                         lo.matrix_world = Matrix.LocRotScale(
                             L['world'].translation, L['world'].to_quaternion() @ _CAM_TO_BL.to_quaternion(), None)
+                        # the studio turns every Beatle's lights to suit the song's mic setup; the angle saved with
+                        # the light is only the last setup someone had open
+                        turned = _lk_light_turns(root, song_dir, song, k, ln_)
+                        lo.rotation_mode = 'QUATERNION'
+                        for ff, M_ in turned:
+                            lo.rotation_quaternion = M_.to_quaternion() @ _CAM_TO_BL.to_quaternion()
+                            lo.keyframe_insert('rotation_quaternion', frame=ff); n_turn += 1
+                        act_ = lo.animation_data.action if lo.animation_data else None
+                        for fc in _act_fcurves(act_) if act_ else []:
+                            for kp in fc.keyframe_points:
+                                kp.interpolation = 'CONSTANT'
                     else:                       # a lamp: shines from its spot at him, wherever he stands
                         lo.location = _lk_light_spot(root, song_dir, song, k, ln_) or L['world'].translation
                         tc = lo.constraints.new('DAMPED_TRACK'); tc.target = arm
@@ -8796,7 +9046,25 @@ def dress_sets(context, root, song_dir, song, log):
     scene.view_settings.view_transform = 'Standard'
     log("look: %d set materials shaded like the game, %d billboard systems (%d cards), %d lights on the band"
         % (n_mat, n_board, n_pt, n_lit))
+    if n_turn:
+        log("look: %d light angles set for the song's mic setups" % n_turn)
     return n_mat
+
+
+def _lk_light_turns(root, song_dir, song, setname, light):
+    """[(frame, Matrix)] a Beatle's light in each of the song's mic setups, from the set's waypoint table"""
+    try:
+        L = _set_layout(root, find_set_milo(root, setname))
+        if not L or light not in L[0]:
+            return []
+        out = []
+        for f, c in _song_configs(song_dir, song) or [(0.0, VENUE_DEFAULT_CONFIG)]:
+            M = _cfg_xfm(L[0], light, min(VENUE_CONFIGS.index(c), L[1] - 1))
+            if M is not None:
+                out.append((1 + int(round(f)), M))
+        return out
+    except Exception:
+        return []
 
 
 def _lk_gs(root, sets):
@@ -8865,6 +9133,394 @@ def _lk_follow_cameras(scene, rig, cams):
         for ax in range(n):
             _fc_write(new_fcurve(act, rig, path, ax, 'Camera'),
                       [[r[0], get(r)[ax], 'CONSTANT' if r[3] else 'LINEAR'] for r in rows])
+
+
+POST_TREE = 'TBRB post effects'
+
+
+class _PpRd:
+    def __init__(self, c, o):
+        self.c = c; self.o = o
+
+    def f(self, n=1):
+        v = struct.unpack_from('>%df' % n, self.c, self.o); self.o += 4 * n
+        return v[0] if n == 1 else v
+
+    def b(self):
+        self.o += 1; return self.c[self.o - 1]
+
+    def s(self):
+        n, = struct.unpack_from('>I', self.c, self.o)
+        if n > 128:
+            raise ValueError('name')
+        v = self.c[self.o + 4:self.o + 4 + n].decode('ascii'); self.o += 4 + n
+        return v
+
+
+def parse_postproc(c):
+    """a PostProc (rev 30). `xfm` is the game's own finished colour matrix (hue, saturation, contrast and levels baked
+    in): out = rgb x 3x3 + offset, on display values"""
+    def go(o):
+        r = _PpRd(c, o); d = {}
+        d['bloom_color'] = r.f(4); d['bloom'] = r.f(); d['bloom_at'] = r.f(); d['lum_map'] = r.s(); r.o += 4
+        d['xfm'] = r.f(12); d['hslcb'] = r.f(5); d['levels'] = r.f(16)
+        d['flicker'] = r.f(4); d['noise_scale'] = r.f(3); d['noise'] = r.f(); d['noise_still'] = r.b(); d['noise_map'] = r.s()
+        d['trail'] = r.f(2); d['fps'] = r.f(); d['poster'] = r.f(); d['poster_max'] = r.f()
+        d['kaleido'] = r.f(4); d['kaleido_flip'] = r.b(); d['distort'] = r.f()
+        d['echo'] = r.f(); d['echo_color'] = r.f(4); d['echo_mix'] = r.f(); d['echo_solid'] = r.b()
+        d['smear'] = r.f(); d['smear_color'] = r.f(4)
+        d['gradient_map'] = r.s(); d['gradient'] = r.f(4); d['refract_map'] = r.s(); d['refract'] = r.f(8)
+        d['chroma'] = r.f(); d['vignette_color'] = r.f(4); d['vignette'] = r.f()
+        if r.o != len(c):
+            raise ValueError('length')
+        return d
+    for o in [17] + list(range(18, min(140, len(c)))):      # a few carry editor notes in front
+        try:
+            return go(o)
+        except (ValueError, struct.error, UnicodeDecodeError):
+            continue
+    raise ValueError("PostProc")
+
+
+_PP_CACHE = {}
+
+
+def post_effects(root):
+    """{name: PostProc} of world/shared/gen/camera.milo_xbox"""
+    p = os.path.join(root, 'world', 'shared', 'gen', 'camera.milo_xbox')
+    if p not in _PP_CACHE:
+        out = {}; tex = {}
+        if os.path.exists(p):
+            for t, n, c in milo_tree_entries(milo_unpack(open(p, 'rb').read())):
+                if t == 'PostProc':
+                    try:
+                        out[n] = parse_postproc(c)
+                    except Exception:
+                        pass
+                elif t == 'Tex':
+                    tex[n] = c
+        _PP_CACHE[p] = (out, tex)
+    return _PP_CACHE[p]
+
+
+def song_post_keys(body):
+    """[(frame, effect name)]: the song's postproc track. Between two keys the game blends one effect into the next;
+    two keys on one frame are a cut"""
+    i = body.find(b'postproc_interp')
+    if i < 0:
+        return []
+    o = i + 15 + 4
+    n, = struct.unpack_from('>I', body, o); o += 4
+    out = []
+    for _ in range(min(n, 5000)):
+        nm = ''
+        for _ in range(2):
+            k, = struct.unpack_from('>I', body, o); o += 4
+            if k > 128:
+                return out
+            nm = body[o:o + k].decode('latin1'); o += k
+        f, = struct.unpack_from('>f', body, o); o += 4
+        out.append((f, nm))
+    return out
+
+
+def _pp_values(d):
+    """what the compositor needs of one effect: {(node, socket index): value}"""
+    M = d['xfm']; on = 1.0 if d['poster'] >= 0.5 else 0.0
+    v = {}
+    for ch, nm in enumerate(('red', 'green', 'blue')):
+        for j in range(3):
+            v['tbrb matrix ' + nm, 1, j] = M[3 * j + ch]
+        v['tbrb offset', 1, ch] = M[9 + ch]
+        v['tbrb bloom colour', 1, ch] = d['bloom_color'][ch] * max(0.0, d['bloom'])
+        v['tbrb vignette colour', 1, ch] = d['vignette_color'][ch]
+        v['tbrb echo tint', 1, ch] = 1.0 - d['echo_mix'] * (1.0 - d['echo_color'][ch]) if d['echo'] else 1.0
+    v['tbrb bloom curve', 1, None] = max(0.0, d['bloom_at'])
+    v['tbrb grain', 1, None] = d['noise']
+    v['tbrb posterize steps', 1, None] = max(1.0, d['poster'])
+    v['tbrb posterize back', 1, None] = max(1.0, d['poster'])
+    v['tbrb posterize below', 0, None] = (d['poster_max'] if d['poster_max'] < 0.999 else 1.01) * on if d['poster_max'] > 0 else -1.0
+    v['tbrb vignette', 1, None] = d['vignette']
+    v['tbrb echo', 0, None] = min(1.0, abs(d['echo'])) if d['echo'] else 0.0
+    return v
+
+
+def _pp_grain_image(ti, tex):
+    """the game's grain: its noise texture tiled over the screen twice at two sizes, made once as a 1280 x 720 picture"""
+    import numpy as np
+    im = bpy.data.images.get('TBRB grain')
+    if im is not None:
+        return im
+    W, H = 1280, 720
+    a = None
+    if ti is not None and 'noise_mono.tex' in tex:
+        try:
+            src = ti.build_image('tbrb noise', ti.parse_tex(tex['noise_mono.tex'], 'noise_mono.tex'), 'diffuse')
+            w, h = src.size
+            px = np.empty(w * h * 4, dtype=np.float32); src.pixels.foreach_get(px)
+            a = px.reshape(h, w, 4)[..., 0].copy(); bpy.data.images.remove(src)
+        except Exception:
+            a = None
+    if a is None:
+        a = 0.5 + 0.1 * np.random.default_rng(1).standard_normal((512, 512)).astype(np.float32)
+    h, w = a.shape
+
+    def tiled(nx, ny):          # area average, as the texture's mip levels would give
+        big = np.concatenate([a, a[:1]], 0); big = np.concatenate([big, big[:, :1]], 1)
+        cs = np.zeros((h + 1, w + 1)); cs[1:, 1:] = np.cumsum(np.cumsum(a, 0, dtype=np.float64), 1)
+
+        def axis(n, size, tiles):
+            e = np.arange(n + 1) * tiles * size / n
+            return e
+        ex, ey = axis(W, w, nx), axis(H, h, ny)
+
+        def integral(y, x):     # of the endless tiling
+            qy, ry = np.divmod(y, h); qx, rx = np.divmod(x, w)
+            iy, ix = np.minimum(ry.astype(int), h - 1), np.minimum(rx.astype(int), w - 1)
+            fy, fx = ry - iy, rx - ix
+
+            def at(yy, xx):
+                return cs[np.ix_(yy, xx)]
+            I = (at(iy, ix) * np.outer(1 - fy, 1 - fx) + at(iy + 1, ix) * np.outer(fy, 1 - fx)
+                 + at(iy, ix + 1) * np.outer(1 - fy, fx) + at(iy + 1, ix + 1) * np.outer(fy, fx))
+            edge_y = cs[iy, w] * (1 - fy) + cs[iy + 1, w] * fy
+            edge_x = cs[h, ix] * (1 - fx) + cs[h, ix + 1] * fx
+            return I + np.outer(edge_y, qx) + np.outer(qy, edge_x) + np.outer(qy, qx) * cs[h, w]
+        I = integral(ey, ex)
+        s_ = I[1:, 1:] - I[:-1, 1:] - I[1:, :-1] + I[:-1, :-1]
+        return s_ / np.outer(np.diff(ey), np.diff(ex))
+    g = tiled(12.0, 8.0) + tiled(12.0 / 1.359, 8.0 / 1.359)
+    g = g - g.mean() + 0.5
+    im = bpy.data.images.new('TBRB grain', W, H, float_buffer=True, is_data=True)
+    out = np.ones((H, W, 4), dtype=np.float32); out[..., :3] = g[..., None]
+    im.pixels.foreach_set(out.ravel()); im.update(); im.pack(); im.use_fake_user = True
+    return im
+
+
+def _pp_vignette_image():
+    """0 in the middle, 1 in the corners"""
+    import numpy as np
+    im = bpy.data.images.get('TBRB vignette')
+    if im is None:
+        W, H = 320, 180
+        x = (np.arange(W) + 0.5) / W * 2 - 1; y = (np.arange(H) + 0.5) / H * 2 - 1
+        r = (x[None, :] ** 2 + y[:, None] ** 2) / 2.0
+        out = np.ones((H, W, 4), dtype=np.float32); out[..., :3] = r[..., None]
+        im = bpy.data.images.new('TBRB vignette', W, H, float_buffer=True, is_data=True)
+        im.pixels.foreach_set(out.ravel()); im.update(); im.pack(); im.use_fake_user = True
+    return im
+
+
+def _pp_tree(scene, ti, tex):
+    """the compositor group: echo -> bloom -> grain -> posterize -> the game's colour matrix -> vignette, all on
+    display values like the game's"""
+    old = bpy.data.node_groups.get(POST_TREE)
+    if old is not None and old.get('tbrb_post'):
+        nt = old
+        if nt.animation_data:
+            nt.animation_data_clear()
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        nt.interface.clear()
+    else:
+        nt = bpy.data.node_groups.new(POST_TREE, 'CompositorNodeTree'); nt['tbrb_post'] = 1
+    nt.interface.new_socket(name='Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+    ln = nt.links
+    X = [0]
+
+    def new(t, name=None, y=0, **k):
+        n = nt.nodes.new(t); X[0] += 60; n.location = (X[0], y)
+        if name:
+            n.name = n.label = name
+        for a, v in k.items():
+            setattr(n, a, v)
+        return n
+
+    def put(sock, v):
+        if hasattr(v, 'is_output'):
+            ln.new(v, sock)
+        elif v is not None:
+            sock.default_value = v
+
+    def vm(op, a, b=None, name=None, c=None):
+        n = new('ShaderNodeVectorMath', name, operation=op)
+        put(n.inputs[0], a)
+        if op == 'SCALE':
+            put(n.inputs[3], b)
+        else:
+            put(n.inputs[1], b)
+        if c is not None:
+            put(n.inputs[2], c)
+        return n.outputs['Value'] if op in ('DOT_PRODUCT', 'LENGTH') else n.outputs['Vector']
+
+    def mt(op, a, b=None, name=None, clamp=False):
+        n = new('ShaderNodeMath', name, operation=op, use_clamp=clamp)
+        put(n.inputs[0], a); put(n.inputs[1], b)
+        return n.outputs[0]
+
+    def lerp(a, b, t):                          # a + (b - a) * t on vectors
+        return vm('ADD', a, vm('SCALE', vm('SUBTRACT', b, a), t))
+
+    def full(image, name, drive=False):
+        n = new('CompositorNodeImage', name); n.image = image
+        s_ = new('CompositorNodeScale'); ln.new(n.outputs['Image'], s_.inputs['Image'])
+        s_.inputs['Type'].default_value = 'Render Size'; s_.inputs['Frame Type'].default_value = 'Stretch'
+        o = s_.outputs[0]
+        if drive:                               # another piece of it every frame (moved last, so it wraps around)
+            t = new('CompositorNodeTranslate'); ln.new(o, t.inputs['Image'])
+            for ax, k, size in (('X', 397, image.size[0]), ('Y', 271, image.size[1])):
+                t.inputs['Extension ' + ax].default_value = 'Repeat'
+                dr = t.inputs[ax].driver_add('default_value').driver
+                dr.type = 'SCRIPTED'; dr.expression = '(frame * %d) %% %d' % (k, size)
+            t.inputs['Interpolation'].default_value = 'Nearest'
+            o = t.outputs[0]
+        return o
+
+    def dial(name, v):
+        n = new('ShaderNodeValue', name, y=400); n.outputs[0].default_value = v
+        return n.outputs[0]
+    LUMA = (0.299, 0.587, 0.114)
+    amount = dial('EFFECTS amount', 1.0); g_amt = dial('GRAIN amount', 0.5); b_amt = dial('BLOOM amount', 0.5)
+    rl = new('CompositorNodeRLayers'); rl.scene = scene
+    cv = new('CompositorNodeConvertColorSpace')
+    cv.from_color_space = 'Linear Rec.709'; cv.to_color_space = 'sRGB'
+    ln.new(rl.outputs['Image'], cv.inputs[0])
+    raw = vm('MINIMUM', vm('MAXIMUM', cv.outputs[0], (0.0, 0.0, 0.0)), (1.0, 1.0, 1.0))
+    # video feedback ("hall of time"): ever larger, tinted copies of the picture behind it
+    e = None
+    for k, x in enumerate((1.12, 1.26, 1.42)):
+        cp = new('CompositorNodeScale'); put(cp.inputs['Image'], raw)
+        cp.inputs['Type'].default_value = 'Relative'
+        cp.inputs['X'].default_value = x; cp.inputs['Y'].default_value = x
+        t = vm('MULTIPLY', cp.outputs[0], (1.0, 1.0, 1.0), 'tbrb echo tint' + ('' if not k else ' %d' % (k + 1)))
+        e = t if e is None else lerp(e, t, 0.5 if k == 1 else 0.33)
+    em = nt.nodes.new('ShaderNodeMath'); em.name = em.label = 'tbrb echo'; em.operation = 'MULTIPLY'
+    em.inputs[1].default_value = 0.2
+    c = lerp(raw, e, em.outputs[0])
+    # bloom: the bright parts, blurred and added
+    lum = vm('DOT_PRODUCT', c, LUMA)
+    hot = vm('SCALE', c, mt('POWER', mt('MAXIMUM', lum, 0.0001), 4.0, 'tbrb bloom curve'))
+    bl = new('CompositorNodeBlur'); ln.new(hot, bl.inputs['Image']); bl.inputs['Extend Bounds'].default_value = False
+    for ax in (0, 1):
+        dr = bl.inputs['Size'].driver_add('default_value', ax).driver; dr.type = 'SCRIPTED'
+        for nm, path in (('h', 'render.resolution_y'), ('p', 'render.resolution_percentage')):
+            va = dr.variables.new(); va.name = nm; va.targets[0].id_type = 'SCENE'; va.targets[0].id = scene
+            va.targets[0].data_path = path
+        dr.expression = 'h * p / 100 * 0.045'
+    c = vm('ADD', c, vm('SCALE', vm('MULTIPLY', bl.outputs[0], (0.0, 0.0, 0.0), 'tbrb bloom colour'), b_amt))
+    c = vm('MINIMUM', c, (1.0, 1.0, 1.0))
+    # grain
+    gr = full(_pp_grain_image(ti, tex), 'grain picture', True)
+    c = vm('ADD', c, vm('SCALE', vm('SUBTRACT', gr, (0.5, 0.5, 0.5)), mt('MULTIPLY', g_amt, 0.0, 'tbrb grain')))
+    # posterize: only where the picture is no brighter than the limit
+    lum = vm('DOT_PRODUCT', c, LUMA)
+    st = mt('MULTIPLY', 1.0, 1.0, 'tbrb posterize steps'); bk = mt('DIVIDE', 1.0, 1.0, 'tbrb posterize back')
+    q = vm('SCALE', vm('FLOOR', vm('ADD', vm('SCALE', c, st), (0.5, 0.5, 0.5))), bk)
+    n = nt.nodes.new('ShaderNodeMath'); n.name = n.label = 'tbrb posterize below'; n.operation = 'GREATER_THAN'
+    n.inputs[0].default_value = -1.0; ln.new(lum, n.inputs[1])
+    c = lerp(c, q, n.outputs[0])
+    # the game's colour matrix
+    rgb = []
+    for nm, i in (('red', (1.0, 0.0, 0.0)), ('green', (0.0, 1.0, 0.0)), ('blue', (0.0, 0.0, 1.0))):
+        rgb.append(vm('DOT_PRODUCT', c, i, 'tbrb matrix ' + nm))
+    cb = new('ShaderNodeCombineXYZ')
+    for i, v in enumerate(rgb):
+        ln.new(v, cb.inputs[i])
+    c = vm('ADD', cb.outputs[0], (0.0, 0.0, 0.0), 'tbrb offset')
+    c = vm('MINIMUM', vm('MAXIMUM', c, (0.0, 0.0, 0.0)), (1.0, 1.0, 1.0))
+    # vignette
+    vg = vm('DOT_PRODUCT', full(_pp_vignette_image(), 'vignette picture'), (1.0, 0.0, 0.0))
+    vc = nt.nodes.new('ShaderNodeVectorMath'); vc.name = vc.label = 'tbrb vignette colour'; vc.operation = 'ADD'
+    vc.inputs[1].default_value = (0.0, 0.0, 0.0)
+    c = lerp(c, vc.outputs[0], mt('MULTIPLY', vg, 0.0, 'tbrb vignette', True))
+    c = lerp(raw, c, amount)
+    sp = new('ShaderNodeSeparateXYZ'); ln.new(c, sp.inputs[0])
+    co = new('CompositorNodeCombineColor')
+    for i in range(3):
+        ln.new(sp.outputs[i], co.inputs[i])
+    back = new('CompositorNodeConvertColorSpace')
+    back.from_color_space = 'sRGB'; back.to_color_space = 'Linear Rec.709'
+    ln.new(co.outputs[0], back.inputs[0])
+    go = new('NodeGroupOutput'); ln.new(back.outputs[0], go.inputs[0])
+    return nt
+
+
+def import_post_effects(context, root, song_dir, song, log):
+    """the song's picture effects (film looks, colour grades, flashes) in the compositor, keyed like the game"""
+    scene = context.scene
+    if not hasattr(scene, 'compositing_node_group'):
+        log("post effects: this needs Blender 5 or newer"); return 0
+    cur = scene.compositing_node_group
+    if cur is not None and not cur.get('tbrb_post'):
+        log("post effects: the scene already has its own compositor, left alone"); return 0
+    sm = song_file(song_dir, song, song + '.milo_xbox')
+    keys = song_post_keys(milo_unpack(open(sm, 'rb').read())) if os.path.exists(sm) else []
+    fx, tex = post_effects(root)
+    keys = sorted(((1 + int(round(f)), i, n) for i, (f, n) in enumerate(keys) if n in fx))
+    if not keys:
+        log("post effects: %s has none" % song); return 0
+    nt = _pp_tree(scene, sys.modules.get('milotoolset-main.texture_importer'), tex)
+    scene.compositing_node_group = nt
+    scene.render.use_compositing = True
+    rows = {}
+    for k, (f, _, n) in enumerate(keys):
+        v = _pp_values(fx[n])
+        cut = k + 1 < len(keys) and keys[k + 1][0] == f         # replaced on this very frame
+        first = k > 0 and keys[k - 1][0] == f
+        for key, x in v.items():
+            r = rows.setdefault(key, [])
+            if cut and not first:
+                if r and r[-1][0] < f - 1:
+                    a = r[-1]; t = (f - 1 - a[0]) / (f - a[0])  # where the blend has got to one frame before the cut
+                    r.append([f - 1, a[1] + (x - a[1]) * t, 'CONSTANT'])
+                elif r:
+                    r[-1][2] = 'CONSTANT'
+            elif not cut:
+                r.append([f, x, 'LINEAR'])
+    act = bpy.data.actions.new('TBRB post effects'); nt.animation_data_create().action = act
+    twins = {'tbrb echo tint': ('tbrb echo tint', 'tbrb echo tint 2', 'tbrb echo tint 3')}
+    for (node, sock, ix), pts in rows.items():
+        keep = [p for i, p in enumerate(pts) if i in (0, len(pts) - 1) or not (pts[i - 1][1] == p[1] == pts[i + 1][1])]
+        for nm in twins.get(node, (node,)):
+            s_ = nt.nodes[nm].inputs[sock]
+            if ix is None:
+                s_.default_value = keep[0][1]
+            else:
+                s_.default_value[ix] = keep[0][1]
+            if len({p[1] for p in keep}) > 1:
+                fc = new_fcurve(act, nt, 'nodes["%s"].inputs[%d].default_value' % (nm, sock), ix or 0, 'Effects')
+                _fc_write(fc, keep)
+    for mk in [m for m in scene.timeline_markers if m.name.startswith('look ')]:
+        scene.timeline_markers.remove(mk)
+    for w in getattr(context.window_manager, 'windows', []) if context.window_manager else []:
+        for ar in w.screen.areas:
+            if ar.type == 'VIEW_3D':
+                ar.spaces.active.shading.use_compositor = 'CAMERA'
+    used = sorted({n for _, _, n in keys})
+    lack = sorted({w for n in used for w, k in (('kaleidoscope', fx[n]['kaleido'][0]), ('smear', fx[n]['smear']),
+                                                ('screen ripple', fx[n]['refract_map']), ('colour fringes', fx[n]['chroma']),
+                                                ('gradient map', fx[n]['gradient_map'] and fx[n]['gradient'][0])) if k})
+    log("post effects: %d keys, %d looks: %s%s" % (len(keys), len(used), ', '.join(n[:-3] for n in used),
+                                                   ' (not done yet: %s)' % ', '.join(lack) if lack else ''))
+    return len(keys)
+
+
+class OBJECT_OT_tbrb_post(bpy.types.Operator):
+    """The song's film looks, colour grades and flashes, in the compositor"""
+    bl_idname = "object.tbrb_post"
+    bl_label = "TBRB Post Effects"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene.get('tbrb_cam_song'))
+
+    def execute(self, context):
+        f = context.scene['tbrb_cam_song']; lines = []
+        n = import_post_effects(context, find_root(f), os.path.dirname(f), os.path.splitext(os.path.basename(f))[0],
+                                lambda s: (lines.append(s), print("[TBRB look]", s)))
+        self.report({'INFO'} if n else {'WARNING'}, lines[-1] if lines else 'Nothing to do')
+        return {'FINISHED'}
 
 
 class OBJECT_OT_tbrb_dress(bpy.types.Operator):
@@ -11915,18 +12571,32 @@ def pm_build_user(member, log, addon_dir=PM_ADDON):
 
 
 _EMOTE_FIT_LUA = r'''-- TBRB Beatles playermodels: ActMod emotes are made for the stock HL2 skeleton. While one plays on a Beatle, his
--- whole body is resized evenly (nothing is stretched, TBRB proportions stay) so his head bone stands as high as the
--- stock skeleton's - what the old pack had - and his hips sit exactly where the emote puts them. He eases back to
--- his normal size when it ends.
+-- whole body is resized evenly so his head bone stands as high as the stock skeleton's and his hips sit where the
+-- emote puts them. His arms are shorter than the stock ones, so his elbows and knees then bend a little more or less
+-- until his hands and feet are exactly where the emote wants them (on the drums, the strings, the pedals). No bone is
+-- ever stretched. He eases back to normal when it ends.
 -- tbrb_emote_size (default 1): makes him bigger or smaller in emotes, e.g. 1.05 or 0.95. 0 = leave him alone.
+-- tbrb_emote_reach (default 1): 0 = leave the hands and feet where the resize puts them.
 -- (generated by tbrb_clip_importer: the numbers must match the scale the models were built at, %(scale)s)
 if SERVER then return end
 local cv = CreateClientConVar("tbrb_emote_size", "1", true, false,
     "TBRB Beatles: body size while an ActMod emote plays (1 = fits the emotes, 0 = off)", 0, 2)
+local reach = CreateClientConVar("tbrb_emote_reach", "1", true, false,
+    "TBRB Beatles: hands and feet go exactly where the emote wants them (0 = off)", 0, 1)
 local EASE = 0.35
--- size = emote size / normal size, hips = from his own hip position to the stock one (forward, left, up)
+local B = "ValveBiped.Bip01_"
+-- size = emote size / normal size, hips = from his own hip position to the stock one (forward, left, up),
+-- ankle = how much higher his ankle sits than the stock one (thicker shoes)
 local FIT = {
 %(rows)s
+}
+-- the stock skeleton: bone, parent, offset in the parent's frame (parents first)
+local STOCK = {
+%(stock)s
+}
+local LIMBS = {
+    { "L_UpperArm", "L_Forearm", "L_Hand" }, { "R_UpperArm", "R_Forearm", "R_Hand" },
+    { "L_Thigh", "L_Calf", "L_Foot", true }, { "R_Thigh", "R_Calf", "R_Foot", true },
 }
 
 local function member(ent)
@@ -11936,26 +12606,122 @@ local function member(ent)
     return who and FIT[who]
 end
 
+-- which part of which limb every bone hangs on (once per model)
+local PARTS = {}
+local function parts(ent, n)
+    local mdl = ent:GetModel()
+    local c = PARTS[mdl]
+    if c and c.n == n then return c end
+    c = { n = n, limb = {}, part = {}, id = {} }
+    local own = {}
+    for l, L in ipairs(LIMBS) do
+        for k = 1, 3 do
+            local b = ent:LookupBone(B .. L[k])
+            if b then own[b] = { l, k } end
+        end
+    end
+    for _, s in ipairs(STOCK) do c.id[s[1]] = ent:LookupBone(B .. s[1]) end
+    for b = 0, n - 1 do
+        local p, guard = b, 0
+        while p and p >= 0 and guard < 64 do
+            if own[p] then c.limb[b], c.part[b] = own[p][1], own[p][2] break end
+            p, guard = ent:GetBoneParent(p), guard + 1
+        end
+    end
+    PARTS[mdl] = c
+    return c
+end
+
+-- the turn that takes direction a to direction b, as a function on vectors
+local function turn(a, b)
+    a, b = a:GetNormalized(), b:GetNormalized()
+    local ax, c = a:Cross(b), a:Dot(b)
+    local s = ax:Length()
+    if s < 1e-5 then return function(v) return v end end
+    ax = ax * (1 / s)
+    return function(v) return v * c + ax:Cross(v) * s + ax * (ax:Dot(v) * (1 - c)) end
+end
+
 local function build(ent, count)
     local f = ent.tbrb_emf or 0
     if f <= 0.001 then return end
     local fit = member(ent)
     if not fit then return end
-    local root = ent:LookupBone("ValveBiped.Bip01_Pelvis")
+    local root = ent:LookupBone(B .. "Pelvis")
     local rm = root and ent:GetBoneMatrix(root)
     if not rm then return end
+    local n = count or ent:GetBoneCount()
     local size = Lerp(f, 1, fit.size * (ent.tbrb_emsize or 1))
     local ang = ent.GetRenderAngles and ent:GetRenderAngles() or ent:GetAngles()
-    local off = fit.hips * f
-    off:Rotate(Angle(0, ang.y, 0))
+    local hips = fit.hips * 1
+    hips:Rotate(Angle(0, ang.y, 0))
     local from = rm:GetTranslation()
-    local to = from + off
-    local sc = Vector(size, size, size)
-    for b = 0, (count or ent:GetBoneCount()) - 1 do
+    local to = from + hips * f
+    local M, P = {}, {}
+    for b = 0, n - 1 do
         local m = ent:GetBoneMatrix(b)
         if m then
-            m:SetTranslation(to + (m:GetTranslation() - from) * size)
-            m:Scale(sc)
+            M[b] = m
+            P[b] = to + (m:GetTranslation() - from) * size
+        end
+    end
+
+    local c = parts(ent, n)
+    local move = {}
+    if f > 0 and reach:GetFloat() > 0 then
+        -- where the stock skeleton's joints are in this very pose
+        local T = { Pelvis = from + hips }
+        for _, s in ipairs(STOCK) do
+            local pid = s[2] == "Pelvis" and root or c.id[s[2]]
+            local pm = pid and M[pid]
+            if pm and T[s[2]] then
+                T[s[1]] = T[s[2]] + pm:GetForward():GetNormalized() * s[3] - pm:GetRight():GetNormalized() * s[4]
+                    + pm:GetUp():GetNormalized() * s[5]
+            end
+        end
+        for l, L in ipairs(LIMBS) do
+            local a, b, e = P[c.id[L[1]] or -1], P[c.id[L[2]] or -1], P[c.id[L[3]] or -1]
+            local goal, hint = T[L[3]], T[L[2]]
+            if a and b and e and goal and hint then
+                if L[4] then goal = goal + Vector(0, 0, fit.ankle) end
+                goal = e + (goal - e) * f
+                local la, lb = (b - a):Length(), (e - b):Length()
+                local d = goal - a
+                local len = math.max(math.min(d:Length(), (la + lb) * 0.999), math.abs(la - lb) + 0.01)
+                local dir = d:GetNormalized()
+                -- the elbow / knee keeps pointing where the emote points it
+                local side = b + (hint - b) * f - a
+                side = side - dir * side:Dot(dir)
+                if side:Length() < 0.05 then side = (b - a) - dir * (b - a):Dot(dir) end
+                if side:Length() > 0.001 then
+                    side = side:GetNormalized()
+                    local x = (la * la - lb * lb + len * len) / (2 * len)
+                    local b2 = a + dir * x + side * math.sqrt(math.max(la * la - x * x, 0))
+                    local e2 = a + dir * len
+                    move[l] = { a, b, e, b2, e2, turn(b - a, b2 - a), turn(e - b, e2 - b2) }
+                end
+            end
+        end
+    end
+
+    for b = 0, n - 1 do
+        local m = M[b]
+        if m then
+            local fw, rt, up, p = m:GetForward(), m:GetRight(), m:GetUp(), P[b]
+            local k, mv = c.part[b], c.limb[b] and move[c.limb[b]]
+            if mv then
+                if k == 3 then              -- hand / foot: keeps its angle, so the grip stays the emote's
+                    p = p + mv[5] - mv[3]
+                else
+                    local t = mv[5 + k]
+                    fw, rt, up = t(fw), t(rt), t(up)
+                    if k == 1 then p = mv[1] + t(p - mv[1]) else p = mv[4] + t(p - mv[2]) end
+                end
+            end
+            m:SetForward(fw * size)
+            m:SetRight(rt * size)
+            m:SetUp(up * size)
+            m:SetTranslation(p)
             ent:SetBoneMatrix(b, m)
         end
     end
@@ -11965,7 +12731,13 @@ hook.Add("Think", "TBRB_EmoteFit", function()
     local want, dt = cv:GetFloat(), FrameTime()
     for _, pl in ipairs(player.GetAll()) do
         if member(pl) then
-            if not pl.tbrb_emcb then pl.tbrb_emcb = pl:AddCallback("BuildBonePositions", build) end
+            if pl.tbrb_emcb and pl.tbrb_emfn ~= build then      -- the file was reloaded: swap in the new version
+                pl:RemoveCallback("BuildBonePositions", pl.tbrb_emcb)
+                pl.tbrb_emcb = nil
+            end
+            if not pl.tbrb_emcb then
+                pl.tbrb_emcb, pl.tbrb_emfn = pl:AddCallback("BuildBonePositions", build), build
+            end
             local acting = want > 0 and pl.A_ActMod_GetIsAct and pl:A_ActMod_GetIsAct()
             if want > 0 then pl.tbrb_emsize = want end
             pl.tbrb_emf = math.Approach(pl.tbrb_emf or 0, acting and 1 or 0, dt / EASE)
@@ -11978,7 +12750,7 @@ end)
 
 
 def pm_emote_fit(member):
-    """(emote size / PM_SCALE, hip offset in the model's frame) for a Beatle, or None. Emote size: his head bone as high
+    """(emote size / PM_SCALE, hip offset in the model's frame, ankle lift, stock joints) for a Beatle, or None. Emote size: his head bone as high
     as the stock skeleton's. The compiled animations face +X (SMD: -Y), so SMD (x, y, z) -> model (-y, x, z)."""
     an = os.path.join(PM_GAME, 'modelsrc', 'player', 'fyk', 'beatlesrockband', 'beatles', member, 'anims')
     pp, rp = os.path.join(an, 'proportions_tbrb.smd'), os.path.join(an, 'reference_male.smd')
@@ -12002,22 +12774,37 @@ def pm_emote_fit(member):
     if not (hd in his and hd in stock and pv in his and pv in stock):
         return None
     d = stock[pv] - his[pv] * PM_SCALE
-    return stock[hd].z / his[hd].z / PM_SCALE, (-d.y, d.x, d.z)
+    size = stock[hd].z / his[hd].z
+    ft = 'ValveBiped.Bip01_L_Foot'
+    # the stock skeleton from the hips to the hands and feet: (bone, parent, offset in the parent's frame)
+    _, n, sk = _smd_parts(rp)
+    pose = _smd_pose(sk); nodes = _smd_nodes(n); nm = {i: a for i, a, _ in nodes}
+    want = set(); par = {a: nm.get(q) for _, a, q in nodes}
+    for sd in 'LR':
+        for e in ('Hand', 'Foot'):
+            b = 'ValveBiped.Bip01_%s_%s' % (sd, e)
+            while b and b != pv:
+                want.add(b); b = par.get(b)
+    bones = [(a[17:], nm[q][17:]) + tuple(float(x) for x in pose[i][:3]) for i, a, q in nodes if a in want]
+    return size / PM_SCALE, (-d.y, d.x, d.z), his[ft].z * size - stock[ft].z, bones
 
 
 def pm_write_emote_fit(addon_dir=PM_ADDON, log=print):
     """lua/autorun/client/tbrb_emote_fit.lua: resizes the Beatles evenly while an ActMod emote plays"""
-    rows = []
+    rows = []; stock = []
     for m in ('john', 'paul', 'george', 'ringo'):
         r = pm_emote_fit(m)
         if r:
-            rows.append('    %s = { size = %.4f, hips = Vector(%.3f, %.3f, %.3f) },' % ((m, r[0]) + tuple(r[1])))
+            rows.append('    %s = { size = %.4f, hips = Vector(%.3f, %.3f, %.3f), ankle = %.3f },'
+                        % ((m, r[0]) + tuple(r[1]) + (r[2],)))
+            stock = stock or ['    { "%s", "%s", %.4f, %.4f, %.4f },' % b for b in r[3]]
     if not rows:
         return None
     d = os.path.join(addon_dir, 'lua', 'autorun', 'client')
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, 'tbrb_emote_fit.lua')
-    open(p, 'w', newline='\n').write(_EMOTE_FIT_LUA % dict(scale='%g' % PM_SCALE, rows='\n'.join(rows)))
+    open(p, 'w', newline='\n').write(_EMOTE_FIT_LUA % dict(scale='%g' % PM_SCALE, rows='\n'.join(rows),
+                                                            stock='\n'.join(stock)))
     log("  ActMod emote size: %s (models at %g, %d Beatles)" % (p, PM_SCALE, len(rows)))
     return p
 
@@ -12510,6 +13297,7 @@ def pm_apply_detail(log, addon_dir=PM_ADDON):
 def menu_bake(self, context):
     self.layout.operator(OBJECT_OT_tbrb_camera_shuffle.bl_idname, text="Reshuffle TBRB Camera Shots")
     self.layout.operator(OBJECT_OT_tbrb_dress.bl_idname, text="TBRB Lighting, Materials and Billboards")
+    self.layout.operator(OBJECT_OT_tbrb_post.bl_idname, text="TBRB Post Effects")
     self.layout.operator(OBJECT_OT_tbrb_bake_export.bl_idname, text="Bake TBRB for Export")
     self.layout.operator(OBJECT_OT_tbrb_retarget_vb.bl_idname, text="Retarget TBRB to ValveBiped")
     self.layout.operator(OBJECT_OT_tbrb_playermodel.bl_idname, text="Export TBRB Playermodel (GMod)")
@@ -12530,6 +13318,7 @@ def register():
     bpy.utils.register_class(IMPORT_OT_tbrb_camera_shots)
     bpy.utils.register_class(OBJECT_OT_tbrb_camera_shuffle)
     bpy.utils.register_class(OBJECT_OT_tbrb_dress)
+    bpy.utils.register_class(OBJECT_OT_tbrb_post)
     bpy.utils.register_class(OBJECT_OT_tbrb_bake_export)
     bpy.utils.register_class(OBJECT_OT_tbrb_retarget_vb)
     bpy.utils.register_class(TBRBGmodSettings)
@@ -12555,6 +13344,7 @@ def unregister():
     bpy.utils.unregister_class(TBRBGmodSettings)
     bpy.utils.unregister_class(OBJECT_OT_tbrb_retarget_vb)
     bpy.utils.unregister_class(OBJECT_OT_tbrb_bake_export)
+    bpy.utils.unregister_class(OBJECT_OT_tbrb_post)
     bpy.utils.unregister_class(OBJECT_OT_tbrb_dress)
     bpy.utils.unregister_class(OBJECT_OT_tbrb_camera_shuffle)
     bpy.utils.unregister_class(IMPORT_OT_tbrb_camera_shots)
