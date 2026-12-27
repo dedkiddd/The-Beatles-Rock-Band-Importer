@@ -435,7 +435,22 @@ def export_world(root, venue, folder, log=print):
     cube = tx.cube_faces(cubes[0], 'reflection.bytes') if cubes else None
     other = next((x for x in cubes if bytes(x) != bytes(cubes[0])), None)     # the props (mics, the organ) bring their own
     cube2 = tx.cube_faces(other, 'reflection_props.bytes') if other else None
-    of_props = {x.name for e in top.entries if e.type == 'WorldInstance' and getattr(e, 'dir', None) for x in e.dir.entries if x.type == 'Mat'}
+    # which one a material reflects goes by the name it gives, in the file it comes from (Abbey Road: its own picture of the room is for the windows only)
+    def of_file(d):
+        have = {}
+        for x in d:
+            if x.type == 'CubeTex' and id(x) in walk.spans:
+                have.setdefault(x.name, bytes(walk.b[slice(*walk.spans[id(x)])]))      # the props' copies come after the room's own
+        for x in d:
+            if x.type == 'Mat' and id(x) in walk.spans:
+                b = have.get(next((n.decode() for n in re.findall(rb'[ -~]+\.cube', bytes(walk.b[slice(*walk.spans[id(x)])]))), ''))
+                if b is not None:
+                    reflect.setdefault(x.name, b)
+    reflect = {}
+    for e in top.entries:
+        if e.type == 'WorldInstance' and getattr(e, 'dir', None):
+            of_file(e.dir.entries)
+    of_file(top.entries)
 
     def tex(name, kind):
         if not name or name not in hx['texs']:
@@ -511,7 +526,7 @@ def export_world(root, venue, folder, log=print):
         mat = bpy.data.materials.new(k); mat.use_nodes = False
         materials.append({'name': k, 'game': sorted({m for _, m in obs}), 'env': en, 'lit': bool(e), 'dim': V['dim'][1] if V.get('dim') and not e and blend == 1 else 1, 'ambient': [round(x, 4) for x in on['env'].get(e_amb(en), e['ambient'])] if e else [0, 0, 0],
                           'ambientDark': [round(x, 4) for x in (e['ambient'] if own_ else off['env'].get(e_amb(en), e['ambient']))] if e else [0, 0, 0],
-                          'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and obs[0][1] in of_props),
+                          'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and reflect.get(obs[0][1], bytes(cubes[0])) != bytes(cubes[0])),
                           'emissive': glow, 'glowColor': gcol, 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
                           'cut': cut, 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': ppx, 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
         for q, _ in obs:
