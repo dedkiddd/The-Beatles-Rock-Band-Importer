@@ -30,7 +30,7 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
-| Budokan | first version, see below. Not compared with the game yet |
+| Budokan | stage measured against the game, see below |
 | the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
@@ -45,8 +45,8 @@ Free to take. Put your name in the table above first.
 All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.
 
 ### Budokan, what's left
-1. **Compare with screenshots of the game**, without post-processing if possible. The stage's two front wings are very dark, and its lamp list has a third lamp that would light them: does the two-lamp rule hold here?
-2. The brightness of the beams (worked out from Shea's, not measured) and of the filmed crowd.
+1. The stage, backdrop, letters and film colours are measured against the game. Still by eye: the arena behind the crowd, the beams, how bright the filmed crowd is.
+2. The girls hold up signs in the game (リンゴ, BEATLES, ジョン). Ours don't.
 3. VR, a second player, and a timing on the RX 550.
 
 ## Avatars

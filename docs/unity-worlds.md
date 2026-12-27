@@ -67,12 +67,13 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop, the Cavern Club 
 - *The dying tube* on the stairs keeps the game's beat (56 frames).
 - The stairs are the way in. A slope stands in for the steps, and another leads up to the stage.
 
-**Budokan.** First version, not compared with screenshots.
+**Budokan.** Stage, backdrop and film colours measured on a wide shot from the game (4 of 255 off on average). The hall behind isn't.
 
 - *The stage* is 7 m up. People arrive on the camera platform in front of it. Invisible slopes lead down to the floor, over the gap to the stage, up the back stairs and onto the drums. The walkway's rails aren't solid.
 - *Timing* is the file's own (`ns_start.trig`): the painted crowd goes up and down once a second, the banners run 100 frames at 1.5 times the speed (`slide`, `shake`).
 - *The letters* are lit by the same trigger (`glow`).
 - *The beams* are two columns like Shea's. Their strength is Shea's measured one times what `SpotlightDrawer` says (.5 here, 3 there). The third has no picture, so it's left out.
+- *The projected stage lamp* only lights what is lit per pixel: the floor, not the drum riser (`throw_per_pixel`).
 - *The stage fog* is saved as black: the game shows it inside the beams only, so it isn't there as cards.
 - *Filmed people* sit left, right and behind the stage, 250 each, where the game has seat lists.
 

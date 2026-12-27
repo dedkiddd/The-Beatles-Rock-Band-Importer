@@ -81,7 +81,7 @@ public static class TBRBWorldBuilder
         {
             string dir = Home + "/" + t.name.Substring(0, t.name.Length - 4); if (!File.Exists(dir + "/manifest.json")) continue;
             foreach (var m in Read(dir).materials) { var mat = AssetDatabase.LoadAssetAtPath<Material>(dir + "/Materials/" + m.name + ".mat"); if (mat) Lights(mat, m, dir, t.localToWorldMatrix); }
-            var man = Read(dir); foreach (var r in t.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) if (m && m.IsKeywordEnabled("_AIR")) InAir(m, man, t.localToWorldMatrix);
+            var man = Read(dir); foreach (var r in t.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) if (m && (m.IsKeywordEnabled("_AIR") || m.shader.name == "TBRB/Beam" || m.shader.name == "TBRB/Flare")) InAir(m, man, t.localToWorldMatrix);
         }
         AssetDatabase.SaveAssets();
     }

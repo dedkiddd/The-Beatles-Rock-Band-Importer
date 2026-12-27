@@ -79,6 +79,11 @@ VENUES['budokan'] = {'room': lambda chain, x: 'Arena', 'crowds': (('01_08.crd', 
                      'haze': (.44 / 2.65, 1), 'nobeam': ('Spotlight10.spot',),
                      # the stage floor hangs on the stage's sides, but is in a group of its own with the lamp that lights it: its own group counts
                      'own_group': True,
+                     # its projected lamp only lights what is lit per pixel (measured on the drum riser: 28 41 23 before the film, 51 75 40 with the lamp)
+                     'throw_per_pixel': True,
+                     # the film look of a running show, measured on 2264 spots of one wide shot of Paperback Writer (PS3 version): 4 of 255 off on average.
+                     # The saved film_budokan is 22 off: it takes the dark parts of the hall down to black
+                     'look': ([1.1152, .1629, .1629, 0], [.0797, 1.0454, .0797, .0192], [.1842, .1842, .606, .0396]),
                      'watch': (0, 0, -20.4),
                      # as its ns_start.trig plays them: (last frame, times 30 frames a second)
                      'slide': (30, 1.0), 'shake': (100, 1.5),
@@ -518,7 +523,7 @@ def export_world(root, venue, folder, log=print):
                 lamps += 1
                 if lamps > 2:
                     continue
-            if L is None or max(max(L['color']), max(off['lit'].get(ln, (L['color'],))[0])) <= 0 or (L['type'] == 3 and not proj):
+            if L is None or max(max(L['color']), max(off['lit'].get(ln, (L['color'],))[0])) <= 0 or (L['type'] == 3 and not (proj and (ppx or not V.get('throw_per_pixel')))):
                 continue
             W = L['world']; cone = V.get('cones', {}).get(ln)
             if cone:
