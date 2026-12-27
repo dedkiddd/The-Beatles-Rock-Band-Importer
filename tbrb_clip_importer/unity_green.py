@@ -14,6 +14,7 @@ import struct
 from . import unity_avatar as ua
 from .unity_world import light
 
+FILM = '@film'                                                         # the picture a scene's second camera makes
 SIZE = .01                                                             # Unity units an inch. Only a small camera ever sees it
 BEAT = .5                                                              # seconds. Songs drive some of it by the beat; 120 a minute here
 PER_SECOND = {0: 30.0, 1: 480 / BEAT, 2: 30.0, 3: 1 / BEAT, 4: 30.0}   # an animation's rate: frames a second, or a beat
@@ -34,6 +35,8 @@ CUES = {
     'withinkaleido': [(8, ['ns_start', 'kaleid_mandala_blue']), (8, ['kaleid_mandala_orange']), (8, ['kaleid_nebula_blue']), (8, ['kaleid_nebula_red']), (8, ['kaleid_nebula_soundwave']), (8, ['kaleid_nebula_rift'])],
     'whitebackground': [(8, ['ns_start', 'white'])] + [(8, [x]) for x in ('yellow', 'green', 'red', 'purple')],
     'moire03': [(12, ['ns_start', 'waves_spin', 'red']), (12, ['waves_tunnel_center', 'blue']), (12, ['waves_tunnel_pan_down', 'green']), (12, ['waves_spin', 'purple'])],
+    'projection': [(20, ['ns_start', 'color_spots']), (20, ['stripes01']), (20, ['stripes02'])],
+    'projectionbird': [(20, ['ns_start', 'white', 'lights_on']), (20, ['black'])],
     'fireworks01': [(20, ['fireworks'])],
     'fireworks02': [(10, ['ns_start', 'fireworks', 'fireworks_black']), (6, ['fireworks_blue']), (6, ['fireworks_pink']), (6, ['fireworks_yellow'])],
 }
@@ -173,12 +176,16 @@ def mesh_anim(ch):
 
 
 def adjust(ch):
-    """an Environ's own colour settings: [hue, saturation, lightness, contrast, brightness], or None"""
+    """an Environ's own colour settings: [hue, saturation, lightness, contrast, brightness, then the levels: in from, in to, out from,
+    out to, each r g b], or None"""
     m = re.search(rb'[ -~]{1,80}\.env\x01\x00{4}', ch[40:])
-    return list(struct.unpack_from('>5f', ch, 40 + m.end() + 48)) if m and 40 + m.end() + 68 <= len(ch) else None
+    if not m or 40 + m.end() + 68 > len(ch):
+        return None
+    o = 40 + m.end() + 48; v = list(struct.unpack_from('>5f', ch, o))
+    return v + ([x for k in range(4) for x in struct.unpack_from('>3f', ch, o + 20 + 16 * k)] if o + 84 <= len(ch) else [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1])
 
 
-def colour_matrix(h, s, l, c, b):
+def colour_matrix(h, s, l, c, b, *levels):
     """the game's sum for them (RndColorXfm): 3 rows for a row vector, and what's added"""
     import numpy as np
     M, v = np.eye(3), np.zeros(3)
@@ -193,6 +200,9 @@ def colour_matrix(h, s, l, c, b):
     k = l / 100; then(np.eye(3) * (1 - k if k >= 0 else 1 + k), [k if k >= 0 else 0] * 3)
     k = c / 100; k = 1 / (1 - k * .9921875) if k > 0 else 1 + k * .992126; then(np.eye(3) * k, [.5 - .5 * k] * 3)
     then(np.eye(3), [b / 200] * 3)
+    if levels:
+        q = np.array(levels, float).reshape(4, 3); d = q[1] - q[0]; k = np.where(np.abs(d) > 1e-6, (q[3] - q[2]) / np.where(np.abs(d) > 1e-6, d, 1), 1)      # from the same to the same: nothing
+        then(np.diag(k), np.where(np.abs(d) > 1e-6, q[2] - k * q[0], 0))
     return [round(float(x), 5) for x in M.flatten()] + [round(float(x), 5) for x in v]
 
 
@@ -263,13 +273,29 @@ def root_of(b, end):
     return (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
 
-def scene(c, mi, ti, path, tx, blob, log):
+def inner_scenes(b):
+    """the little scenes inside a scene, each a whole file of its own: {name: its bytes}"""
+    out = {}
+    for m in re.finditer(rb'\x00\x00\x00\x19\x00\x00\x00\x06RndDir(....)', b, re.S):
+        n, = struct.unpack('>I', m.group(1)); out[b[m.end():m.end() + n].decode('latin1')] = b[m.start():]
+    return out
+
+
+def scene(c, mi, ti, path, tx, blob, log, within=None):
+    """within: for a little scene that another camera films: (how long, [Play] for all its animations, or None for its own start)"""
     import numpy as np
     from mathutils import Matrix, Vector
     name = os.path.basename(path).split('.')[0]
     hx = c.read_milo_set(path); w = c._SetMilo(c.milo_unpack(open(path, 'rb').read())); top = w.directory(); ents = [e for e in top.entries if id(e) in w.spans]
+    inner = inner_scenes(bytes(w.b)); cut = [w.spans[id(e)] for e in ents if e.type == 'Character' or e.type == 'RndDir' and e.name in inner]; ents = [e for e in ents if not any(a < w.spans[id(e)][0] < z for a, z in cut)]      # theirs isn't ours, and nor are a filmed dancer's parts
     raw = lambda e: (lambda b: b[:-4] if b.endswith(b'\xad\xde\xad\xde') else b)(bytes(w.b[slice(*w.spans[id(e)])]))
     by = {e.name: e for e in ents}
+    for k in ('groups', 'masks', 'triggers', 'propanims'):
+        if cut and hx.get(k):
+            hx[k] = {n: v for n, v in hx[k].items() if n in by}
+    for e in ents:
+        if cut and e.type == 'EventTrigger':
+            hx['triggers'][e.name] = raw(e)                            # both can have an ns_start
     nodes, ix, info = [], {}, {}
     for e in ents:
         if e.type in HOLDS and e.name not in info:
@@ -294,7 +320,7 @@ def scene(c, mi, ti, path, tx, blob, log):
 
     # lights and environs, in camera space
     env, lit = {}, {}
-    for (kind, n), ch in hx['fx'].items():
+    for (kind, n), ch in (hx.get('fx') or {}).items():
         if kind == 'Light' and n in info:
             L = light(c, ch); W = world(n); L['at'] = W.translation; L['way'] = (W.to_3x3() @ Vector((0, 1, 0))).normalized(); lit[n] = L
         elif kind == 'Environ':
@@ -303,6 +329,7 @@ def scene(c, mi, ti, path, tx, blob, log):
         if L['owner'] in lit:
             L['color'] = lit[L['owner']]['color']
     groups = {g: list(dict.fromkeys(v)) for g, v in hx['groups'].items()}
+    first = min(w.spans[id(e)][0] for e in ents); own = [x for x in re.findall(rb'[ -~]{1,60}\.env', bytes(w.b)[max(0, first - 240):first])]; own = own[-1].decode() if own else ''      # the whole scene's light, for what is in no group
     env_of = {}
     for g, ch in (hx.get('group_chunks') or {}).items():
         n = next((n for n in env if struct.pack('>I', len(n)) + n.encode() in ch), None)
@@ -358,6 +385,8 @@ def scene(c, mi, ti, path, tx, blob, log):
     parsed = {}
 
     def picture(t):
+        if t in filmed and inner:
+            return FILM
         if not t or t not in hx['texs']:
             return ''
         if t not in parsed:
@@ -389,7 +418,7 @@ def scene(c, mi, ti, path, tx, blob, log):
             who, ks = mesh_anim(raw(e)); bends[who] = (e.name, ks)
     draws, left = [], []
     for i, n in enumerate(seq):
-        up = holders[n]; en = next((env_of[g] for g in reversed(up) if g in env_of), '')
+        up = holders[n]; en = next((env_of[g] for g in reversed(up) if g in env_of), own if own in env else '')
         if n in masks:
             m = masks[n]
             draws.append({'name': n, 'kind': 'mask', 'node': -1, 'mat': material(m['mat'], en, {'tint': [round(x, 5) for x in m['color']] if m['mat'] not in hx['mats'] else [1, 1, 1, 1]}), 'rect': [round(x, 5) for x in m['rect']], 'groups': up, 'shown': shown[n], 'verts': 0, 'at': 0, 'tris': 0, 'behind': m['order'] < 0})
@@ -404,7 +433,7 @@ def scene(c, mi, ti, path, tx, blob, log):
             if p['from'] in info:
                 node(p['from'])
             draws.append(dict(d, kind='part', mat=material(p['mat'], en), part=p, verts=0, at=0, tris=0)); continue
-        if filmed and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed:
+        if filmed and not inner and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed:
             left.append(n + ' (needs a camera of its own)'); continue
         g = geometry(n)
         if g is None:
@@ -418,12 +447,14 @@ def scene(c, mi, ti, path, tx, blob, log):
             N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         if C is None:
             C = np.ones((len(P), 4), 'f')
-        mn = mesh_mat(ch, t[3])
+        mn = mesh_mat(ch, t[3]); hide = 0
+        if hx['mats'].get(mn) and c._lk_mat(c.plain_mat(hx['mats'][mn]))['cull'] and (N @ N.T if len(N) < 3000 else N[:3000] @ N[:3000].T).min() < -.5:
+            hide = 2 if np.einsum('ij,ij->i', np.cross(b - a, k - a), N[F[:, 0]]).sum() < 0 else 1       # a solid thing's far side isn't drawn. Unity's Cull, and swapping y and z turns the corners round
         of = n if n in bends else chunks[n][3] if chunks[n][3] in bends else ''; Q = P
         if of and len(bends[of][1]) > 1 and len(bends[of][1][0][0]) == 3 * len(P):       # P: the first shape, Q: the last
             P, Q = (np.array(bends[of][1][j][0], 'f').reshape(-1, 3) for j in (0, -1)); d['bends'] = bends[of][0]; d['bendFrames'] = [bends[of][1][0][1], bends[of][1][-1][1]]
         V = np.concatenate([P[:, [0, 2, 1]] * SIZE, N[:, [0, 2, 1]], T, C, Q[:, [0, 2, 1]] * SIZE], 1).astype('<f4')
-        draws.append(dict(d, kind='mesh', mat=material(mn, en), verts=len(P), at=len(blob), tris=len(F))); blob += V.tobytes() + F.astype('<u2').tobytes()
+        draws.append(dict(d, kind='mesh', hide=hide, mat=material(mn, en), verts=len(P), at=len(blob), tris=len(F))); blob += V.tobytes() + F.astype('<u2').tobytes()
         if len(blob) % 4:
             blob += b'\0\0'
 
@@ -453,17 +484,24 @@ def scene(c, mi, ti, path, tx, blob, log):
     if not cues:
         own = [n for n in trig if n != 'ns_start' and not re.search(r'char|off$|hide|_out|spot|BW', n)]
         cues = [(12, ['ns_start'])] if not own else [(10, (['ns_start'] if i == 0 else []) + [n]) for i, n in enumerate(own[:8])]
+    if within:
+        cues = [(within[0], [] if within[1] else ['ns_start'])]
+    films = []                                                         # (from when, which little scene, how it plays)
     runs, shows, now = [], {}, 0.0                                     # runs: (when, anim, Play)
 
     def start(n, p, seen=()):
         if n in anims:
             runs.append((now, n, p))
+        elif n in inner:
+            films.append((now, n, p))
         elif n in groups and n not in seen:
             for x in anim_groups.get(n, ()):
                 start(x, p, seen + (n,))
     anim_groups = {}
     for g, ch in (hx.get('group_chunks') or {}).items():
         anim_groups[g] = [x.decode() for x in re.findall(rb'[\w .-]+\.(?:anim|mnm|tnm)', ch) if x.decode() in anims]
+    for p in (within[1] if within else None) or []:
+        runs += [(0.0, n, p) for n in anims]
     for long, names in cues:
         for n in names:
             if n not in trig:
@@ -500,7 +538,12 @@ def scene(c, mi, ti, path, tx, blob, log):
                 out.append((round(t, 4), v))
         if out:
             lines.append((what, prop, out, any(s[3] for s in segs) or isinstance(out[0][1], (str, bool))))
-    return {'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
+    lens = None
+    for e in ents:
+        if e.type == 'TexRenderer' and inner:
+            ch = raw(e); cam = next(n for n in info if n.endswith('.cam') and n.encode() in ch); lens = math.degrees(struct.unpack_from('>f', raw(by[cam]), info[cam][1][3] + 8)[0])
+            films = films or [(0.0, n, None) for n in inner if n.encode() in ch]
+    return {'films': films, 'inner': inner, 'lens': lens, 'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
 
 
 def finish(s, log):
@@ -547,7 +590,7 @@ def finish(s, log):
         d['shown'] = keys[0][1]
         if len(keys) > 1:
             out.append({'on': 'draw', 'ix': i, 'what': 'shown', 'step': True, 'size': 1, 'keys': [x for t, v in keys for x in (round(t, 4), float(v))]})
-    unknown = set(); names5 = ('hue', 'saturation', 'lightness', 'contrast', 'brightness'); done5 = set()
+    unknown = set(); names5 = ('hue', 'saturation', 'lightness', 'contrast', 'brightness', 'in_lo', 'in_hi', 'out_lo', 'out_hi'); done5 = set()
     for d in draws:
         if d.get('bends'):
             k = next((x for x in lines if x[0] == d['bends'] and x[1] == 'frame'), None); a, b = d['bendFrames']; i = draws.index(d); g = lambda f: round(min(1, max(0, (f - a) / max(b - a, 1e-6))), 5)
@@ -560,12 +603,12 @@ def finish(s, log):
         if prop in names5 and what in s['env']:
             hits = [i for i, m in enumerate(mats) if m['env'] == what]
             if hits and what not in done5:
-                done5.add(what); all5 = {p: k for w, p, k, _ in lines if w == what and p in names5}; base = s['env'][what]['set'] or [0] * 5; ts = sorted({t for k in all5.values() for t, _ in k}); many = []
+                done5.add(what); all5 = {p: k for w, p, k, _ in lines if w == what and p in names5}; base = s['env'][what]['set'] or [0] * 5 + [0] * 3 + [1] * 3 + [0] * 3 + [1] * 3; ts = sorted({t for k in all5.values() for t, _ in k}); many = []
                 for a, b in zip(ts, ts[1:]):
                     n = max(1, min(24, int((b - a) / .1))); many += [a + (b - a) * j / n for j in range(n)]
                 many.append(ts[-1]); row = []
                 for t in many:
-                    now = [base[j] if p not in all5 else value(all5[p] and [(v, x) for x, v in all5[p]], t, False, lerp)[0] for j, p in enumerate(names5)]; row += [round(t, 5)] + colour_matrix(*now)
+                    now = [x for j, p in enumerate(names5) for x in ((base[j:j + 1] if j < 5 else base[5 + (j - 5) * 3:8 + (j - 5) * 3]) if p not in all5 else value([(v, x) for x, v in all5[p]], t, False, lerp)[:1 if j < 5 else 3])]; row += [round(t, 5)] + colour_matrix(*now)
                 for i in hits:
                     out.append({'on': 'mat', 'ix': i, 'what': 'adjust', 'step': False, 'size': 12, 'keys': row}); mats[i]['adjust'] = row[1:13]
             continue
@@ -685,27 +728,48 @@ def particles_over(s, tracks, d, ix, shapes):
     return rows
 
 
+def film(r, k, spans):
+    """puts a little scene k into r, on a spot behind the camera where only the second camera looks. spans: when it's the one filmed"""
+    if not r.get('filmLens'):
+        r['filmNode'] = len(r['nodes']); r['nodes'].append({'name': 'film', 'parent': -1, 'pos': [0, 0, -60], 'rot': [0, 0, 0, 1], 'size': [1, 1, 1], 'faces': False})
+    n, m, d, o = len(r['nodes']), len(r['mats']), len(r['draws']), max([x['order'] for x in r['draws']] + [0]) + 1; whole = spans == [(0, r['long'])]; on = lambda t: any(a <= t + 1e-6 < b for a, b in spans); tracks = [dict(t, ix=t['ix'] + {'node': n, 'mat': m, 'draw': d}[t['on']]) for t in k['tracks']]
+    r['nodes'] += [dict(x, parent=x['parent'] + n if x['parent'] >= 0 else r['filmNode']) for x in k['nodes']]; r['mats'] += k['mats']
+    for i, x in enumerate(k['draws']):
+        x = dict(x, node=x['node'] + n if x['node'] >= 0 else r['filmNode'], mat=x['mat'] + m, order=x['order'] + o, film=True); r['draws'].append(x)
+        if not whole:                                                  # only up while it's its turn
+            t = next((t for t in tracks if t['on'] == 'draw' and t['ix'] == d + i and t['what'] == 'shown'), None); was = t['keys'] if t else [0.0, float(x['shown'])]; tracks = [y for y in tracks if y is not t]
+            ts = sorted({0.0, *was[::2], *[v for s in spans for v in s if v < r['long']]}); keys = [v for q in ts for v in (q, float(bool(at_time(was, 1, q, True)[0]) and on(q)))]
+            x['shown'] = keys[1] > .5; tracks.append({'on': 'draw', 'ix': d + i, 'what': 'shown', 'step': True, 'size': 1, 'keys': keys})
+    r['tracks'] += tracks
+
+
 def export_green(root, folder, only=None, log=print):
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
-    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []
-    for f in sorted(os.listdir(at)):
-        n = f.split('.')[0]
-        if not f.endswith('.milo_xbox') or only and n not in only:
-            continue
-        hx_shown = {}
-        s = scene(c, mi, ti, os.path.join(at, f), tx, blob, log)
-        s['shown0'] = {d['name']: d['shown'] for d in s['draws']}
-        s['shown0'].update({k: v for k, v in (c.read_milo_set(os.path.join(at, f)).get('showing') or {}).items()})
-        r, unknown = finish(s, log); out.append(r); import numpy as np
+    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; import tempfile
+
+    def whole(path, within=None):
+        hx_shown = c.read_milo_set(path).get('showing') or {}; s = scene(c, mi, ti, path, tx, blob, log, within)
+        s['shown0'] = {d['name']: d['shown'] for d in s['draws']}; s['shown0'].update(hx_shown); r, unknown = finish(s, log); import numpy as np
         shapes = {}; at_node = {q['name']: i for i, q in enumerate(r['nodes'])}
         for d in s['draws']:
             if d['kind'] == 'mesh' and d['tris'] and any(x['kind'] == 'part' and x['part']['from'] == d['name'] for x in s['draws']):
                 V = np.frombuffer(bytes(blob[d['at']:d['at'] + 60 * d['verts']]), '<f4').reshape(-1, 15)[:, :3]; F = np.frombuffer(bytes(blob[d['at'] + 60 * d['verts']:d['at'] + 60 * d['verts'] + 6 * d['tris']]), '<u2').reshape(-1, 3); shapes[d['name']] = V[F].tolist()
         for i, d in enumerate(r['draws']):
             if d['kind'] == 'part':
-                d['part']['fromNode'] = at_node.get(d['part']['from'], -1); rows = particles_over(r, r['tracks'], d, i, shapes if d['part']['fromNode'] >= 0 else {}); d['at'] = len(blob); d['count'] = len(rows) // ROW; blob += np.array(rows, '<f4').tobytes()
+                d['part']['fromNode'] = at_node.get(d['part']['from'], -1); rows = particles_over(r, r['tracks'], d, i, shapes if d['part']['fromNode'] >= 0 else {}); d['at'] = len(blob); d['count'] = len(rows) // ROW; blob.extend(np.array(rows, '<f4').tobytes())
         r['tracks'] = [t for t in r['tracks'] if 'rate' not in t['what']]
+        for j, (t0, n, p) in enumerate(s['films']):                    # what its second camera films
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, n + '.milo_xbox'); body = s['inner'][n]; open(f, 'wb').write((struct.pack('<5I', 0xCABEDEAF, 2064, 1, len(body), len(body))).ljust(2064, b'\0') + body)
+                k, _, _ = whole(f, (r['long'], [p] if p else None))
+            film(r, k, [(t0 if j else 0, s['films'][j + 1][0] if j + 1 < len(s['films']) else r['long'])]); r['filmLens'] = round(s['lens'], 4)
+        return r, s, unknown
+    for f in sorted(os.listdir(at)):
+        n = f.split('.')[0]
+        if not f.endswith('.milo_xbox') or only and n not in only:
+            continue
+        r, s, unknown = whole(os.path.join(at, f)); out.append(r)
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
     json.dump({'scenes': out}, open(os.path.join(folder, 'green.json'), 'w')); open(os.path.join(folder, 'green.bytes'), 'wb').write(blob)
     return out

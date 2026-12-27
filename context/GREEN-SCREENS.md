@@ -36,12 +36,20 @@ Some meshes are plain floats, 80 bytes a corner: place (0-2), normal (4-6), colo
 `MeshAnim` = a corner list per key frame. The vines' leaves have two, so they blend between them.
 
 ## Still wrong or missing
-- `lightboke`, `projection`, `projectionbird`, `rsomething` need a second camera (`TexRenderer`: what it draws, its Cam, the picture it fills). In `projection` and `projectionbird` what it draws is a scene of its own inside the file, with names that repeat (`gobo01.mesh` three times).
-- `russr`: the star behind the letters is nearly black. In the game it's red with a dark side.
+- `rsomething` films a dancing woman (`female_extras15`, a whole character) and shows her faintly on the wall. She's left out: she'd need her skeleton and a dance.
+- `lightboke` also has a spotlight whose picture falls on the band only. Not made.
+
+## The second camera
+A `TexRenderer` names what it draws, its Cam and the picture it fills. In `projection` and `projectionbird` it draws a `RndDir`: **a whole little scene inside the file**, with its own version number, list of entries and place in front of that camera (`inner_scenes`). Names repeat between them (`gobo01.mesh` three times), so each is read as a file of its own.
+A trigger that plays a `RndDir` plays everything in it. `gobo_swap.anim` picks which one is filmed.
+In Unity (`film` in the exporter, `Eye` in the builder) it stands 60 units behind the main camera with a 512 x 512 camera of its own, on only while that screen is up. In the material the picture is called `@film`.
 
 ## Rules that cost time
 - **The scene has a place of its own** in front of the camera: a Trans before the file's first entry (`root_of`). Without it Helter, Kaleido 3, the birds, the moires and others sit in the wrong spot.
 - Things with the same draw order go farthest first.
+- Solid things need their far side hidden (`hide`), or the back is painted over the front. USSR's star was black because of it.
+- An `Environ`'s colour settings go on with **levels**: in from, in to, out from, out to. Projected Bird turns black and white round with them.
+- Things in no group take the light the scene itself names, just before its first entry. Only `projectionbird` has one.
 - Particles are worked out ahead of time, by the game's rules, into rows (`ROW` in the exporter).
 - The map writing in USSR is backwards in the game too.
 - `fireworks01` has quiet gaps, so one black picture doesn't mean it's broken. Compare pictures of the **same second**.

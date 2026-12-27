@@ -6,12 +6,12 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 public static class TBRBGreenBuilder
 {
     [Serializable] public class File_ { public Scene_[] scenes; }
-    [Serializable] public class Scene_ { public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; }
+    [Serializable] public class Scene_ { public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; public float filmLens; public int filmNode; }
     [Serializable] public class Node { public string name; public int parent; public float[] pos, rot, size; }
     [Serializable] public class Lamp { public int type; public float[] pos, dir, color; public float range, fall; }
     [Serializable] public class Mat { public string name, tex; public int blend, z; public bool prelit, repeat; public float cut; public float[] color, uv, move, tint, ambient, adjust; public Lamp[] lights; }
     [Serializable] public class Part { public bool align, stretch; public float stretchBy; }
-    [Serializable] public class Draw { public string name, kind; public int node, mat, verts, at, tris, count, order; public bool shown; public float bend; public float[] force; public Part part; }
+    [Serializable] public class Draw { public string name, kind; public int node, mat, verts, at, tris, count, order, hide; public bool shown, film; public float bend; public float[] force; public Part part; }
     [Serializable] public class Track { public string on, what; public int ix, size; public bool step; public float[] keys; }
 
     // the favourites and their versions, by name. In the order of the buttons
@@ -56,7 +56,7 @@ public static class TBRBGreenBuilder
         m.bounds = new Bounds(new Vector3(0, 0, 50), Vector3.one * 400); return m;
     }
 
-    static Material Look(Mat g, Draw d, float loop, Func<string, Texture2D> tex)
+    static Material Look(Mat g, Draw d, float loop, Func<string, Texture> tex)
     {
         var m = new Material(Shader.Find("TBRB/Green")) { name = d.name, renderQueue = 3000 }; if (!string.IsNullOrEmpty(g.tex)) m.SetTexture("_MainTex", tex(g.tex));
         m.SetVector("_Color", V(g.color)); m.SetVector("_Tint", V(g.tint)); m.SetVector("_UV", V(g.uv)); m.SetVector("_Move", V(g.move, 0, 2)); m.SetVector("_Ambient", V(g.ambient, 0, 3)); m.SetFloat("_Cut", g.cut); m.SetFloat("_Prelit", g.prelit && d.kind == "mesh" ? 1 : 0); m.SetFloat("_Wrap", g.repeat ? 1 : 0); m.SetFloat("_Bend", d.bend); m.SetFloat("_Long", loop);
@@ -65,7 +65,7 @@ public static class TBRBGreenBuilder
         // the game's blend modes: 1 solid, 2 add, 3 see-through, 4 add by alpha, 6 multiply
         var mix = g.blend == 0 ? new[] { 0, 1 } : g.blend == 1 ? new[] { 1, 0 } : g.blend == 2 ? new[] { 1, 1 } : g.blend == 4 ? new[] { 5, 1 } : g.blend == 6 ? new[] { 2, 0 } : new[] { 5, 10 };
         m.SetFloat("_Src", mix[0]); m.SetFloat("_Dst", mix[1]); m.SetFloat("_ZWrite", g.z == 1 || g.z == 3 ? 1 : 0); m.SetFloat("_ZTest", g.z == 0 || g.z == 3 ? 8 : 4);
-        if (d.kind == "part") { m.SetVector("_Part", new Vector4(1, d.part.align ? 1 : 0, d.part.stretch ? d.part.stretchBy : 0, 0)); m.SetVector("_Force", V(d.force, 0, 3)); }
+        m.SetFloat("_Cull", d.hide); if (d.kind == "part") { m.SetVector("_Part", new Vector4(1, d.part.align ? 1 : 0, d.part.stretch ? d.part.stretchBy : 0, 0)); m.SetVector("_Force", V(d.force, 0, 3)); }
         return m;
     }
 
@@ -85,7 +85,17 @@ public static class TBRBGreenBuilder
         return new AnimationCurve(c);
     }
 
-    static GameObject Make(string dir, Scene_ s, byte[] b, Func<string, Texture2D> tex)
+    static void Eye(GameObject g, RenderTexture to, float lens, float far, Color clear, int depth)
+    {
+        var c = g.AddComponent<Camera>(); c.fieldOfView = lens; c.nearClipPlane = .02f; c.farClipPlane = far; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = clear; c.targetTexture = to; c.cullingMask = 1; c.allowHDR = c.allowMSAA = c.useOcclusionCulling = false; c.depth = depth;
+    }
+    static RenderTexture Screen_(string p, int w, int h)
+    {
+        var rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(p); if (rt) return rt;
+        rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { antiAliasing = 1, useMipMap = false, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; AssetDatabase.CreateAsset(rt, p); return rt;
+    }
+
+    static GameObject Make(string dir, Scene_ s, byte[] b, Func<string, Texture> tex)
     {
         string at = dir + "/Built/" + s.name; AssetDatabase.DeleteAsset(at + ".controller"); var ctl = AnimatorController.CreateAnimatorControllerAtPath(at + ".controller"); var clip = new AnimationClip { name = "Loop", frameRate = 60 }; AssetDatabase.AddObjectToAsset(clip, ctl);
         var root = new GameObject(s.name); var place = new Transform[s.nodes.Length]; var path = new string[s.nodes.Length];
@@ -94,10 +104,11 @@ public static class TBRBGreenBuilder
             var n = s.nodes[i]; if (place[i] || n.parent >= 0 && !place[n.parent]) continue; var t = place[i] = new GameObject(i + " " + n.name.Replace('/', '_')).transform; t.SetParent(n.parent < 0 ? root.transform : place[n.parent], false);
             t.localPosition = V(n.pos, 0, 3); t.localRotation = new Quaternion(n.rot[0], n.rot[1], n.rot[2], n.rot[3]); t.localScale = V(n.size, 0, 3); path[i] = (n.parent < 0 ? "" : path[n.parent] + "/") + t.name; left--;
         }
+        if (s.filmLens > 0) Eye(place[s.filmNode].gameObject, (RenderTexture)tex("@film"), s.filmLens, 55, Color.black, -21);      // its second camera, whose picture is part of the scene
         var who = new string[s.draws.Length]; var bind = new List<EditorCurveBinding>(); var line = new List<AnimationCurve>(); var R = typeof(MeshRenderer);
         for (int i = 0; i < s.draws.Length; i++)
         {
-            var d = s.draws[i]; var g = new GameObject("d" + i); bool own = d.kind == "mesh" && d.node >= 0; g.transform.SetParent(own ? place[d.node] : root.transform, false); who[i] = (own ? path[d.node] + "/" : "") + g.name;
+            var d = s.draws[i]; var g = new GameObject("d" + i); int on = d.kind == "mesh" ? d.node : d.film ? s.filmNode : -1; g.transform.SetParent(on >= 0 ? place[on] : root.transform, false); who[i] = (on >= 0 ? path[on] + "/" : "") + g.name;
             var mesh = Shape(s, d, b); var mat = Look(s.mats[d.mat], d, s.@long, tex); AssetDatabase.AddObjectToAsset(mesh, ctl); AssetDatabase.AddObjectToAsset(mat, ctl); g.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.sortingOrder = d.order; r.enabled = d.shown; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; r.allowOcclusionWhenDynamic = false;
             if (d.kind == "part" || i == 0) { bind.Add(EditorCurveBinding.FloatCurve(who[i], R, "material._Clock")); line.Add(AnimationCurve.Linear(0, 0, s.@long, s.@long)); }
@@ -131,7 +142,7 @@ public static class TBRBGreenBuilder
     /// everything in dir (abbeyroad01/green), under the set. Returns how many
     public static int Add(string dir, Transform root, Pose panel, Func<string, string, Material> picture, Func<string, Transform, string, int, Vector3, float, float, float, Material, GameObject> quad)
     {
-        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 2", mark = Path.GetFullPath(dir + "/Built/made.txt");
+        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 3", mark = Path.GetFullPath(dir + "/Built/made.txt");
         var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); bool fresh = !File.Exists(mark) || File.ReadAllText(mark) != stamp || file.scenes.Any(s => !AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Built/" + s.name + ".prefab"));
         if (fresh)
         {
@@ -145,19 +156,19 @@ public static class TBRBGreenBuilder
                     ti.wrapMode = repeats.Contains(Path.GetFileName(p)) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp; if (AssetDatabase.WriteImportSettingsIfDirty(p)) ti.SaveAndReimport();
                 }
             } finally { AssetDatabase.StopAssetEditing(); }
-            foreach (var s in file.scenes) { TBRBWorldBuilder.Step("green screen " + s.name); Make(dir, s, b, f => AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f)); }
+            foreach (var s in file.scenes) { TBRBWorldBuilder.Step("green screen " + s.name); Make(dir, s, b, f => f == "@film" ? Screen_(dir + "/Built/film.renderTexture", 512, 512) : (Texture)AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f)); }
             AssetDatabase.SaveAssets(); File.WriteAllText(mark, stamp);
         }
         var home = new GameObject("Green screens").transform; home.SetParent(root, false); var green = home.gameObject.AddUdonSharpComponent<TBRBGreen>(); var far = new GameObject("Far below").transform; far.SetParent(home, false); far.position = new Vector3(0, Down, 0); far.rotation = Quaternion.identity;
         var all = file.scenes.Select(s => { var g = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Built/" + s.name + ".prefab")); g.transform.SetParent(far, false); g.SetActive(false); return g; }).ToArray();
-        string rp = dir + "/Built/screen.renderTexture"; var rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(rp); if (!rt) { rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { antiAliasing = 1, useMipMap = false, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; AssetDatabase.CreateAsset(rt, rp); }
-        var cam = new GameObject("Camera").AddComponent<Camera>(); cam.transform.SetParent(far, false); cam.fieldOfView = 30.23f; cam.nearClipPlane = .02f; cam.farClipPlane = 500; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.clear; cam.targetTexture = rt; cam.cullingMask = 1; cam.allowHDR = cam.allowMSAA = cam.useOcclusionCulling = false; cam.depth = -20; cam.gameObject.SetActive(false);
+        var rt = Screen_(dir + "/Built/screen.renderTexture", 1280, 720);
+        var cam = new GameObject("Camera"); cam.transform.SetParent(far, false); Eye(cam, rt, 30.23f, 500, Color.clear, -20); cam.SetActive(false);
         // the screen: a ball that is always round whoever looks
         var v = new List<Vector3>(); var t = new List<int>(); const int A = 24, B = 12; for (int j = 0; j <= B; j++) for (int i = 0; i <= A; i++) { float a = i * Mathf.PI * 2 / A, e = j * Mathf.PI / B; v.Add(new Vector3(Mathf.Sin(a) * Mathf.Sin(e), Mathf.Cos(e), Mathf.Cos(a) * Mathf.Sin(e))); }
         for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { int k = j * (A + 1) + i; t.AddRange(new[] { k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1 }); }
         var skyMat = TBRBWorldBuilder.Asset(dir + "/Built/sky.mat", "TBRB/Green Sky"); skyMat.SetTexture("_MainTex", rt); var sky = TBRBWorldBuilder.Put(Path.GetDirectoryName(dir).Replace('\\', '/'), home, "Green sky", v, v.Select(x => Vector2.zero).ToList(), t, v, null, skyMat); sky.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 900); sky.SetActive(false);
 
-        green.scenes = all; green.clips = all.Select(g => g.GetComponent<Animator>()).ToArray(); green.lengths = file.scenes.Select(s => s.@long).ToArray(); green.film = cam.gameObject; green.sky = sky;
+        green.scenes = all; green.clips = all.Select(g => g.GetComponent<Animator>()).ToArray(); green.lengths = file.scenes.Select(s => s.@long).ToArray(); green.film = cam; green.sky = sky;
         var set = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => !r.transform.IsChildOf(home) && !r.transform.IsChildOf(root.Find("Switches"))).ToArray(); var up = new HashSet<Renderer>(set.Where(r => root.InverseTransformPoint(r.bounds.max).x < -10.6f || r.transform.IsChildOf(root.Find("Back room"))));
         green.box = up.ToArray(); green.floors = set.Where(r => !up.Contains(r) && r.name.StartsWith("wood_floor")).ToArray(); green.walls = set.Where(r => !up.Contains(r) && Walls.Any(r.name.StartsWith)).ToArray();
         int c0 = 0; green.first = new int[6]; green.count = new int[6]; var order = new List<int>(); for (int i = 0; i < 6; i++) { green.first[i] = c0; green.count[i] = Favourites[i].Length; c0 += Favourites[i].Length; order.AddRange(Favourites[i].Select(n => Array.FindIndex(file.scenes, s => s.name == n) + 1)); } green.order = order.ToArray();
