@@ -59,6 +59,7 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 ## Way later: Quest
 The owner's plan, not started. PC stays the priority.
 - Two shaders: one that matches the game, and one like VRChat's Toon Standard that's just bright.
+- The bright one is `VRChat/Mobile/Toon Standard`, set up like the owner's own Quest avatar material: main colour white, vertex colour off, normal map off, culling Back, shading Realistic Soft, shadow boost 1, shadow tint 1, min brightness 0.1, limit brightness on.
 - Everything for Quest goes on a texture atlas and uses shared textures.
 
 ## Blender importer
