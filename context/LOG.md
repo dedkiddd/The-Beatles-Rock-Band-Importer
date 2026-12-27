@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `quest-avatars`): cloth without the guitars' shine
+- The Matcap version had one shine for all clothes and things, so a wool jacket got a varnished guitar's. Now it goes by the game's own numbers (shine x sharpness): satin, leather, guitars and headphones keep it, other cloth gets a matcap of its own with a tenth of the shine and softer shadows.
+- `TBRB > Less Shine on Cloth (Matcap)` changes one that's already made, in place. The user's own changes and the brightness stay.
+- The comparison picture turns the PC one round (the user's tip): a scene's sun usually shines on his back, so he looked much darker than he is.
+  Tested in Unity with John (5 outfits), all five side by side with the PC one. Not tested: making a new one from scratch with this, the headset.
+
 ## 2026-12-27, the other Claude (branch `quest-avatars`)
 - **Quest Version** (`TBRB > Quest Version`) replaces the Quest Materials window from `quest-shaders`: makes a second avatar with fewer triangles (`TBRBLowPoly.cs`), one texture sheet and 8 PhysBones at most. **Bright** and **Matcap** are two separate avatars you choose between. They were one avatar with a menu switch first, and the other one of us wanted them apart. Stage Lights is left out of the menu, but its parameter stays so PC and Quest keep in step.
   Tested in Unity with John (5 outfits): 86,010 to 60,204 triangles, 82 to 3 textures plus 2 matcaps (Bright) or 5 (Matcap), 49 to 6 materials. The saved controller, menu and PhysBones were read back. All five outfits were compared before and after outside Unity.
