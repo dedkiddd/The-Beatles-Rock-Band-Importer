@@ -33,6 +33,8 @@ Shader "TBRB/Set"
         _SlideTime ("Frames, seconds", Vector) = (20, 2, 0, 0)
         [Toggle(_MOVE)] _Move ("Pieces move (banners)", Float) = 0
         [NoScaleOffset] _MoveTex ("Movement", 2D) = "black" {}
+        [HideInInspector] _MoveStill ("", Float) = 0
+        [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0)
         [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
         [HideInInspector] _AirKind ("", Float) = 0
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
@@ -75,6 +77,7 @@ Shader "TBRB/Set"
             #pragma shader_feature_local _CUT
             #pragma shader_feature_local _SLIDE
             #pragma shader_feature_local _MOVE
+            #pragma shader_feature_local _LAMPS
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
@@ -84,6 +87,7 @@ Shader "TBRB/Set"
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
+            float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -116,11 +120,21 @@ Shader "TBRB/Set"
                 }
                 TBRBLight(s, V, L, col, diff, spec, rim);
             }
+            // a lamp the game moves along with the furniture: where it is now comes from TBRBRoom
+            void Moved(float which, inout float4 P, inout float4 C, float4 K)
+            {
+                float4 now = C; now.rgb = lerp(C.rgb, K.rgb, _UdonTBRBDark);
+            #if defined(_LAMPS)
+                if (which > 0.5 && _UdonTBRBRoom > 0.5) { float4 c = _UdonTBRBLampC[(int)(which - 0.5)]; P.xyz = _UdonTBRBLampP[(int)(which - 0.5)].xyz; now = float4(c.rgb * lerp(1, K.r / max(C.r, 1e-3), _UdonTBRBDark), c.w); }
+            #endif
+                C = now;
+            }
             void All(TBRBSurface s, float3 p, float3 V, bool pixel, out float3 diff, out float3 spec, out float3 rim)
             {
-                diff = 0; spec = 0; rim = 0;
-                One(s, p, V, _P0, lerp(_C0, _K0, _UdonTBRBDark), _D0, pixel, diff, spec, rim); One(s, p, V, _P1, lerp(_C1, _K1, _UdonTBRBDark), _D1, pixel, diff, spec, rim);
-                One(s, p, V, _P2, lerp(_C2, _K2, _UdonTBRBDark), _D2, pixel, diff, spec, rim); One(s, p, V, _P3, lerp(_C3, _K3, _UdonTBRBDark), _D3, pixel, diff, spec, rim);
+                diff = 0; spec = 0; rim = 0; float4 P0 = _P0, P1 = _P1, P2 = _P2, P3 = _P3, C0 = _C0, C1 = _C1, C2 = _C2, C3 = _C3;
+                Moved(_LampIx.x, P0, C0, _K0); Moved(_LampIx.y, P1, C1, _K1); Moved(_LampIx.z, P2, C2, _K2); Moved(_LampIx.w, P3, C3, _K3);
+                One(s, p, V, P0, C0, _D0, pixel, diff, spec, rim); One(s, p, V, P1, C1, _D1, pixel, diff, spec, rim);
+                One(s, p, V, P2, C2, _D2, pixel, diff, spec, rim); One(s, p, V, P3, C3, _D3, pixel, diff, spec, rim);
             }
             TBRBSurface Surface(float3 n)
             {
@@ -139,14 +153,14 @@ Shader "TBRB/Set"
                 v.uv.y -= lerp(tex2Dlod(_SlideTex, float4((sa + 0.5) / _SlideTime.x, sr, 0, 0)).r, tex2Dlod(_SlideTex, float4((fmod(sa + 1, _SlideTime.x) + 0.5) / _SlideTime.x, sr, 0, 0)).r, sf - sa);
             #endif
             #if defined(_MOVE)
-                float mh = _MoveTex_TexelSize.w, mf = frac(_Time.y * 30 / mh) * mh, ma = floor(mf); float4 row[3];
+                float mh = _MoveTex_TexelSize.w, mf = _MoveStill > 0.5 ? (_UdonTBRBRoom > 0.5 ? floor(_UdonTBRBRoom + 0.5) : _MoveStill) - 1 : frac(_Time.y * 30 / mh) * mh, ma = floor(mf); float4 row[3];      // banners shake, a studio's furniture stands where its layout has it
                 [unroll] for (int k = 0; k < 3; k++)
                 {
                     float mx = (floor(v.which.y + 0.5) * 3 + k + 0.5) * _MoveTex_TexelSize.x;
                     row[k] = lerp(tex2Dlod(_MoveTex, float4(mx, (ma + 0.5) / mh, 0, 0)), tex2Dlod(_MoveTex, float4(mx, (fmod(ma + 1, mh) + 0.5) / mh, 0, 0)), mf - ma);
                 }
                 v.vertex.xyz = float3(dot(row[0], float4(v.vertex.xyz, 1)), dot(row[1], float4(v.vertex.xyz, 1)), dot(row[2], float4(v.vertex.xyz, 1)));
-                v.normal = float3(dot(row[0].xyz, v.normal), dot(row[1].xyz, v.normal), dot(row[2].xyz, v.normal));
+                v.normal = float3(dot(row[0].xyz, v.normal), dot(row[1].xyz, v.normal), dot(row[2].xyz, v.normal)); v.tangent.xyz = float3(dot(row[0].xyz, v.tangent.xyz), dot(row[1].xyz, v.tangent.xyz), dot(row[2].xyz, v.tangent.xyz));
             #endif
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_Drift.xy * _Time.y); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);

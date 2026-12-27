@@ -2,7 +2,8 @@
 4 columns x 8 rows of 512 x 256. The order here is the order TBRBWorldShow.cs counts in.
 
   python make_panel.py                            the plain one in this repo (needs Pillow and the DejaVu fonts)
-  python make_panel.py <the game's ui folder> <picture>    the game's own menu look: its letters and its scalloped frames. Needs the
+  python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png
+  python make_panel.py <the game's ui folder> <picture> [room]    the game's own menu look: its letters and its scalloped frames. Needs the
                                                   .png files from that folder. They're the game's, so that picture isn't in the repo
 """
 import os
@@ -13,11 +14,14 @@ F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 SHARED, MINE = 'FOR EVERYONE', 'JUST FOR YOU'
 BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 'screaming'), SHARED), ('CLAP', ('press me', 'clapping'), SHARED), ('STAGE GEAR', ('out', 'put away'), SHARED),
            ('CROWD', ('shown', 'hidden'), MINE), ('CLOSE-UPS', ('3D', 'cards'), MINE), ('PICTURE', ('film', 'plain'), MINE), ('PICTURE', ('film', 'b&w TV', 'plain'), MINE), ('SMOKE', ('on', 'off'), MINE))
+# Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
+ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
+       [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
 def is_off(name, words, on):
-    return on > 0 and on == len(words) - 1 and name not in ('CLAP', 'MOOD')
+    return on > 0 and len(words) > 1 and on == len(words) - 1 and name not in ('CLAP', 'MOOD')
 
 
 # ---- the plain look
@@ -145,9 +149,14 @@ class Game:
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
+    room = sys.argv[-1] == 'room'; sys.argv = sys.argv[:-1] if room else sys.argv
+    if room:
+        to = to.replace('TBRBPanel', 'TBRBPanelRoom')
     if len(sys.argv) > 2:
         g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board = g.button, g.head, g.board
     cells = [button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()]
+    if room:
+        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; cells += [board()] * (32 - len(cells))
     out = Image.new('RGB', (2048, 2048), Game.BOARD if len(sys.argv) > 2 else BOARD)
     for n, c in enumerate(cells):
         out.paste(c.resize((512, 256), Image.LANCZOS), (n % 4 * 512, n // 4 * 256))
