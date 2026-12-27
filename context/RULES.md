@@ -6,7 +6,7 @@ From the owner (dedkiddd).
 - As close to the original game as possible. When in doubt, read the game's files and measure against screenshots. Don't guess.
 - Xbox 360 look first, PS3 look as an option.
 - New worlds are made from the game's files only, not from older fan versions.
-- Buttons: the game's menu frames round a flat card, the current setting underlined in gold. No gradients, flowers, sparkles, beads or pills. That look is approved, so keep it.
+- Buttons: the game's menu frames round a flat card, the current setting underlined in gold. No gradients, flowers, sparkles, beads or pills. That look is approved, so keep it. How to make them: [BUTTONS.md](BUTTONS.md).
 - Wii models only where asked for (the Cavern Premier kit).
 
 **Lag is the biggest worry**

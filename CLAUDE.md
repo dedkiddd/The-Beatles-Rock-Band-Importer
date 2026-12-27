@@ -14,6 +14,7 @@ Then only what your task needs:
 |---|---|
 | VRChat worlds | `docs/unity-worlds.md`, `context/UNITY.md` |
 | Green screens | `context/GREEN-SCREENS.md` |
+| Buttons, panels | `context/BUTTONS.md` |
 | Avatars | `docs/unity-avatars.md`, `context/GAME-FILES.md` |
 | Blender importer | the rest of `docs/`, `context/GAME-FILES.md` |
 | Garry's Mod | `docs/garrys-mod.md`, `context/GAME-FILES.md` |

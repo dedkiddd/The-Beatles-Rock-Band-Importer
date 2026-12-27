@@ -21,6 +21,7 @@ Things that cost time once already.
 - If a switch's default place changes in the builder, keep the old place in `Defaults[]`, or the builder thinks somebody dragged it there.
 - Invisible slopes over stairs must pass over the step edges, or players bounce.
 - `VRCConstraintSource` has to be made with its constructor, or it's wiped on save.
+- Animating only x, y and z of a material's colour sets w to 0, so it turns see-through. Give all four a curve.
 - Import kit clips with Resample Curves on, or Ringo's legs bend backwards.
 - Avatar layers: Write Defaults on everywhere, or VRCFury stops each upload to ask.
 - Don't add an AssetPostprocessor to someone's project. It re-imports every texture.
