@@ -91,7 +91,7 @@ for _n, _v in {'01': {'bits': (('sparkles', ('sparkles.part',), 4),), 'films': t
                          'beside': ('mic_budokan01', 'mic_budokan', 'paul', 'john', 4),
                          'shown': {'stage_curtain_render.mat': .4, 'wall_factory.mat': .45, 'wall_soldiers.mat': .5, 'wall_text.mat': .2},
                          'drop': GOBO + ('all.mat', 'earth.mat', 'explosion_anim.mat', 'fist01.mat', 'fist02.mat', 'flower.mat', 'light.mat', 'peace.mat', 'right.mat', 'soldier01.mat', 'stars.mat')},
-               '03': {'films': (('Flowers', ('flowers', ('flower02.part', 'flower01.part', 'light_projector.mesh'), 'render_cam.cam'), 40, None, 'flower_projection01.lit', 1, None),), 'swap': (('Plain', {}), ('Flowers', {})), 'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
+               '03': {'films': (('Flowers', ('flowers', ('flower02.part', 'flower01.part', 'light_projector.mesh'), 'render_cam.cam'), 40, None, 'flower_projection01.lit', 1, None),), 'swap': (('Plain', {}), ('Flowers', {}), ('Hula girls', {})), 'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
                       'drop': ('dancer.mat', 'light_projector.mat', 'rainbow.mat', 'renderlady.mat', 'renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat', 'stage_curtain_nopix.mat', 'render_curtain_nopix.mat')},
                '06': {'shown': {'clouds.mat': 1.0, 'zig_zags.mat': 1.0}, 'hide': ('curtain_render.mesh', 'curtain_mask.mesh'), 'pics': {'point_lines.mat': 'point_lines_spin.tex', 'dots.mat': 'dots_spin.tex', 'blocks.mat': 'blocks_spin.tex'},
                       'scroll': ('point_lines.mat', 'dots.mat', 'blocks.mat', 'clouds.mat', 'cloud_mask.mat', 'zig_zags.mat', 'zig_zag_mask.mat'), 'scroll_in': 'curtain_mat_spins.anim',
@@ -662,6 +662,8 @@ def export_world(root, venue, folder, log=print):
         ug.export_green(root, folder, None, log, (path, [((n, things, None), long, None) for n, things, long in V['bits']]), 'bits')
     if V.get('films'):
         _films(hx, V['films'], V.get('cues', ()), lit, U, D, path, folder, root, man, log, V)
+    if venue == 'performancespace03':
+        _hula(c, mi, hx, walk, root, folder, U, log)
     man['slideFrames'], man['slideSeconds'] = 20, 2.0; man['lookNames'] = [n for n, _ in V.get('swap', ())]
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
@@ -673,6 +675,36 @@ def export_world(root, venue, folder, log=print):
         venue, len(out), len(materials), len(tx.files), sum(p['tris'] for p in man['parts']), len(man['lamps']), ', '.join(sorted(set(skipped)))))
     return man, out, U
 
+
+
+def _hula(c, mi, hx, walk, root, folder, U, log):
+    """the flower stage's hula girls (hula01.trig): one filmed dancer on 72 cards along the curtains, three of them one behind the other in changing
+    colours. The song never switches them on. Writes dancers.json: for each colour a mesh (place, picture) and its colours over a loop"""
+    from . import unity_dancer, unity_green as ug
+    flip = unity_dancer.film(c, root, 'performancespace03', bytes(walk.b), os.path.join(folder, 'Textures', 'dancer.png'), log); out = []
+    if not flip:
+        return
+    chunks = {m[0]: m for m in hx['meshes']}
+    def shape(n):
+        g = ug.plain_mesh(chunks[n][1])
+        if g is None:
+            try:
+                d = mi.parse_mesh_entry(chunks[n][1], n); return [v['co'] for v in d['verts']], [(v['uv'][0], 1 - v['uv'][1]) for v in d['verts']], d['faces']
+            except Exception:
+                return shape(chunks[n][3]) if chunks[n][3] not in ('', n) else None
+        return g[0], g[2], g[4]
+    for mat in ('renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat'):
+        k = c._lk_mat(c.plain_mat(hx['mats'][mat])); uv = k['uv']; P, T, F = [], [], []
+        for n in sorted(chunks):
+            if not re.fullmatch(r'girl\d+\.mesh', n) or mat.encode() not in chunks[n][1]:
+                continue
+            W = hx['nodes'][n][1]; co, tx, fs = shape(n); a = len(P) // 3
+            for v, t in zip(co, tx):
+                P += U(W @ Vector([float(q) for q in v])); T += [round(float(t[0] * uv[0] + t[1] * uv[3] + uv[9]), 5), round(float(t[0] * uv[1] + t[1] * uv[4] + uv[10]), 5)]      # sized from the corner here: then each card shows just the whole of her
+            F += [int(i) + a for f in fs for i in f]
+        keys = next(x[3] for x in hx['propanims']['renderlady_back.anim'] if x[0] == mat and x[1] == 'color')       # 10 frames at one a beat
+        out.append({'name': mat[:-4], 'at': P, 'uv': T, 'tris': F, 'alpha': round(k['color'][3], 4), 'long': 10 * ug.BEAT, 'peak': round(keys[1][1] * ug.BEAT, 4), 'one': [round(x, 4) for x in keys[0][0][:3]], 'two': [round(x, 4) for x in keys[1][0][:3]]})
+    json.dump({'flip': flip, 'layers': out}, open(os.path.join(folder, 'dancers.json'), 'w')); log('  hula girls: %s cards' % ' + '.join(str(len(x['tris']) // 6) for x in out))
 
 
 def _sky(c, ti, walk, top, hx, mats, tex, U, D, rays, man, folder):
@@ -1259,19 +1291,26 @@ FILTERS = (('Abbey Film', 'abbey_color_film_vignette'), ('Black & White', 'abbey
            ('Old Film', 'film_sepia_inksat01'), ('Super 8', 'super_08_vignette'), ('16mm', 'film_16mm_ussr'), ('Rooftop', 'rooftop_film_16mm'), ('Shea', 'film_shea'), ('Cavern', 'film_cavern_vignette'), ('Lucy Blue', 'lucy_blue'),
            ('Lucy Pink', 'lucy_pink'), ('Lucy Orange', 'lucy_orange'), ('Lucy Green', 'lucy_green'), ('Purple', 'film_contrast_purple'), ('Walrus', 'bright_walrus'), ('Blue Blamo', 'film_blue_blamo'), ('Red Blamo', 'film_red_blamo'),
            ('Yellow Blamo', 'film_yellow_blamo'), ('Blue & Red', 'ProFilm_psychedelic_blue_red'), ('Negative', 'photo_negative'), ('Orange', 'negative_orange'), ('Photocopy', 'photocopy'), ('Night Copy', 'photocopycolor'),
-           ('Blue Copy', 'photocopy_blue'), ('Red Copy', 'photocopy_red'), ('Good Morning', 'good_morning_posterize'), ('Hall Of Time', 'h_o_t_film_01'), ('Kaleido', 'kaleido_a'), ('Kaleido 20', 'kaleido_e'))
+           ('Blue Copy', 'photocopy_blue'), ('Red Copy', 'photocopy_red'), ('Good Morning', 'good_morning_posterize'), ('Hall Of Time', 'h_o_t_film_01'), ('Kaleido', 'kaleido_a'), ('Kaleido 20', 'kaleido_e'),
+           # Come Together's own, in the order the song brings them
+           ('Ink', 'film_b+w_dark'), ('Sepia Ink', 'film_sepia_ink2'), ('Contrast', 'film_b+w_grainy_cometogether'), ('Color Split', 'film_sepia_ink_abberant'), ('Ripples', 'underwater_distortion_concentric02'), ('Crazy Ripples', 'underwater_distortion_crazy'))
+# these three move. In the song a ripple hits on the beat (82 a minute) and dies away into the ink look; the colours drift apart once, over 2.8 seconds: here there and back. (the look it goes to, how, seconds)
+MOVING = {'Color Split': ('Sepia Ink', 1, 5.6), 'Ripples': ('Ink', 2, .732), 'Crazy Ripples': ('Ink', 2, .732)}
 
 GRAINY = ('Abbey Film', 'Black & White', 'Bright B&W', 'Silver', 'Sepia', 'Old Film', 'Super 8', '16mm', 'Rooftop')      # the game puts grain on nearly all of them. The owner: only where it's meant to be film
 
 
 def post(c, root, venue, folder, man):
     """the venue's film looks: how much of each colour, and an offset, make each colour that comes out"""
-    pp, _ = c.post_effects(root); man['looks'] = []
+    pp, _ = c.post_effects(root); man['looks'] = []                    # _: the pictures some of them use
     if venue == 'abbeyroad01':                                         # the ones with a button: matrix rows, then steps, below, grain, dark edges
-        out = []
+        out = []; ti = c.milo_tool('texture_importer'); maps = []
         for show, n in FILTERS:
-            d = pp[n + '.pp']; x = d['xfm']; most = d['poster_max']
-            out.append(dict({'name': show, 'game': n, 'more': [d['poster'] if d['poster'] > 1 else 0, most if 0 < most < .999 else 1.01 if most > 0 else -1, d['noise'] if d['noise_map'] and show in GRAINY else 0, d['vignette']], 'edge': list(d['vignette_color'])[:4], 'kal': list(d['kaleido'])},
+            d = pp[n + '.pp']; x = d['xfm']; most = d['poster_max']; f = d['refract']; to, how, long = MOVING.get(show, (show, 0, 1)); pic = d['refract_map'] if how == 2 else ''
+            if pic and pic not in maps:
+                tex = _[pic]; tex = tex[:-4] if tex.endswith(b'\xad\xde\xad\xde') else tex; ua.Textures(os.path.join(folder, 'Textures'), print).write({pic: ti.parse_tex(tex, pic)}, pic); maps.append(pic)
+            out.append(dict({'name': show, 'game': n, 'more': [d['poster'] if d['poster'] > 1 else 0, most if 0 < most < .999 else 1.01 if most > 0 else -1, d['noise'] if d['noise_map'] and show in GRAINY else 0, d['vignette']], 'edge': list(d['vignette_color'][:4]), 'kal': list(d['kaleido']),
+                             'bend': [f[0], f[1], f[2], d['chroma'] / 1280] if how else [0, 1, 1, 0], 'map': os.path.splitext(pic)[0], 'to': [q for q, _ in FILTERS].index(to), 'how': how, 'long': long},
                             **{k: [round(x[j * 3 + i], 5) for j in range(4)] for i, k in enumerate('rgb')}))
         json.dump({'list': out}, open(os.path.join(folder, 'filters.json'), 'w'), default=float)
     for n in ('film_%s.pp' % venue, 'film_%s_bw.pp' % venue):

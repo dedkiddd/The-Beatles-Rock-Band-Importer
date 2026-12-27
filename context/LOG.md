@@ -3,6 +3,11 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-27, dedkiddd's Claude
+- **Come Together:** its stripes, spots and plain white as two more green screens, everybody turned to ink with them, and six of the song's screen effects as color filters. Read from the song's own file and compared with the owner's video.
+- **Green screens fixed:** Stripes 1 to 5, Indian 1 and 3 had the wrong colours (see GREEN-SCREENS, blend 5).
+- **Way out of a filter:** F, or holding jump. A sign over the buttons says so.
+- **The filmed dancer:** the woman in Something and the flower stage's hula girls. The song never switches the hula girls on, so nobody can compare those with a video.
+  Tested in Play mode: all of the above, 88 to 94 fps, the hold-jump way through its timer. Not tested: the F key, a real held jump, VR, a second player.
 - **Studio colors:** six looks on one button. Tested in Play mode: all of them, with a green screen, another layout and Revolution in between, 88 to 93 fps. Left out: three of the five colour presets, which only make the room darker.
 - **Upload prep:** world IDs put into the Shea, Rooftop and Cavern scenes. Sullivan, Shea, Rooftop and Cavern opened, played and every panel button pressed: no errors, 80 to 97 fps. Nothing was uploaded.
 - **Lights on people:** the other 29 green screens looked at one by one too.

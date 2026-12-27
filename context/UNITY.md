@@ -18,6 +18,7 @@ Unity 2022.3.22f1, built-in pipeline, linear colour, VRChat Worlds SDK with Udon
 | `TBRBWorldBuilder.cs` | builds scenes: set, crowd, colliders, probes, switches |
 | `TBRBShow.cs`, `TBRBButton.cs` | the panel in every world |
 | `TBRBRoom.cs` | Abbey Road's layouts, lamps, mixing desks |
+| `TBRBFilter`, `TBRBInk`, `TBRBDancer` | color filters, Come Together's ink, the filmed dancer |
 | `TBRBSky`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBLook` | sky and smoke, beams, flares, crowd, film colours |
 | `TBRBWorldShow.cs` | editor tools: test pictures and panels |
 

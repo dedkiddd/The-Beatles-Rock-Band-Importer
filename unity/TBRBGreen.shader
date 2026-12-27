@@ -12,20 +12,22 @@ Shader "TBRB/Green"
         _A0 ("", Vector) = (1,0,0,0) _A1 ("", Vector) = (0,1,0,0) _A2 ("", Vector) = (0,0,1,0) _AV ("", Vector) = (0,0,0,0)
         _Bend ("Second shape", Float) = 0 _Cut ("Cut at", Float) = 0 _Prelit ("Own corner colours", Float) = 0 _Wrap ("Picture repeats", Float) = 1
         _Clock ("Seconds", Float) = 0 _Long ("Loop", Float) = 10 _Force ("Pull a frame", Vector) = (0,0,0,0) _Part ("Particles, lined up, stretched by", Vector) = (0,0,0,0)
-        _Src ("", Float) = 5 _Dst ("", Float) = 10 _ZWrite ("", Float) = 0 _ZTest ("", Float) = 4 _Cull ("", Float) = 0
+        _Flip ("Filmed dancer: across, down, frames, a second", Vector) = (1,1,0,1)
+        _Src ("", Float) = 5 _Dst ("", Float) = 10 _Op ("", Float) = 0 _ZWrite ("", Float) = 0 _ZTest ("", Float) = 4 _Cull ("", Float) = 0
     }
     SubShader
     {
         Tags { "Queue"="Transparent" "IgnoreProjector"="True" }
         Pass
         {
-            Blend [_Src] [_Dst] ZWrite [_ZWrite] ZTest [_ZTest] Cull [_Cull] ColorMask RGB
+            Blend [_Src] [_Dst] BlendOp [_Op] ZWrite [_ZWrite] ZTest [_ZTest] Cull [_Cull] ColorMask RGB
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.5
             #include "UnityCG.cginc"
-            sampler2D _MainTex; float4 _Color, _Tint, _UV, _Move, _Ambient, _L0, _L1, _L2, _C0, _C1, _C2, _R0, _R1, _A0, _A1, _A2, _AV, _Force, _Part; float _Bend, _Cut, _Prelit, _Wrap, _Clock, _Long;
+            #include "TBRBDancer.cginc"
+            sampler2D _MainTex; float4 _Color, _Tint, _UV, _Move, _Ambient, _L0, _L1, _L2, _C0, _C1, _C2, _R0, _R1, _A0, _A1, _A2, _AV, _Force, _Part, _Flip; float _Bend, _Cut, _Prelit, _Wrap, _Clock, _Long;
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 a : TEXCOORD1, b : TEXCOORD2, c : TEXCOORD3, d : TEXCOORD4, e : TEXCOORD5, f : TEXCOORD6; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : TEXCOORD1; };
 
@@ -63,7 +65,7 @@ Shader "TBRB/Green"
             }
             float4 frag(v2f i) : SV_Target
             {
-                float2 uv = _Wrap > .5 ? i.uv : saturate(i.uv); float4 c = tex2D(_MainTex, float2(uv.x, 1 - uv.y)) * i.color;
+                float2 uv = _Wrap > .5 ? i.uv : saturate(i.uv); float4 c = (_Flip.z > .5 ? float4(.89, .859, .859, Dancer(_MainTex, i.uv, _Flip, _Time.y)) : tex2D(_MainTex, float2(uv.x, 1 - uv.y))) * i.color;
                 clip(c.a - _Cut); c.rgb = saturate(c.r * _A0.rgb + c.g * _A1.rgb + c.b * _A2.rgb + _AV.rgb); c.a = saturate(c.a); return c;
             }
             ENDCG

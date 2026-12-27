@@ -20,7 +20,7 @@ FILMED = .35                                                           # how bri
 ROOF = 1.1                                                            # brighter than this only burns out ordinary avatars
 SPOT = .55                                                             # the plain round spotlight's picture: as it is it's nearly twice white, and the band stands at its edge
 # the frame of the space's own character animation that each look's trigger plays (gobo_earth_on.trig, dots_spin.trig...), and how much of the projector's picture lands on them
-LOOKS = {'performancespace01': (None, None, (1, .5, .5, .5)), 'performancespace02': None, 'performancespace03': (None, None, (0, 0)),
+LOOKS = {'performancespace01': (None, None, (1, .5, .5, .5)), 'performancespace02': None, 'performancespace03': (None, None, (0, 0, 0)),
          'performancespace04': (None, None, (SPOT, .5, .5, .5)),
          'performancespace06': ('char_color.anim', (0, 40, 30, 10, 20, 50), (0,) * 6),
          # plain, Earth, Peace, Soldiers, Flowers, Fists, All right, Bombs, Factory, Marching. The pictures are mostly dark, and thrown from two lamps: their own colours, as they come out on the curtain
@@ -182,6 +182,10 @@ def export_people(root, folder, log=print):
                 s = green(c, os.path.join(at, f), f.split('.')[0], tmp, log)
                 if s:
                     sets.append(s)
+    room = next((s for s in sets if s['place'] == 'abbeyroad01'), None)
+    if room:                                                           # Come Together turns everybody to ink: what the light reaches is paper, the rest is black. That takes strong lamps and little else, and one from
+        # each side, or a face is all black from half the room (tried out on an avatar)
+        sets += [dict(room, place='green', look=n, dirs=room['dirs'][:3] + [-room['dirs'][0], room['dirs'][1] * 1.3, -room['dirs'][2]] + room['dirs'][6:], keys=[0, .16, .16, .16, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 0, 0, 0]) for n in ug.FADES]
     for s in sets:
         s['look'] = str(s['look']); log('%-22s %-16s %5.1f s %3d rows  %s' % (s['place'], s['look'], s['long'], len(s['keys']) // 13, ', '.join('%s (%s)' % (n[:-4], ' '.join('%.2f' % x for x in s['keys'][4 + 3 * i:7 + 3 * i])) for i, n in enumerate(s['lamps']))) + '  around (%s)' % ' '.join('%.2f' % x for x in s['keys'][1:4]))
     json.dump({'sets': sets}, open(os.path.join(folder, 'people.json'), 'w')); return sets

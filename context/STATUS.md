@@ -36,8 +36,10 @@ Free to take. Put your name in the table above first.
 
 ### Abbey Road, what's there
 - The studio with 11 layouts, the control room (mixer swaps, tape reels turn), the back room with every button, and the ashtray's smoke turning.
-- **Green screens:** all 39, with loops that close and birds and sun like the game's videos.
-- **Color filters:** 31 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Left out: gradient maps, bloom, trails and ripples.
+- **Green screens:** all 39 and Come Together's own two (41), with loops that close and birds and sun like the game's videos.
+- **Color filters:** 37 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Three of them move (Color Split, Ripples, Crazy Ripples). F takes a filter off from anywhere, and so does holding jump, for VR. A sign over the buttons says so (`TBRBSign.png`). Left out: gradient maps, bloom and trails.
+- **Come Together:** its stripes and spots come from `abbeyroad01wallfade`. While they're up, everybody and everything in the room turns to black ink and paper (`TBRBInk`), on any avatar. Pressing again gives the plain white one. In the control room you stay in colour.
+- **The filmed dancer:** the woman in Something's wall and the flower stage's hula girls (the FLOWERS button's third look). Danced and filmed ahead of time by `unity_dancer.py`, drawn by `TBRBDancer.cginc`.
 - **Empty box:** no props, green when no green screen is up, with its own panels. It stands above the studio, at y 100.
 - **Performance spaces:** 01, 02, 02rev (Revolution), 03, 04 and 06, stacked above the studio (y 200 to 700). There is no 05. Their looks change with a button for everyone. `TBRBPlaces` shows only the one you're in.
 - **What's in the performance spaces:** sparkles on 01's curtain, fog in 02 and 02rev, moving flowers in 03 (from Hello Goodbye), a spotlight for each Beatle in 02, nine pictures in Revolution's, and a button that puts the mics away. Curtains, mics and stands have no colliders, so every button can be reached. 03's main floor is .6 m under its stage, with two ramps up.
@@ -50,7 +52,7 @@ Free to take. Put your name in the table above first.
 
 ### Abbey Road, what's left, in order
 1. Uploading. All five scenes hold their world IDs and open as the right world in VRChat's panel (2026-12-27). The owner has to press OK on VRChat's copyright box himself.
-2. For a later update: the flower stage's hula girls and the dancing woman in Something (both need a filmed dancer), the band's spotlight in Lights.
+2. For a later update: the band's spotlight in Lights.
 
 Dropped by the owner: the band's own amps. Players bring their own as world drops.
 
