@@ -25,7 +25,7 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Cl
 - *For everyone* (synced): stage lights (the game's BRIGHT and SILHOUETTE presets, Sullivan only), the crowd's mood (the rooftop has Clap instead), and stage gear: the amps, mics and stands can be put away, so people can bring their own.
 - *Just for you*: the crowd on or off, close-ups in 3D or as cards, the film look, and smoke (smoke, haze and beams). A hidden crowd isn't drawn or filmed at all. Shea's painted stands stay, because they're part of the set.
 - Lights, mood, close-ups, film colours and haze are shader globals (`_UdonTBRBDark`, `_UdonTBRBMood`, `_UdonTBRBFlat`, `_UdonTBRBPlain`, `_UdonTBRBClear`), the rest are objects switched off.
-- `tools/make_panel.py` draws the picture. **TBRB > Worlds > Update The Buttons** swaps the panel in the open scene and touches nothing else.
+- `tools/make_panel.py` draws the picture. Give it the game's `ui` folder and it uses the game's own letters and menu frames: `python tools/make_panel.py <ui folder> <...>/TBRB Worlds/TBRBPanel.png`. That one is made of the game's art, so the repo only has the plain one. **TBRB > Worlds > Update The Buttons** swaps the panel in the open scene and touches nothing else.
 
 **Film looks.** The game's colour matrix for the venue, colour or black and white, as one full-screen draw that exists only while it's on (`TBRBLook.shader`). It isn't Unity's post-processing: the empty layer alone took 2 ms on an RX 550, and HDR 16 ms at 1440p. Nothing here needs HDR.
 
@@ -61,7 +61,7 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Cl
 - *Its projected lamps don't fade, and shine the same way everywhere*, like the sun: use the lamp's direction, not the line to the lamp. That's what makes the tall Vox white. In the shader this goes with "starts to fade" being as far as the range (`beam_full`).
 - *Meshes with "shadow" in the name can be real.* `stage_area_backwall_shadow` gives the back wall its round, dark edge. They're kept when their material has a picture.
 - *The stage floor's lamp* is about twice as wide and half as bright as its numbers say. Measured, not understood (`cones`).
-- *Smoke, dust and fog* are cards the shader moves by itself, as many as the file keeps alive (`_PUFF` in `TBRBSky.shader`). Each fades out before you're inside it. The beams have the game's fog picture drifting through them.
+- *Smoke, dust and fog* are cards the shader moves by itself, as many as the file keeps alive (`_PUFF` in `TBRBSky.shader`). Each fades out before you're inside it. The beams are soft and round, 0.72 times as wide as the file says (measured across them in two screenshots), and the game's fog picture decides where they're bright and how far they reach (`Smoky` in `TBRBBeam.shader`). They thin out for whoever stands in one.
 - *The wide lamp's haze* is a column like Shea's, 5 times weaker and half as long.
 - *Crowd*: 165 people. The game turns their lamps round with the camera: faces from the stage, shapes from the back. One light from the stage does both.
 - *The dying tube* on the stairs keeps the game's beat (56 frames).

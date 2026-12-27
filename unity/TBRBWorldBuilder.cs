@@ -41,7 +41,7 @@ public static class TBRBWorldBuilder
     public static Venue For(string venue)
     {
         if (venue == "shea") return new Venue { spawn = new Vector3(0, -1.55f, 24), eye = new Vector3(0, .1f, 28), eyeTurn = -4, switches = Defaults[2], beams = 2.65f };
-        if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .68f, smoky = true };
+        if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .83f, smoky = true };
         if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3], face = 90 };
         return new Venue { spawn = new Vector3(0, .05f, 8.2f), eye = new Vector3(0, 1.6f, 9.5f), eyeTurn = 3, switches = Defaults[0] };
     }
@@ -289,20 +289,20 @@ public static class TBRBWorldBuilder
             var tint = kind.Key == "spot_lens01" ? new Color32(255, 237, 194, 255) : new Color32(255, 255, 255, 255);
             Put(dir, stage, kind.Key, v, uv, t, null, Enumerable.Repeat(tint, v.Count).ToArray(), m);
         }
-        var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>(); var bn = new List<Vector3>(); var bc = new List<Color32>(); const int N = 20;
+        var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>(); var bn = new List<Vector3>(); var bc = new List<Color32>(); var lamp = new List<Vector4>(); var way = new List<Vector4>(); const int N = 20;
         foreach (var l in man.lamps.Where(l => l.length > 0))
         {
-            var q = Quaternion.LookRotation(V(l.dir)); int b = bv.Count; float slope = (l.bottom - l.top) / l.length;
+            var q = Quaternion.LookRotation(V(l.dir)); int b = bv.Count; float slope = (l.bottom - l.top) / l.length, fat = venue.smoky ? 2.1f : 1;       // a soft edge needs room
             for (int i = 0; i <= N; i++)
             {
                 float a = i * Mathf.PI * 2 / N; var o = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
-                for (int e = 0; e < 2; e++) { bv.Add(V(l.pos) + V(l.dir) * l.offset + q * (o * (e == 0 ? l.top : l.bottom) + Vector3.forward * (e * l.length))); bn.Add(q * new Vector3(o.x, o.y, -slope).normalized); bu.Add(new Vector2(i / (float)N, e)); bc.Add(new Color(l.color[0] / 1.4f, l.color[1] / 1.4f, l.color[2] / 1.4f)); }
+                for (int e = 0; e < 2; e++) { bv.Add(V(l.pos) + V(l.dir) * l.offset + q * (o * (e == 0 ? l.top : l.bottom) * fat + Vector3.forward * (e * l.length))); lamp.Add((Vector4)(V(l.pos) + V(l.dir) * l.offset) + new Vector4(0, 0, 0, l.top)); way.Add((Vector4)(V(l.dir) * l.length) + new Vector4(0, 0, 0, slope)); bn.Add(q * new Vector3(o.x, o.y, -slope * fat).normalized); bu.Add(new Vector2(i / (float)N, e)); bc.Add(new Color(l.color[0] / 1.4f, l.color[1] / 1.4f, l.color[2] / 1.4f)); }
                 if (i < N) { int k = b + i * 2; bt.AddRange(new[] { k, k + 1, k + 2, k + 2, k + 1, k + 3 }); }
             }
         }
         if (bv.Count == 0) return; var beam = Asset(dir + "/Materials/beams.mat", "TBRB/Beam"); InAir(beam, man, stage.localToWorldMatrix);
         if (venue.beams > 0) { beam.SetVector("_Tint", new Vector4(1, 1, 1, venue.beams)); beam.SetFloat("_Measured", venue.smoky ? 2 : 1); if (venue.smoky) beam.SetTexture("_Fog", Tex(dir, man.fog)); }
-        Put(dir, stage, "beams", bv, bu, bt, bn, bc.ToArray(), beam);
+        var made = Put(dir, stage, "beams", bv, bu, bt, bn, bc.ToArray(), beam).GetComponent<MeshFilter>().sharedMesh; if (venue.smoky) { made.SetUVs(1, lamp); made.SetUVs(2, way); EditorUtility.SetDirty(made); }
     }
 
     // glows that always face you, and the cameras going off in the crowd: see TBRBFlare.shader. One draw call each
