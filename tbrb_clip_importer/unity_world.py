@@ -51,6 +51,8 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                                 (('c_applause_01', 'c_applause_02', 'c_applause_01*1.12'), ('c_applause_02', 'c_applause_03', 'c_applause_02'))),
                       # sun through the clouds: (middle, ring, lowest, highest) in metres. Sizes, lives and how many are the file's
                       'rays': ((51.3, 0, 17.9), 175, 6, 46)},
+          # first try, not checked against the game yet
+          'abbeyroad01': {'room': lambda chain, x: 'Studio', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True},
           # every shot fills the room with a crowd list of its own, over the same floor. crowd_main is the one that covers all of it
           'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True, 'level': True, 'wide': 10.0,
                      # its wide lamp: how bright, and how much of its length shows. And a lamp whose cone is wider and weaker than its numbers say
@@ -205,6 +207,8 @@ def export_world(root, venue, folder, log=print):
     mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     V = VENUES.get(venue, {'room': lambda chain, x: 'Stage'})
     path = os.path.join(root, 'world', venue, 'gen', venue + '.milo_xbox')
+    if not os.path.exists(path):                                       # Abbey Road and the performance spaces live one folder down
+        path = os.path.join(root, 'world', 'dreamscape', venue, 'gen', venue + '.milo_xbox')
     hx = c.read_milo_set(path)
     os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
     coll = bpy.data.collections.new(venue); bpy.context.scene.collection.children.link(coll)
