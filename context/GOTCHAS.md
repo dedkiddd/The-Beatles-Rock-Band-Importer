@@ -27,10 +27,15 @@ Things that cost time once already.
 - Don't add an AssetPostprocessor to someone's project. It re-imports every texture.
 - Look at a picture as well as the numbers. A test once said "0.0 mm off" while the legs were backwards.
 
-- Anything more than 1000 m away is past the players' view and costs nothing to draw. The empty box is at x 1500. A full-screen card or dome needs bounds that reach that far, but not down to the green screens' cameras at y -3000.
+- **Players slide sideways when they stand far from the middle of the world**, without touching anything: 3 mm a second at 100 m, 6 at 200 m, a lot more at 1500 m. Height is held by the floor. So put extra places **above** each other (Abbey Road's are at y 100 to 700), never beside. A full-screen card or dome needs bounds that reach that far, but not down to the green screens' cameras at y -3000.
+- The syntax check in the sandbox doesn't know types. After sending scripts, check `Library/ScriptAssemblies/Assembly-CSharp-Editor.dll` is newer than your files. If not, look for `error CS` in Editor.log. Otherwise the build quietly runs the old scripts.
+- The game lights a thing at its corners unless it has a normal map. Only lamps that **throw a picture** are per pixel on it (`mixed` in the manifest, `_MIXED` in `TBRBSet`). Doing everything per pixel puts round spots on big curtains.
+- A performance space's looks are more than a picture. Their triggers (`gobo_earth.trig`...) also swap the lights (`environment.anim`), recolour the ordinary lamps (`pointlight_color.anim`) and aim **three** projectors (`light_trans01.anim`). A lamp can take its colour from another one (`owner`).
+- A tiny camera that films a flat scene has to look down on it (`LookRotation(down, forward)`). The game's film scenes lie flat.
 - A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
 
 **Rebuilding**
-- The owner sets things by hand, like the back room's floor tiling (2 x 1). Put it in the builder too, or the next build undoes it.
+- The owner sets things by hand. The builder keeps what's changed on a set's **materials** (it compares with `_made~`, a copy from the last build). Anything else, like moved objects or removed colliders, still has to go in the builder.
+- The control room's window and mixer have no colliders on purpose. The owner asked.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.

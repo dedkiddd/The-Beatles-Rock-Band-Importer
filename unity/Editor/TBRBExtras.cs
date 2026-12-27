@@ -1,4 +1,4 @@
-// Abbey Road's extras: the colour filters, the mirror's buttons, the empty box to record in, the ways there and back, and what goes round
+// Abbey Road's extras: the colour filters, the mirror's buttons, the empty box to record in, the performance spaces, the ways there and back, and what goes round
 // (the tape machine's reels, the ashtray's smoke). Called by TBRBWorldShow after the panels are up.
 #if UDONSHARP
 using System;
@@ -13,10 +13,25 @@ public static class TBRBExtras
 {
     [Serializable] class One { public string name, game; public float[] r, g, b, more, edge, kal; }
     [Serializable] class All { public One[] list; }
+    [Serializable] class Shot { public string cat; public float seconds, aFov, bFov; public float[] aPos, aWay, aUp, bPos, bWay, bUp; }
+    [Serializable] class Shots { public Shot[] shots; }
+    [Serializable] class Layouts { public Shots[] layouts; }
     static readonly string[] Favourites = { "Black & White", "Sepia", "Super 8", "Negative", "Red Copy", "Kaleido" };       // the order of their pictures
-    /// the empty box stands far off to the side, past what anybody in the studio can see: its middle on the floor, half its width, its height
-    public static readonly Vector3 Box = new Vector3(1500, 0, 0); public const float Half = 8, High = 6.5f;
+    /// the empty box and the performance spaces hang over the studio, 100 m apart, and TBRBPlaces shows only the one you're in. Over it, not beside it: away from the middle
+    /// of the world people creep sideways while they stand still (measured: 3 mm a second at 100 m, 6 at 200). Upwards the floor stops that. Box: its middle on the floor, half its width, its height
+    public static readonly Vector3 Box = new Vector3(0, 100, 0); public const float Half = 8, High = 6.5f;
     const float Wall = -23.17f, Eye = 5.05f, Step = .42f;               // the back room's end wall, and how high the buttons hang
+
+    class Place { public string name, show; public Vector3 at, spawn, low, high; public int cell; }       // cell: where its looks' pictures start
+    static readonly Place[] Spaces =
+    {
+        new Place { name = "performancespace01", show = "the sparkly curtain", at = new Vector3(0, 200, 0), spawn = new Vector3(0, .05f, 3.4f), low = new Vector3(-6.4f, 0, -5), high = new Vector3(6.4f, 0, 6.6f), cell = 8 },
+        new Place { name = "performancespace06", show = "the color curtains", at = new Vector3(0, 300, 0), spawn = new Vector3(0, .05f, 3.4f), low = new Vector3(-6.4f, 0, -5), high = new Vector3(6.4f, 0, 6.6f), cell = 12 },
+        new Place { name = "performancespace04", show = "Union Jack", at = new Vector3(0, 400, 0), spawn = new Vector3(0, -.4f, 7), low = new Vector3(-12, -.45f, -7.5f), high = new Vector3(12, -.45f, 13), cell = 8 },
+        new Place { name = "performancespace02", show = "the dark stage", at = new Vector3(0, 500, 0), spawn = new Vector3(0, .05f, 7.5f), low = new Vector3(-7.2f, 0, -3.2f), high = new Vector3(7.2f, 0, 13), cell = 8 },
+        new Place { name = "performancespace03", show = "the flower stage", at = new Vector3(0, 600, 0), spawn = new Vector3(0, .05f, 4), low = new Vector3(-5.8f, -.02f, -3.1f), high = new Vector3(5.8f, -.02f, 5.4f), cell = 8 },
+        new Place { name = "performancespace02rev", show = "Revolution", at = new Vector3(0, 700, 0), spawn = new Vector3(0, .05f, 7.5f), low = new Vector3(-7.2f, 0, -3.2f), high = new Vector3(7.2f, 0, 13), cell = 18 },
+    };
 
     static Vector4 V(float[] a) { return new Vector4(a[0], a[1], a[2], a[3]); }
 
@@ -38,7 +53,7 @@ public static class TBRBExtras
         {
             var list = JsonUtility.FromJson<All>(File.ReadAllText(file)).list; filters = list.Length; var home = new GameObject("Filters").transform; home.SetParent(root, false); var f = home.gameObject.AddUdonSharpComponent<TBRBFilter>();
             var card = TBRBWorldBuilder.Put(dir, home, "Filter card", new List<Vector3> { new Vector3(-.5f, -.5f), new Vector3(.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f) }, new List<Vector2> { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }, new List<int> { 0, 2, 1, 1, 2, 3 }, null, null, TBRBWorldBuilder.Asset(dir + "/Materials/filter.mat", "TBRB/Filter"));
-            card.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = -1; card.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(6000, 1000, 1000)); card.SetActive(false); f.screen = card.GetComponent<MeshRenderer>(); f.count = list.Length;
+            card.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = -1; card.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(1000, 3000, 1000)); card.SetActive(false); f.screen = card.GetComponent<MeshRenderer>(); f.count = list.Length;
             f.red = list.Select(x => V(x.r)).ToArray(); f.green = list.Select(x => V(x.g)).ToArray(); f.blue = list.Select(x => V(x.b)).ToArray(); f.more = list.Select(x => V(x.more)).ToArray(); f.edge = list.Select(x => V(x.edge)).ToArray(); f.kaleido = list.Select(x => V(x.kal)).ToArray();
             f.favourites = Favourites.Select(n => Array.FindIndex(list, x => x.name == n) + 1).ToArray(); var names = new List<GameObject>(); var pick = new List<GameObject>(); var picked = new List<GameObject>(); var on = new List<GameObject>(); var off = new List<GameObject>();
             foreach (var d in new[] { desk("Filter buttons", new Vector3(Wall, Eye, -5.75f), 270, .74f), desk("Filter buttons in the box", Box + new Vector3(1.1f, 1.5f, -Half + .03f), 180, .74f) })
@@ -74,21 +89,76 @@ public static class TBRBExtras
         foreach (var w in new[] { new[] { P(0, -.25f, 0), P(2 * H + 1, .5f, 2 * H + 1) }, new[] { P(0, High + .25f, 0), P(2 * H + 1, .5f, 2 * H + 1) }, new[] { P(H + .25f, High / 2, 0), P(.5f, High, 2 * H + 1) }, new[] { P(-H - .25f, High / 2, 0), P(.5f, High, 2 * H + 1) }, new[] { P(0, High / 2, H + .25f), P(2 * H + 1, High, .5f) }, new[] { P(0, High / 2, -H - .25f), P(2 * H + 1, High, .5f) } }) { var c = room.gameObject.AddComponent<BoxCollider>(); c.center = w[0]; c.size = w[1]; }
         var green = root.GetComponentInChildren<TBRBGreen>(true); if (green) { green.walls = green.walls.Concat(new[] { round }).ToArray(); green.floors = green.floors.Concat(new[] { under }).ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(green); }
 
-        // ---- there and back
+        // ---- the performance spaces, and the ways there and back
         var ways = new GameObject("Ways").transform; ways.SetParent(root, false); Func<string, Vector3, float, Transform> spot = (name, at, yaw) => { var t = new GameObject(name).transform; t.SetParent(ways, false); t.localPosition = at; t.localRotation = Quaternion.Euler(0, yaw, 0); return t; };
-        var inBox = spot("In the box", Box + new Vector3(0, .05f, -Half + 3.2f), 180); var back = spot("Back room", new Vector3(-21.4f, 3.58f, -4.26f), 90);
-        Action<Transform, string, int, Transform> way = (home, name, cell, to) =>
+        var signs = picture("TBRBPanelPlaces", "Panel places"); var back = spot("Back room", new Vector3(-21.4f, 3.58f, -4.26f), 90); var hold = new GameObject("Places").transform; hold.SetParent(root, false); var places = hold.gameObject.AddUdonSharpComponent<TBRBPlaces>();
+        Func<GameObject, int, bool, GameObject> sign = (g, cell, on) => { var q = quad(dir, g.transform, "Places " + cell, cell, Vector3.zero, .4f, .2f, 1, signs); q.SetActive(on); return q; };
+        Func<Transform, string, int, float, float, Transform, GameObject> way = (home, name, cell, x, y, to) =>
         {
-            var g = new GameObject("Button " + name); g.transform.SetParent(home, false); g.transform.localPosition = new Vector3(0, -.065f, 0); var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true; face(g, cell, true);
-            var u = g.AddUdonSharpComponent<TBRBWay>(); u.to = to; u.onTouch = false; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = name;
+            var g = new GameObject("Button " + name); g.transform.SetParent(home, false); g.transform.localPosition = new Vector3(x * Step, y, 0); var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true; sign(g, cell, true);
+            var u = g.AddUdonSharpComponent<TBRBWay>(); u.to = to; u.onTouch = false; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = name; return g;
         };
-        foreach (var p in new[] { new { name = "To the empty box", at = new Vector3(Wall, Eye, -3.9f), yaw = 270f, cell = 26, to = inBox }, new { name = "Go back to Abbey Road", at = Box + new Vector3(-2.6f, 1.5f, -Half + .03f), yaw = 180f, cell = 27, to = back } })
+        var wall = desk("Places buttons", new Vector3(Wall, Eye, -3.77f), 270, .74f); quad(dir, wall, "Places board", 31, new Vector3(0, 0, .012f), 4 * Step + .06f, .66f, 1, signs); quad(dir, wall, "Places head", 30, new Vector3(0, .283f, 0), .4f, .06f, .3f, signs);
+        // ---- the game's camera: its switch hangs in every place
+        var director = new GameObject("Director").transform; director.SetParent(root, false); var film_ = director.gameObject.AddUdonSharpComponent<TBRBDirector>(); var onFaces = new List<GameObject>(); var offFaces = new List<GameObject>();
+        Action<Transform, float, float> film = (home, x, y) => { var g = button(home, "The game's camera (B switches the view)", x, y, film_, "Switch"); onFaces.Add(sign(g, 26, false)); offFaces.Add(sign(g, 27, true)); };
+        var cam = desk("Camera buttons", new Vector3(-17.98f, Eye, -7.27f), 180, .74f); quad(dir, cam, "Places board camera", 31, new Vector3(0, -.04f, .012f), 2 * Step + .06f, .36f, 1, signs); quad(dir, cam, "Places head camera", 29, new Vector3(0, .1f, 0), .4f, .06f, .3f, signs); film(cam, -.5f, -.065f); sign(button(cam, "Another shot", .5f, -.065f, film_, "Cut"), 28, true);
+        var shotLists = new List<Shots>(); var shotAt = new List<Vector3>(); Func<string, Layouts> shotsOf = d => { var f = Path.GetFullPath(d + "/shots.json"); return File.Exists(f) ? JsonUtility.FromJson<Layouts>(File.ReadAllText(f)) : null; }; var ours = shotsOf(dir); int layouts = b.man.layouts;
+        for (int i = 0; i < layouts; i++) { shotLists.Add(ours == null ? null : ours.layouts[i]); shotAt.Add(Vector3.zero); }
+        var borrowed = shotsOf(dir + "/spaces/performancespace01"); shotLists.Add(borrowed == null ? null : borrowed.layouts[1]); shotAt.Add(Box);      // the empty box has no shots of its own
+        var roots = new List<GameObject> { room.gameObject }; var middles = new List<Vector3> { Box }; var counts = new List<int> { 1 }; var things = new List<GameObject>(); var thingPlace = new List<int>(); var thingLook = new List<int>(); var faces = new List<GameObject>(); var facePlace = new List<int>(); var faceLook = new List<int>();
+        var sided = new List<bool>(); var dots = new List<Vector4>(); var lit = new List<Material>(); var litPlace = new List<int>(); var litSlot = new List<int>(); var lampFrom = new List<int> { -1 }; var P4 = new List<Vector4>(); var C4 = new List<Vector4>(); var D4 = new List<Vector4>(); var X4 = new List<Vector4>(); var Y4 = new List<Vector4>(); var T4 = new List<Texture>();
+        var inBox = spot("In the box", Box + new Vector3(0, .05f, -Half + 3.2f), 180); way(wall, "To the empty box", 0, -1.5f, .145f, inBox); var boxBack = desk("Back button in the box", Box + new Vector3(-2.6f, 1.5f, -Half + .03f), 180, .74f); quad(dir, boxBack, "Places board one", 31, new Vector3(0, 0, .012f), Step + .06f, .26f, 1, signs); way(boxBack, "Go back to Abbey Road", 7, 0, 0, back);
+        for (int n = 0; n < Spaces.Length; n++)
         {
-            var d = desk("Places", p.at, p.yaw, .74f); quad(dir, d, "More board one", 31, new Vector3(0, -.04f, .012f), Step + .06f, .36f, 1, more); quad(dir, d, "More places", 30, new Vector3(0, .1f, 0), .4f, .06f, .3f, more); way(d, p.name, p.cell, p.to);
+            var v = Spaces[n]; string at = dir + "/spaces/" + v.name; if (!File.Exists(Path.GetFullPath(at + "/manifest.json"))) continue; var s = TBRBWorldBuilder.Space(at, hold, v.at); var man = s.man; int k = roots.Count; roots.Add(s.root.gameObject); middles.Add(v.at); int n_ = Mathf.Max(1, man.lookNames == null ? 1 : man.lookNames.Length); counts.Add(n_);
+            // the floor under it and the sides stay, whoever is there: you arrive before it does
+            var solid = new GameObject("Sides of " + v.show + " (invisible)"); solid.transform.SetParent(ways, false); solid.transform.localPosition = v.at; Vector3 lo = v.low, hi = v.high, c0 = (lo + hi) / 2, w0 = hi - lo;
+            foreach (var w in new[] { new[] { P(c0.x, lo.y - .25f, c0.z), P(w0.x + 1, .5f, w0.z + 1) }, new[] { P(lo.x - .25f, lo.y + 4, c0.z), P(.5f, 9, w0.z + 1) }, new[] { P(hi.x + .25f, lo.y + 4, c0.z), P(.5f, 9, w0.z + 1) }, new[] { P(c0.x, lo.y + 4, lo.z - .25f), P(w0.x + 1, 9, .5f) }, new[] { P(c0.x, lo.y + 4, hi.z + .25f), P(w0.x + 1, 9, .5f) } }) { var c = solid.AddComponent<BoxCollider>(); c.center = w[0]; c.size = w[1]; }
+            var there = shotsOf(at); shotLists.Add(there == null ? null : there.layouts[1]); shotAt.Add(v.at);
+            way(wall, "To " + v.show, n + 1, n < 3 ? n - .5f : n - 4, n < 3 ? .145f : -.165f, spot("In " + v.show, v.at + v.spawn, 180));
+            var d = desk("Buttons", v.at + new Vector3(0, v.low.y + 1.5f, v.high.z - .12f), 0, .74f); d.SetParent(s.root, true); bool two = n_ > 1; quad(dir, d, two ? "Places board three" : "Places board two", 31, new Vector3(0, 0, .012f), (two ? 3 : 2) * Step + .06f, .26f, 1, signs); way(d, "Go back to Abbey Road", 7, two ? 1 : .5f, 0, back); film(d, two ? -1 : -.5f, 0);
+            if (two)
+            {
+                var g = new GameObject("Button Another look"); g.transform.SetParent(d, false); g.transform.localPosition = Vector3.zero; var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true; var u = g.AddUdonSharpComponent<TBRBButton>(); u.show = places; u.press = "Look" + k; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = "Another look";
+                for (int i = 0; i < n_; i++) { faces.Add(sign(g, v.cell + i, i == 0)); facePlace.Add(k); faceLook.Add(i); }
+                foreach (Transform t in s.root) if (t.name.StartsWith("Look ")) { things.Add(t.gameObject); thingPlace.Add(k); thingLook.Add(t.name[5] - '0'); t.gameObject.SetActive(false); }
+            }
+            lampFrom.Add(man.films != null && man.films.Length > 0 ? P4.Count / 3 : -1); if (man.films == null || man.films.Length == 0) continue;
+            // the lamp that throws a picture: as it is, and then once for each picture
+            var rt = TBRBGreenBuilder.Small(at + "/Built.renderTexture"); var films = TBRBGreenBuilder.Films(at, s.root, rt, man.films[0].lens); TBRBWorldBuilder.GLight plain = null;
+            foreach (var g in man.materials) for (int i = 0; i < g.lights.Length && i < 4; i++) if (g.lights[i].type == 3) { var m = AssetDatabase.LoadAssetAtPath<Material>(at + "/Materials/" + g.name + ".mat"); if (!m) continue; plain = g.lights[i]; lit.Add(m); litPlace.Add(k); litSlot.Add(i); bool wide = man.films[0].sides != null && man.films[0].sides.Length == 2; sided.Add(wide); if (wide) { m.EnableKeyword("_THIRD"); m.SetFloat("_Third", 1); m.SetVector("_P3", new Vector4(0, 0, 0, -1)); m.SetVector("_P4", new Vector4(0, 0, 0, -1)); EditorUtility.SetDirty(m); } }
+            Action<float[], float[], float[], float[], float[], float, float, float, float, Texture> lamp = (pos, col, way_, right, up, range, fall, top, bottom, tex) =>
+            {
+                Vector4 p = s.root.TransformPoint(TBRBWorldBuilder.V(pos)), d_ = s.root.TransformDirection(TBRBWorldBuilder.V(way_)).normalized, x = s.root.TransformDirection(TBRBWorldBuilder.V(right)).normalized, y = s.root.TransformDirection(TBRBWorldBuilder.V(up)).normalized; p.w = 3; d_.w = fall; x.w = top; y.w = bottom;
+                P4.Add(p); C4.Add(new Vector4(col[0], col[1], col[2], range)); D4.Add(d_); X4.Add(x); Y4.Add(y); T4.Add(tex);
+            };
+            // every look has room for three throwing lamps, one after the other, and the colours of two ordinary ones
+            Action none = () => { P4.Add(new Vector4(0, 0, 0, -1)); C4.Add(Vector4.zero); D4.Add(Vector4.zero); X4.Add(Vector4.zero); Y4.Add(Vector4.zero); T4.Add(null); };
+            Action<TBRBWorldBuilder.GLight> dot = l => dots.Add(l == null ? Vector4.zero : new Vector4(l.color[0], l.color[1], l.color[2], l.range));
+            lamp(plain.pos, plain.color, plain.dir, plain.right, plain.up, plain.range, plain.fall, plain.top, plain.bottom, AssetDatabase.LoadAssetAtPath<Texture2D>(at + "/Textures/" + plain.tex)); none(); none(); var usual = man.materials.First(g => g.lights.Any(l => l.type == 3)).lights.Where(l => l.type != 3).ToArray(); dot(usual.ElementAtOrDefault(0)); dot(usual.ElementAtOrDefault(1));
+            for (int i = 0; i < man.films.Length; i++) { var f = man.films[i]; lamp(f.pos, f.color, f.dir, f.right, f.up, f.range, f.fall, f.top, f.bottom, rt); for (int j = 0; j < 2; j++) if (f.sides != null && f.sides.Length == 2) { var o = f.sides[j]; lamp(o.pos, o.color, o.dir, o.right, o.up, o.range, o.fall, o.top, o.bottom, rt); } else none(); dot(f.points == null ? null : f.points.ElementAtOrDefault(0)); dot(f.points == null ? null : f.points.ElementAtOrDefault(1)); things.Add(films[f.scene]); thingPlace.Add(k); thingLook.Add(i + 1); }
+            foreach (Transform t in s.root) if (t.name.StartsWith("Look ")) foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true)) if (!r.sharedMaterial.GetTexture("_MainTex")) r.sharedMaterial.SetTexture("_MainTex", rt);
         }
+        foreach (var t in root.GetComponentsInChildren<Transform>(true).Where(t => t.position.y > 50 && t.position.y < 150 && (t.name.StartsWith("Filter buttons") || t.name.StartsWith("Green screen buttons") || t.name.StartsWith("Back button in"))).ToArray()) t.SetParent(room, true);      // the box's own panels come and go with it
+        film(room, 0, 0); var boxFilm = room.Cast<Transform>().Last(t => t.name.StartsWith("Button The game's camera")); boxFilm.localPosition = new Vector3(2.75f, 1.5f, -Half + .03f); boxFilm.localRotation = Quaternion.Euler(0, 180, 0); boxFilm.localScale = Vector3.one * .74f;
+        var picture_ = AssetDatabase.LoadAssetAtPath<RenderTexture>(dir + "/director.renderTexture"); if (!picture_) { picture_ = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 2, useMipMap = false }; AssetDatabase.CreateAsset(picture_, dir + "/director.renderTexture"); }
+        var eye = new GameObject("Eye"); eye.transform.SetParent(director, false); var lens = eye.AddComponent<Camera>(); lens.targetTexture = picture_; lens.nearClipPlane = .05f; lens.farClipPlane = 300; lens.clearFlags = CameraClearFlags.SolidColor; lens.backgroundColor = Color.black; lens.allowHDR = false; lens.depth = -5; lens.cullingMask = ~(1 << 4 | 1 << 5 | 1 << 10 | 1 << 12 | 1 << 19); eye.SetActive(false);      // you as others see you, not as you see yourself
+        var show = TBRBWorldBuilder.Asset(dir + "/Materials/director.mat", "TBRB/Director"); show.SetTexture("_MainTex", picture_); show.renderQueue = -1; var card_ = TBRBWorldBuilder.Put(dir, director, "Director card", new List<Vector3> { new Vector3(-.5f, -.5f), new Vector3(.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f) }, new List<Vector2> { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }, new List<int> { 0, 2, 1, 1, 2, 3 }, null, null, show);
+        card_.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(1000, 3000, 1000)); card_.layer = 4; card_.SetActive(false); film_.eye = lens; film_.card = card_; film_.places = places; film_.room = root.GetComponentInChildren<TBRBRoom>(true); film_.layouts = layouts; film_.onFaces = onFaces.ToArray(); film_.offFaces = offFaces.ToArray();
+        var from = new List<int>(); var many = new List<int>(); var A = new List<Vector3>(); var B_ = new List<Vector3>(); var qA = new List<Quaternion>(); var qB = new List<Quaternion>(); var fA = new List<float>(); var fB = new List<float>(); var secs = new List<float>();
+        for (int i = 0; i < shotLists.Count; i++)
+        {
+            from.Add(A.Count); if (shotLists[i] != null) foreach (var q in shotLists[i].shots) { A.Add(TBRBWorldBuilder.V(q.aPos) + shotAt[i]); B_.Add(TBRBWorldBuilder.V(q.bPos) + shotAt[i]); qA.Add(Quaternion.LookRotation(TBRBWorldBuilder.V(q.aWay), TBRBWorldBuilder.V(q.aUp))); qB.Add(Quaternion.LookRotation(TBRBWorldBuilder.V(q.bWay), TBRBWorldBuilder.V(q.bUp))); fA.Add(q.aFov); fB.Add(q.bFov); secs.Add(q.seconds); }
+            many.Add(A.Count - from[i]);
+        }
+        film_.from = from.ToArray(); film_.count = many.ToArray(); film_.atA = A.ToArray(); film_.atB = B_.ToArray(); film_.turnA = qA.ToArray(); film_.turnB = qB.ToArray(); film_.fovA = fA.ToArray(); film_.fovB = fB.ToArray(); film_.seconds = secs.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(film_); TBRBWorldBuilder.Log(A.Count + " camera shots");
+        var sky = root.GetComponentsInChildren<MeshRenderer>(true).First(r => r.name == "Green sky"); places.place = roots.ToArray(); places.middle = middles.ToArray(); places.looks = counts.ToArray(); places.look = new int[roots.Count]; places.dome = sky.sharedMaterial; places.home = root.Cast<Transform>().Where(t => t.name == "Studio" || t.name == "Back room").Select(t => t.gameObject).ToArray();
+        places.things = things.ToArray(); places.thingPlace = thingPlace.ToArray(); places.thingLook = thingLook.ToArray(); places.faces = faces.ToArray(); places.facePlace = facePlace.ToArray(); places.faceLook = faceLook.ToArray(); places.lit = lit.ToArray(); places.litPlace = litPlace.ToArray(); places.litSlot = litSlot.ToArray(); places.lampFrom = lampFrom.ToArray();
+        places.lampP = P4.ToArray(); places.lampC = C4.ToArray(); places.lampD = D4.ToArray(); places.lampX = X4.ToArray(); places.lampY = Y4.ToArray(); places.lampTex = T4.ToArray(); places.sided = sided.ToArray(); places.dots = dots.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(places); foreach (var g in roots) g.SetActive(false);
 
         // the back room's panels would hang in the sky, seen from the studio with a green screen up: they go when the control room does
-        if (green) { green.box = green.box.Concat(root.Cast<Transform>().SelectMany(t => t.name == "Green screens" ? t.Cast<Transform>() : new[] { t }).Where(t => t.position.x < -11 && (t.name.Contains("buttons") || t.name == "Switches" || t.name == "Places")).SelectMany(t => t.GetComponentsInChildren<MeshRenderer>(true)).Cast<Renderer>()).Distinct().ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(green); }
+        if (green) { green.box = green.box.Concat(root.Cast<Transform>().SelectMany(t => t.name == "Green screens" ? t.Cast<Transform>() : new[] { t }).Where(t => t.position.x < -11 && t.position.y < 50 && (t.name.Contains("buttons") || t.name == "Switches")).SelectMany(t => t.GetComponentsInChildren<MeshRenderer>(true)).Cast<Renderer>()).Distinct().ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(green); }
 
         // ---- what goes round: in the game's file the reels turn once in 100 frames and the smoke the other way in 200
         int spin = 0; Action<string, Vector3, Vector3, Vector3, float> turn = (name, a, c, axis, turns) =>
@@ -101,7 +171,7 @@ public static class TBRBExtras
         };
         turn("3mM23_reel_control_room", new Vector3(-13.4206f, 4.4463f, -6.0338f), new Vector3(-13.4247f, 4.4463f, -6.3518f), new Vector3(-.124f, .992f, .002f), -.3f);
         turn("ashtray_smoke", new Vector3(-3.2113f, .9218f, -1.8555f), new Vector3(-3.2113f, .9218f, -1.8555f), Vector3.up, .15f);
-        TBRBWorldBuilder.Log(filters + " filters, " + (glass.All(t => t) ? "mirror buttons" : "no mirror in the scene") + ", the empty box, " + spin + " things that go round");
+        TBRBWorldBuilder.Log(filters + " filters, " + (glass.All(t => t) ? "mirror buttons" : "no mirror in the scene") + ", " + roots.Count + " places, " + spin + " things that go round");
     }
 }
 #endif

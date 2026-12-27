@@ -102,6 +102,21 @@ public static class TBRBGreenBuilder
         rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { antiAliasing = 1, useMipMap = false, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; AssetDatabase.CreateAsset(rt, p); return rt;
     }
 
+    /// the pictures a performance space's lamps throw: each a little scene with a small camera of its own (dir/films.json)
+    public static Dictionary<string, GameObject> Films(string dir, Transform home, RenderTexture to, float lens)
+    {
+        var made = new Dictionary<string, GameObject>(); string json = Path.GetFullPath(dir + "/films.json"); if (!File.Exists(json)) return made; if (!AssetDatabase.IsValidFolder(dir + "/Built")) AssetDatabase.CreateFolder(dir, "Built");
+        var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); var b = File.ReadAllBytes(Path.GetFullPath(dir + "/films.bytes")); float x = 0;
+        foreach (var s in file.scenes)
+        {
+            var g = (GameObject)PrefabUtility.InstantiatePrefab(Make(dir, s, b, f => (Texture)AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f))); g.transform.SetParent(home, false); g.transform.position = new Vector3(home.position.x + x, Down - 1000, home.position.z); x += 60;
+            var eye = new GameObject("Eye"); eye.transform.SetParent(g.transform, false); eye.transform.localPosition = (Vector3)V(s.nodes[0].pos, 0, 3) + Vector3.up * 1.2f; eye.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);      // they lie flat, and are filmed from above
+            Eye(eye, to, lens, 40, Color.black, -22); g.SetActive(false); made[s.name] = g;
+        }
+        return made;
+    }
+    public static RenderTexture Small(string p) { return Screen_(p, 256, 256); }
+
     static GameObject Make(string dir, Scene_ s, byte[] b, Func<string, Texture> tex)
     {
         string at = dir + "/Built/" + s.name; AssetDatabase.DeleteAsset(at + ".controller"); var ctl = AnimatorController.CreateAnimatorControllerAtPath(at + ".controller"); var clip = new AnimationClip { name = "Loop", frameRate = 60 }; AssetDatabase.AddObjectToAsset(clip, ctl);
@@ -173,9 +188,9 @@ public static class TBRBGreenBuilder
         // the screen: a ball that is always round whoever looks
         var v = new List<Vector3>(); var t = new List<int>(); const int A = 24, B = 12; for (int j = 0; j <= B; j++) for (int i = 0; i <= A; i++) { float a = i * Mathf.PI * 2 / A, e = j * Mathf.PI / B; v.Add(new Vector3(Mathf.Sin(a) * Mathf.Sin(e), Mathf.Cos(e), Mathf.Cos(a) * Mathf.Sin(e))); }
         for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { int k = j * (A + 1) + i; t.AddRange(new[] { k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1 }); }
-        var skyMat = TBRBWorldBuilder.Asset(dir + "/Built/sky.mat", "TBRB/Green Sky"); skyMat.SetTexture("_MainTex", rt); var sky = TBRBWorldBuilder.Put(Path.GetDirectoryName(dir).Replace('\\', '/'), home, "Green sky", v, v.Select(x => Vector2.zero).ToList(), t, v, null, skyMat); sky.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(6000, 1000, 1000)); sky.SetActive(false); green.boxMiddle = new Vector4(TBRBExtras.Box.x, 1.6f, TBRBExtras.Box.z, 9);
+        var skyMat = TBRBWorldBuilder.Asset(dir + "/Built/sky.mat", "TBRB/Green Sky"); skyMat.SetTexture("_MainTex", rt); var sky = TBRBWorldBuilder.Put(Path.GetDirectoryName(dir).Replace('\\', '/'), home, "Green sky", v, v.Select(x => Vector2.zero).ToList(), t, v, null, skyMat); sky.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(1000, 3000, 1000)); sky.SetActive(false);
 
-        green.scenes = all; green.clips = all.Select(g => g.GetComponent<Animator>()).ToArray(); green.lengths = file.scenes.Select(s => s.@long).ToArray(); green.film = cam; green.sky = sky;
+        green.scenes = all; green.clips = all.Select(g => g.GetComponent<Animator>()).ToArray(); green.lengths = file.scenes.Select(s => s.@long).ToArray(); green.film = cam; green.sky = sky; green.boxFrom = 50;
         var set = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => !r.transform.IsChildOf(home) && !r.transform.IsChildOf(root.Find("Switches"))).ToArray(); var up = new HashSet<Renderer>(set.Where(r => root.InverseTransformPoint(r.bounds.max).x < -10.6f || r.transform.IsChildOf(root.Find("Back room"))));
         green.box = up.ToArray(); green.floors = set.Where(r => !up.Contains(r) && r.name.StartsWith("wood_floor")).ToArray(); green.walls = set.Where(r => !up.Contains(r) && Walls.Any(r.name.StartsWith)).ToArray();
         int c0 = 0; green.first = new int[6]; green.count = new int[6]; var order = new List<int>(); for (int i = 0; i < 6; i++) { green.first[i] = c0; green.count[i] = Favourites[i].Length; c0 += Favourites[i].Length; order.AddRange(Favourites[i].Select(n => Array.FindIndex(file.scenes, s => s.name == n) + 1)); } green.order = order.ToArray();

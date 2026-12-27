@@ -496,6 +496,15 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
     anims = {}
     for n, ks in hx['propanims'].items():
         anims[n] = [(what, prop, [(k if isinstance(k, (tuple, list, str, bool)) else (float(k),), f) for k, f in keys if k is not None], 'Step' in str(mode) or prop in ('showing', 'blend')) for what, prop, _, keys, mode in ks if keys]
+        # a picture's turn (in degrees here) and size come one number at a time: put together, they are the same thing as a MatAnim's
+        for mat in {x[0] for x in anims[n] if x[1] in ('tex_xfm yaw', 'tex_xfm x_scale', 'tex_xfm y_scale') and x[0] in hx['mats']}:
+            got = {x[1]: x for x in anims[n] if x[0] == mat}; k = c._lk_mat(c.plain_mat(hx['mats'][mat]))['uv']; was = (math.hypot(k[0], k[1]), math.hypot(k[3], k[4]))
+            yaw = got.get('tex_xfm yaw'); sx, sy = got.get('tex_xfm x_scale'), got.get('tex_xfm y_scale')
+            fs = sorted({f for x in (sx, sy) if x for _, f in x[2]}) or [0.0]; size = lambda x, i, f: value(x[2], f, False, lerp)[0] if x else was[i]
+            if yaw and (len({v for v, _ in yaw[2]}) > 1 or abs(yaw[2][0][0][0]) > .01):
+                anims[n].append((mat, 'tex turn', [((0.0, 0.0, math.radians(v[0])), f) for v, f in yaw[2]], yaw[3]))
+            if sx or sy or yaw:
+                anims[n].append((mat, 'tex scale', [((size(sx, 0, f), size(sy, 1, f), 1.0), f) for f in fs], False))
     owned = {}
     for e in ents:
         try:
@@ -817,7 +826,8 @@ def film(r, k, spans):
     r['tracks'] += tracks
 
 
-def export_green(root, folder, only=None, log=print):
+def export_green(root, folder, only=None, log=print, inner_of=None):
+    """inner_of: (a set's file, [(little scene inside it, seconds, [Play])]) makes just those, for the pictures its lamps throw"""
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
     tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; import tempfile
@@ -845,11 +855,18 @@ def export_green(root, folder, only=None, log=print):
                 k, _, _ = whole(f, (r['long'], [p] if p else None))
             film(r, k, [(t0 if j else 0, s['films'][j + 1][0] if j + 1 < len(s['films']) else r['long'])]); r['filmLens'] = round(s['lens'], 4)
         return r, s, unknown
-    for f in sorted(os.listdir(at)):
+    if inner_of:
+        inside = inner_scenes(bytes(c._SetMilo(c.milo_unpack(open(inner_of[0], 'rb').read())).b))
+        for n, long, plays in inner_of[1]:
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, n + '.milo_xbox'); body = inside[n]; open(f, 'wb').write((struct.pack('<5I', 0xCABEDEAF, 2064, 1, len(body), len(body))).ljust(2064, b'\0') + body)
+                r, s, unknown = whole(f, (long, plays)); out.append(r)
+            log('  %s: %d draws, %d tracks%s' % (n, len(r['draws']), len(r['tracks']), '. Not used: ' + ', '.join(sorted(unknown)) if unknown else ''))
+    for f in sorted(os.listdir(at)) if not inner_of else ():
         n = f.split('.')[0]
         if not f.endswith('.milo_xbox') or only and n not in only:
             continue
         r, s, unknown = whole(os.path.join(at, f)); out.append(r)
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
-    json.dump({'scenes': out}, open(os.path.join(folder, 'green.json'), 'w')); open(os.path.join(folder, 'green.bytes'), 'wb').write(blob)
+    nm = 'films' if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
     return out

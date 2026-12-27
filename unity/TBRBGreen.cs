@@ -21,11 +21,10 @@ public class TBRBGreen : UdonSharpBehaviour
     public int[] first, count;               // the favourites: where each one's versions are in "order"
     public int[] order;
     public GameObject[] names, pick, picked, offFaces, seeFaces;      // the buttons' faces, one panel after the other
-    public Vector4 middle = new Vector4(-2, 1.6f, -1, 9), boxMiddle;      // of the dome in a headset, and how wide: in the studio, and in the empty box far off to the side
-    public float boxFrom = 500;
+    public float boxFrom = 50;               // up here hang the empty box and the performance spaces
     bool _on, _far, _boxed = true, _vr, _climbs; int _last = -1; VRCPlayerApi _me;
 
-    void Start() { sky.GetComponent<MeshRenderer>().sharedMaterial.SetVector("_Middle", middle); _me = Networking.LocalPlayer; _vr = _me != null && _me.IsUserInVR(); _last = -1; Show(); }
+    void Start() { _me = Networking.LocalPlayer; _vr = _me != null && _me.IsUserInVR(); _last = -1; Show(); }
     public override void OnDeserialization() { Show(); }
 
     void Show()
@@ -44,14 +43,15 @@ public class TBRBGreen : UdonSharpBehaviour
     }
     void Update()
     {
-        if (up == 0 || !see || _me == null) return;
-        Vector3 p = _me.GetPosition(); bool away = p.x > boxFrom; if (away != _far) { _far = away; sky.GetComponent<MeshRenderer>().sharedMaterial.SetVector("_Middle", away ? boxMiddle : middle); }
+        if (_me == null) return;
+        Vector3 p = _me.GetPosition(); bool away = p.y > boxFrom; if (away != _far) { _far = away; Box(); }
+        if (up == 0 || !see) return;
         bool c = !away && p.x > boxEdge && p.y > stairs && _me.IsPlayerGrounded() || !away && _climbs && p.x > boxEdge && p.y > .15f;
         if (c != _climbs) { _climbs = c; Show(); } else if (_on) Box();
     }
     void Box()
     {
-        bool there = !_on || _me == null || _me.GetPosition().x < boxEdge; if (there == _boxed) return;
+        bool there = !_far && (!_on || _me == null || _me.GetPosition().x < boxEdge); if (there == _boxed) return;
         _boxed = there; for (int i = 0; i < box.Length; i++) box[i].enabled = there;
     }
     void Put(int n) { Networking.SetOwner(Networking.LocalPlayer, gameObject); up = n; RequestSerialization(); Show(); }

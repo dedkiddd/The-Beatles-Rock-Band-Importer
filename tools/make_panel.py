@@ -3,7 +3,7 @@
 
   python make_panel.py                            the plain one in this repo (needs Pillow and the DejaVu fonts)
   python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png ('green': its green screens', TBRBPanelGreen.png and 2;
-                                                  'looks' and 'more': its filters, mirror, mixer and places)
+                                                  'looks', 'more' and 'places': its filters, mirror, mixer and places)
   python make_panel.py <the game's ui folder> <picture> [room]    the game's own menu look: its letters and its scalloped frames. Needs the
                                                   .png files from that folder. They're the game's, so that picture isn't in the repo
 """
@@ -31,6 +31,9 @@ LOOKS = ('Abbey Film', 'Black & White', 'Bright B&W', 'Silver', 'Sepia', 'Old Fi
 NAMES = [('NONE', ('color filter',), -1, MINE)] + [(n.upper(), ('%d of %d' % (i + 1, len(LOOKS)),), 0, MINE) for i, n in enumerate(LOOKS)]
 MORE = [('PREVIOUS', ('color filter',), -1, MINE), ('NEXT', ('color filter',), -1, MINE), ('OFF', ('no filter',), -1, MINE), ('OFF', ('no filter',), 0, MINE)] + [(n, ('color filter',), on, MINE) for n in ('B&W', 'SEPIA', 'SUPER 8', 'NEGATIVE', 'RED COPY', 'KALEIDO') for on in (-1, 0)] + \
        [(n, (w,), on, MINE) for n, w in (('OFF', 'mirror'), ('LOW', 'people only'), ('MID', 'people only'), ('HIGH', 'everything')) for on in (-1, 0)] + [('MIXER', ('REDD', 'TG'), 0, SHARED), ('MIXER', ('REDD', 'TG'), 1, SHARED), ('EMPTY BOX', ('for recording',), -1, MINE), ('GO BACK', ('to the studio',), -1, MINE)]
+# TBRBPanelPlaces.png: where you can go, and the performance spaces' looks
+PLACES = [(n, (w,), -1, MINE) for n, w in (('EMPTY BOX', 'for recording'), ('SPARKLES', 'curtain'), ('PATTERNS', 'color curtains'), ('UNION JACK', 'flags'), ('DARK STAGE', 'with amps'), ('FLOWERS', 'stage'), ('REVOLUTION', 'stage'), ('GO BACK', 'to Abbey Road'))] + \
+         [(a, (w,), 0, SHARED) for a, ws in (('LAMP', ('plain', 'stripes', 'more stripes', 'rays')), ('CURTAIN', ('plain', 'lines', 'dots', 'blocks', 'clouds', 'zig zags')), ('PICTURE', ('none', 'earth', 'peace', 'soldiers', 'flowers', 'fists', 'all right', 'bombs'))) for w in ws]
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
@@ -175,7 +178,7 @@ def save(cells, to, game):
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
-    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'more') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
+    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'more', 'places') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
     if kind:
         to = to.replace('TBRBPanel', 'TBRBPanel' + kind.capitalize())
     game = len(sys.argv) > 2
@@ -186,6 +189,8 @@ if __name__ == '__main__':
         save(cells[:32], to, game); save(cells[32:], to.replace('.png', '2.png'), game)
     elif kind == 'looks':
         save([button(*x) for x in NAMES], to, game)
+    elif kind == 'places':
+        cells = [button(*x) for x in PLACES]; save(cells + [button('CAMERA', ('on', 'off'), i, MINE) for i in (0, 1)] + [button('CAMERA', ('next shot',), -1, MINE), head('B SWITCHES VIEW'), head('PLACES'), board()], to, game)
     elif kind == 'more':
         save([button(*x) for x in MORE] + [head('COLOR FILTERS'), head('MIRROR'), head('PLACES'), board()], to, game)
     elif kind == 'room':

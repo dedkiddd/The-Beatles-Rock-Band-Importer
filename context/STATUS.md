@@ -38,17 +38,17 @@ Free to take. Put your name in the table above first.
 - The studio with 11 layouts, the control room (mixer swaps, tape reels turn), the back room with every button, and the ashtray's smoke turning.
 - **Green screens:** all 39, with loops that close and birds and sun like the game's videos.
 - **Color filters:** 31 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Left out: gradient maps, bloom, trails and ripples.
-- **Empty box:** no props, green when no green screen is up, with its own panels. It stands at x 1500, out of everybody's view.
+- **Empty box:** no props, green when no green screen is up, with its own panels. It stands above the studio, at y 100.
+- **Performance spaces:** 01, 02, 02rev (Revolution), 03, 04 and 06, stacked above the studio (y 200 to 700). There is no 05. Their looks change with a button for everyone. `TBRBPlaces` shows only the one you're in.
+- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B goes back to your own view.
 - **Mirror:** the owner's own mirror (`3.0 Mirror.prefab`), with new buttons on the wall beside it (`TBRBMirror`).
 
 ### Abbey Road, what's left, in order
-1. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution. Put them out along x like the empty box; the back room's end wall has room for the buttons beside EMPTY BOX.
-2. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Dark filters show it most. Needs studio screenshots without post-processing.
-3. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
-4. A recording box: a director's camera running the game's real shots (the owner: "maybe").
-5. Left out of the green screens: the dancing woman in Something and the band's spotlight in Lights.
+1. Performance spaces: the flower stage's flowers and hula girls, and lights that follow each Beatle.
+2. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
+3. Left out of the green screens: the dancing woman in Something and the band's spotlight in Lights.
 
-Not tried: VR, a second player. In a headset the kaleidoscope filters only do their colours, since bending the view makes people sick.
+Not tried: VR, a second player. The kaleidoscope filters bend the view in a headset too. The owner is fine with that.
 
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).

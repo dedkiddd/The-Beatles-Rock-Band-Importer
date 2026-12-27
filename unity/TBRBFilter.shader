@@ -36,19 +36,23 @@ Shader "TBRB/Filter"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float2 uv = i.at.xy / i.at.w;
-            #if !defined(USING_STEREO_MATRICES)                       // not in a headset: that would make people sick
+                // the middle of the picture. In a headset that's straight ahead, not the middle of each eye's screen, or the eyes would see two of it
+                float2 mid = 0, size = float2(_ScreenParams.x / _ScreenParams.y, 1);
+            #if defined(USING_STEREO_MATRICES)
+                float4x4 eye = UNITY_MATRIX_P; mid = -float2(eye._m02, eye._m12); size = float2(1 / abs(eye._m00), 1 / abs(eye._m11));
+            #endif
+                float2 from = (i.scr - mid) * size / size.y;
                 if (_Kal.x > 0.5)
                 {
-                    float wide = _ScreenParams.x / _ScreenParams.y, turn = radians(_Kal.z), part = UNITY_PI / _Kal.x; float2 p = i.scr * .5 * float2(wide, 1);
+                    float wide = size.x / size.y, turn = radians(_Kal.z), part = UNITY_PI / _Kal.x; float2 p = from * .5;
                     float far = length(p) * 2 * _Kal.y + _Kal.w, a = Fold(atan2(p.x, p.y) - turn, part) + turn;
-                    float2 to = float2(Fold(far * sin(a) / wide + .5, 1), Fold(far * cos(a) + .5, 1)) * 2 - 1; float4 g = ComputeGrabScreenPos(float4(to, 0, 1)); uv = clamp(g.xy / g.w, .002, .998);
+                    float2 to = float2(Fold(far * sin(a) / wide + .5, 1), Fold(far * cos(a) + .5, 1)) * 2 - 1; float4 g = ComputeGrabScreenPos(float4(clamp(to + mid, -.998, .998), 0, 1)); uv = g.xy / g.w;
                 }
-            #endif
                 float3 c = LinearToGammaSpace(saturate(UNITY_SAMPLE_SCREENSPACE_TEXTURE(_TBRBFiltered, uv).rgb));
                 float2 cell = floor(i.pos.xy / 1.5); c += (frac(sin(dot(cell + floor(_Time.y * 24) * float2(37.3, 17.1), float2(12.9898, 78.233)) * .1) * 43758.5453) - .5) * _More.z * .12;
                 if (_More.x > 1 && dot(c, float3(.299, .587, .114)) < _More.y) c = floor(c * _More.x + .5) / _More.x;
                 float4 q = float4(c, 1); c = saturate(float3(dot(q, _R), dot(q, _G), dot(q, _B)));
-                c = lerp(c, _Edge.rgb, saturate(dot(i.scr, i.scr) * .5 * _More.w));
+                c = lerp(c, _Edge.rgb, saturate(dot(i.scr - mid, i.scr - mid) * .5 * _More.w));
                 return float4(GammaToLinearSpace(saturate(c)), 1);
             }
             ENDCG

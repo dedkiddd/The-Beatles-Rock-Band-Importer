@@ -3,6 +3,11 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-26, dedkiddd's Claude
+- **Performance spaces:** all six, stacked above the studio, with a panel in the back room and a look button for everyone. `TBRBPlaces` shows only the one you're in. Tested in Play mode: every teleport and look, about 90 fps. Not tested: VR, a second player.
+- **Drift fixed:** people slid sideways in the empty box because it stood at x 1500. See GOTCHAS.
+- **The game's camera:** `TBRBDirector` and `shots.json`, 306 real shots. Tested in Play mode: it cuts and follows the place. Its picture was upside down in that test. The fix isn't tested yet.
+- **Revolution from the owner's videos:** three projectors, lamp colours per picture, curtain lit at its corners. Not tested in Unity yet.
+- **Builder keeps hand edits on materials.** Not tested in Unity yet.
 - **Abbey Road extras:** 31 color filters, mirror buttons, the empty box, a mixer swap, turning tape reels and smoke. New: `TBRBFilter`, `TBRBMirror`, `Editor/TBRBExtras.cs`, two button pictures (`make_panel.py looks` and `more`).
   Tested in Play mode: buttons, there and back, about 90 fps, once 42 with the high mirror. Not tested: VR, a second player.
 - **Green screens:** the clouds move (a trigger with a speed below 0), and jumps hidden inside loops are gone.
