@@ -1,8 +1,8 @@
 // TBRB > Quest Version: a second avatar for Quest and phones, made from the one you pick. That one isn't changed.
 //   Triangles  fewer on the clothes, hair and instruments. The face keeps all of his (TBRBLowPoly.cs)
 //   Textures   everything on one sheet, so all the outfits and guitars share a handful of materials
-//   Looks      Bright: VRChat's Toon Standard with soft shadows. Game: the game's lights, highlights and reflections baked into
-//              matcaps by TBRBQuestBake.shader. Both are on him, and his Stage Lights entry in the menu becomes the switch
+//   Version    Bright: VRChat's Toon Standard with soft shadows. Matcap: the game's lights, highlights and reflections baked into
+//              matcaps by TBRBQuestBake.shader. Each is an avatar of its own, with nothing of the other on it
 //   Limits     PhysBones over VRChat's Quest limit are taken off here, because VRChat would take off all of them
 // VRChat doesn't allow custom shaders on Quest avatars, or a cube map of your own in the ones it has. That's why the matcaps.
 #if UNITY_EDITOR
@@ -21,9 +21,9 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 
 public class TBRBQuest : EditorWindow
 {
-    public enum Look { Bright, Game }
+    public enum Look { Bright, Matcap }
     public enum Lights { White, Stage }
-    public class Options { public Look first = Look.Bright; public Lights lights = Lights.White; public float shadow = .2f, shine = 1, clothes = .6f, rest = .75f; public int sheet = 4096; }
+    public class Options { public Look look = Look.Bright; public Lights lights = Lights.White; public float shadow = .2f, shine = 1, clothes = .6f, rest = .75f; public int sheet = 4096; }
 
     const string Toon = "VRChat/Mobile/Toon Standard", See = "VRChat/Mobile/Particles/Multiply";
     // TBRB/Character's stage lights. White keeps their brightness and drops the colour.
@@ -37,30 +37,30 @@ public class TBRBQuest : EditorWindow
     static void Open() { var w = GetWindow<TBRBQuest>("Quest Version"); w.minSize = new Vector2(400, 460); if (Selection.activeGameObject) w.avatar = Selection.activeGameObject.transform.root.gameObject; }
 
     // the same without the window: the one you've selected, or the first Beatle in the scene, with the usual settings
-    [MenuItem("TBRB/Quest Version, Usual Settings")]
-    static void Quick()
+    [MenuItem("TBRB/Quick Quest Version/Bright")] static void QuickBright() { Quick(Look.Bright); }
+    [MenuItem("TBRB/Quick Quest Version/Matcap")] static void QuickMatcap() { Quick(Look.Matcap); }
+    static void Quick(Look look)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
         var pick = new[] { Selection.activeGameObject }.Concat(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()).Where(g => g && g.scene.IsValid()).Select(g => g.transform.root.gameObject)
             .FirstOrDefault(g => g.GetComponentsInChildren<Renderer>(true).Any(r => r.sharedMaterials.Any(m => m && m.shader.name == "TBRB/Character")));
         if (!pick) { Debug.LogWarning("[TBRB] There's no Beatle in this scene to make a Quest version of"); return; }
-        try { string said; Make(pick, new Options(), out said); }
+        try { string said; Make(pick, new Options { look = look }, out said); }
         catch (Exception e) { Debug.LogException(e); }
         finally { EditorUtility.ClearProgressBar(); }
     }
 
-    // the PC one and both looks side by side, whole and close up
-    static void Picture(GameObject pc, GameObject go, List<KeyValuePair<Renderer, Material[][]>> both, int first, string path)
+    // the PC one and this one side by side, whole and close up
+    static void Picture(GameObject pc, GameObject go, string path)
     {
-        const int W = 480, H = 760; var all = new Texture2D(W * 6, H, TextureFormat.RGB24, false); var eye = new GameObject("Picture") { hideFlags = HideFlags.HideAndDontSave }; var c = eye.AddComponent<Camera>(); bool was = pc.activeSelf; pc.SetActive(true);
+        const int W = 480, H = 760; var all = new Texture2D(W * 4, H, TextureFormat.RGB24, false); var eye = new GameObject("Picture") { hideFlags = HideFlags.HideAndDontSave }; var c = eye.AddComponent<Camera>(); bool was = pc.activeSelf; pc.SetActive(true);
         c.orthographic = true; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.35f, .37f, .4f); c.nearClipPlane = .01f; c.farClipPlane = 1.9f; var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < 4; k++)
         {
-            var who = k / 2 == 0 ? pc : go; if (k / 2 > 0) foreach (var b in both) b.Key.sharedMaterials = b.Value[k / 2 - 1];
+            var who = k / 2 == 0 ? pc : go;
             var t = who.transform; bool near = k % 2 == 1; c.orthographicSize = near ? .3f : .98f; eye.transform.position = t.position + t.forward * 1.2f + Vector3.up * (near ? 1.55f : .92f); eye.transform.rotation = Quaternion.LookRotation(-t.forward);
             c.targetTexture = rt; c.Render(); var old = RenderTexture.active; RenderTexture.active = rt; all.ReadPixels(new Rect(0, 0, W, H), k * W, 0); RenderTexture.active = old;
         }
-        foreach (var b in both) b.Key.sharedMaterials = b.Value[first];
         c.targetTexture = null; DestroyImmediate(eye); rt.Release(); DestroyImmediate(rt); pc.SetActive(was); all.Apply(); File.WriteAllBytes(Path.GetFullPath(path), all.EncodeToPNG()); DestroyImmediate(all); AssetDatabase.ImportAsset(path);
     }
 
@@ -68,17 +68,21 @@ public class TBRBQuest : EditorWindow
     {
         EditorGUILayout.HelpBox("Makes a second, lighter one for Quest. The one you pick isn't changed.", MessageType.Info);
         avatar = (GameObject)EditorGUILayout.ObjectField("PC avatar", avatar, typeof(GameObject), true);
-        o.first = (Look)EditorGUILayout.EnumPopup(new GUIContent("Starts with", "He gets both looks. This is the one before anybody touches his menu"), o.first);
-        o.lights = (Lights)EditorGUILayout.EnumPopup(new GUIContent("Game look's lights", "White, or the game's yellow and purple stage lights"), o.lights);
-        o.shadow = EditorGUILayout.Slider(new GUIContent("Game look's shadows", "0 is as dark as the game's stage"), o.shadow, 0, .6f);
-        o.shine = EditorGUILayout.Slider("Game look's shine", o.shine, 0, 1);
+        o.look = (Look)GUILayout.Toolbar((int)o.look, new[] { "Bright", "Matcap" }, GUILayout.Height(26));
+        EditorGUILayout.LabelField(o.look == Look.Bright ? "VRChat's Toon Standard: bright and simple, in the world's light." : "Closer to the game: its lights and shine are baked into matcaps.", EditorStyles.wordWrappedMiniLabel);
+        if (o.look == Look.Matcap)
+        {
+            o.lights = (Lights)EditorGUILayout.EnumPopup(new GUIContent("Lights", "White, or the game's yellow and purple stage lights"), o.lights);
+            o.shadow = EditorGUILayout.Slider(new GUIContent("Shadows", "0 is as dark as the game's stage"), o.shadow, 0, .6f);
+        }
+        o.shine = EditorGUILayout.Slider(new GUIContent("Shine", "On the Bright one that's only eyes and metal"), o.shine, 0, 1);
         EditorGUILayout.Space();
         o.clothes = EditorGUILayout.Slider(new GUIContent("Clothes keep", "How many of their triangles. .6 is hard to tell apart, .35 is where it starts to show"), o.clothes, .2f, 1);
         o.rest = EditorGUILayout.Slider(new GUIContent("Hair and things keep", "Hair, hands, glasses, guitars, mics. The face always keeps all of his"), o.rest, .2f, 1);
         o.sheet = EditorGUILayout.IntPopup("Texture sheet", o.sheet, new[] { "2048, smaller upload", "4096, sharpest" }, new[] { 2048, 4096 });
         EditorGUILayout.Space();
         using (new EditorGUI.DisabledScope(avatar == null || EditorApplication.isPlayingOrWillChangePlaymode))
-            if (GUILayout.Button("Make the Quest version", GUILayout.Height(32)))
+            if (GUILayout.Button("Make the " + o.look + " version", GUILayout.Height(32)))
             {
                 try { quest = Make(avatar, o, out report); }
                 catch (Exception e) { Debug.LogException(e); report = "It stopped: " + e.Message; }
@@ -384,8 +388,8 @@ public class TBRBQuest : EditorWindow
         }
 
         // the one this made of him before is replaced, but it stays if you've changed one of its materials
-        Vector3 spot = avatar.transform.position + Vector3.right * 1.6f; string id = "", stays = "";
-        foreach (var g in avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().Where(g => g.name == avatar.name + " (Quest)").ToArray() : new GameObject[0])
+        string name = avatar.name + " (Quest " + o.look + ")"; Vector3 spot = avatar.transform.position + Vector3.right * (o.look == Look.Bright ? 1.6f : 3.2f); string id = "", stays = "";
+        foreach (var g in avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().Where(g => g.name == name).ToArray() : new GameObject[0])
         {
             string pf = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g), f = pf == "" ? "" : Path.GetDirectoryName(pf).Replace('\\', '/'); if (!f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/")) continue;
             var t = File.GetLastWriteTimeUtc(Path.GetFullPath(pf)).AddSeconds(30); if (Directory.GetFiles(Path.GetFullPath(f), "*.mat").Any(x => File.GetLastWriteTimeUtc(x) > t)) { stays = f; continue; }
@@ -395,46 +399,43 @@ public class TBRBQuest : EditorWindow
             spot = g.transform.position; DestroyImmediate(g); AssetDatabase.MoveAssetToTrash(f);
         }
 
-        string dir = AssetDatabase.GenerateUniqueAssetPath(Folder(TBRBAvatarBuilder.Home + "/Quest") + "/" + Clean(avatar.name)); dir = Folder(dir); var bake = new Material(bakeShader); bake.SetVector("_Rect", new Vector4(0, 0, 1, 1));
+        string dir = AssetDatabase.GenerateUniqueAssetPath(Folder(TBRBAvatarBuilder.Home + "/Quest") + "/" + Clean(avatar.name + " " + o.look)); dir = Folder(dir); var bake = new Material(bakeShader); bake.SetVector("_Rect", new Vector4(0, 0, 1, 1));
         if (solid.cells.Count > 0) Paint(solid, bake, dir + "/Sheet", o.sheet); if (clear.cells.Count > 0) Paint(clear, bake, dir + "/See-through", 512);
 
-        // a material for each sort of thing, twice: one for each look
-        var bright = new Dictionary<string, Material>(); var game = new Dictionary<string, Material>(); var ramp = new Texture2D[2]; int caps = 0;
+        // a material for each sort of thing
+        var mats = new Dictionary<string, Material>(); var ramp = new Texture2D[2]; int caps = 0;
         foreach (var g in shapes.SelectMany(s => s.parts).Select(p => p.i).Distinct().GroupBy(i => i.sort))
         {
-            if (g.Key == "See-through") { var m = new Material(see); m.SetTexture("_MainTex", clear.colour); AssetDatabase.CreateAsset(m, dir + "/See-through.mat"); bright[g.Key] = game[g.Key] = m; continue; }
+            if (g.Key == "See-through") { var m = new Material(see); m.SetTexture("_MainTex", clear.colour); AssetDatabase.CreateAsset(m, dir + "/See-through.mat"); mats[g.Key] = m; continue; }
             var all = g.ToArray(); var i = Shared(all, g.Key); int fall = Mathf.Min(i.kind, 1); bool mirror = i.Mirror;
-            if (ramp[fall] == null) { Set(bake, 2, new Info { kind = fall }, o.lights, 0, 0); ramp[fall] = Draw(bake, dir + "/" + (fall == 0 ? "Clothes" : "Skin and hair") + " ramp.png", 128, 4); }
-            foreach (var look in new[] { Look.Bright, Look.Game })
+            bool cap = o.look == Look.Matcap && !mirror;                                           // eyes and metal have their reflections in either
+            if (!cap && ramp[fall] == null) { Set(bake, 2, new Info { kind = fall }, o.lights, 0, 0); ramp[fall] = Draw(bake, dir + "/" + (fall == 0 ? "Clothes" : "Skin and hair") + " ramp.png", 128, 4); }
+            var n = new Material(toon); n.SetTexture("_MainTex", solid.colour); n.SetInt("_Culling", all.Any(x => x.two) ? 0 : 2);
+            bool bumps = solid.bumps != null; n.SetTexture("_BumpMap", solid.bumps); n.SetFloat("_BumpScale", 1); Key(n, "USE_NORMAL_MAPS", bumps); n.SetFloat("_LimitBrightness", 1); n.SetFloat("_ShadowAlbedo", 0);
+            if (cap)
             {
-                if (mirror && look == Look.Game) { game[g.Key] = bright[g.Key]; continue; }          // reflections are the same in both
-                var m = new Material(toon); m.SetTexture("_MainTex", solid.colour); m.SetInt("_Culling", all.Any(x => x.two) ? 0 : 2);
-                bool bumps = solid.bumps != null; m.SetTexture("_BumpMap", solid.bumps); m.SetFloat("_BumpScale", 1); Key(m, "USE_NORMAL_MAPS", bumps); m.SetFloat("_LimitBrightness", 1); m.SetFloat("_ShadowAlbedo", 0);
-                if (look == Look.Game)
-                {
-                    Set(bake, 0, i, o.lights, o.shadow, o.shine); float up = Gain(bake); m.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256)); caps++;
-                    m.SetInt("_MatcapType", 1); m.SetFloat("_MatcapStrength", 1); Key(m, "USE_MATCAP", true); m.SetFloat("_MinBrightness", .02f); m.SetTexture("_Ramp", null);      // no ramp = flat: the light is already in the matcap
-                    m.SetColor("_Color", new Color(up, up, up, 1));                                // above white on purpose: the matcap is stored that much darker
-                }
-                else
-                {
-                    m.SetTexture("_Ramp", ramp[fall]); m.SetFloat("_ShadowBoost", mirror ? .3f : .55f); m.SetFloat("_MinBrightness", .05f); Key(m, "USE_MATCAP", mirror);
-                    if (mirror) { Set(bake, 1, i, Lights.White, 0, o.shine); m.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " reflection.png", 256, 256)); caps++; m.SetInt("_MatcapType", 0); m.SetFloat("_MatcapStrength", 1); }
-                }
-                AssetDatabase.CreateAsset(m, dir + "/" + g.Key + (mirror ? "" : look == Look.Game ? " game look" : " bright look") + ".mat"); (look == Look.Game ? game : bright)[g.Key] = m;
+                Set(bake, 0, i, o.lights, o.shadow, o.shine); float up = Gain(bake); n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256)); caps++;
+                n.SetInt("_MatcapType", 1); n.SetFloat("_MatcapStrength", 1); Key(n, "USE_MATCAP", true); n.SetFloat("_MinBrightness", .02f); n.SetTexture("_Ramp", null);      // no ramp = flat: the light is already in the matcap
+                n.SetColor("_Color", new Color(up, up, up, 1));                                    // above white on purpose: the matcap is stored that much darker
             }
+            else
+            {
+                n.SetTexture("_Ramp", ramp[fall]); n.SetFloat("_ShadowBoost", mirror ? .3f : .55f); n.SetFloat("_MinBrightness", .05f); Key(n, "USE_MATCAP", mirror);
+                if (mirror) { Set(bake, 1, i, Lights.White, 0, o.shine); n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " reflection.png", 256, 256)); caps++; n.SetInt("_MatcapType", 0); n.SetFloat("_MatcapStrength", 1); }
+            }
+            AssetDatabase.CreateAsset(n, dir + "/" + g.Key + ".mat"); mats[g.Key] = n;
         }
         DestroyImmediate(bake);
 
-        var go = Instantiate(avatar); go.name = GameObjectUtility.GetUniqueNameForSibling(null, avatar.name + " (Quest)"); go.transform.position = spot; go.SetActive(true);
-        var mine = go.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray(); var both = new List<KeyValuePair<Renderer, Material[][]>>(); long bytes = 0;
+        var go = Instantiate(avatar); go.name = GameObjectUtility.GetUniqueNameForSibling(null, name); go.transform.position = spot; go.SetActive(true);
+        var mine = go.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray(); long bytes = 0;
         for (int k = 0; k < shapes.Count; k++)
         {
             var s = shapes[k]; var r = mine[k]; EditorUtility.DisplayProgressBar("Quest version", "Building " + r.name, (float)k / shapes.Count);
             if (s.parts.Count == 0) { DestroyImmediate(r.gameObject); continue; }                   // all fur: nothing left of it on Quest
             s.made = Build(s, solid, clear); AssetDatabase.CreateAsset(s.made, AssetDatabase.GenerateUniqueAssetPath(dir + "/" + Clean(r.name) + ".asset")); bytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(s.made);
             var smr = r as SkinnedMeshRenderer; if (smr) { var w = Enumerable.Range(0, s.src.blendShapeCount).Select(b => smr.GetBlendShapeWeight(b)).ToArray(); smr.sharedMesh = s.made; for (int b = 0; b < w.Length; b++) smr.SetBlendShapeWeight(b, w[b]); } else r.GetComponent<MeshFilter>().sharedMesh = s.made;
-            var looks = new[] { s.sorts.Select(x => bright[x]).ToArray(), s.sorts.Select(x => game[x]).ToArray() }; r.sharedMaterials = looks[(int)o.first]; both.Add(new KeyValuePair<Renderer, Material[][]>(r, looks));
+            r.sharedMaterials = s.sorts.Select(x => mats[x]).ToArray();
         }
 
 #if VRC_SDK_VRCSDK3
@@ -444,15 +445,15 @@ public class TBRBQuest : EditorWindow
         log.AppendLine(go.name + " is in the scene, next to the PC one.\n");
         log.AppendLine("Triangles: " + shapes.Sum(s => s.before).ToString("N0") + " to " + shapes.Sum(s => s.after).ToString("N0") + " with everything on him counted");
         log.AppendLine("Textures: " + infos.Values.SelectMany(i => new[] { i.main, i.bump }).Where(t => t).Distinct().Count() + " to " + ((solid.colour ? 1 : 0) + (solid.bumps ? 1 : 0) + (clear.colour ? 1 : 0)) + ", plus " + caps + " little matcaps. The sheet is " + solid.w + " x " + solid.h + (solid.scale < 1 ? ", at " + Mathf.RoundToInt(solid.scale * 100) + "% of the game's size" : ", at the game's full size"));
-        log.AppendLine("Materials: " + infos.Count + " to " + bright.Count + " for each look");
+        log.AppendLine("Materials: " + infos.Count + " to " + mats.Count);
         double tex = (solid.w * (double)solid.h + (solid.bumps ? solid.w * (double)solid.h / 4 : 0) + clear.w * (double)clear.h) * 16 / 36 * 4 / 3; log.AppendLine("Before animations and compression: about " + (tex / 1048576).ToString("0.0") + " MB of textures and " + (bytes / 1048576.0).ToString("0.0") + " MB of meshes. Quest's limit is 10 MB to download and 40 MB unpacked: the SDK window shows the real numbers when you build");
 #if VRC_SDK_VRCSDK3
-        log.Append(TBRBAvatarBuilder.QuestLimits(go)); log.Append(TBRBAvatarBuilder.QuestLooks(go, dir, both, (int)o.first));
+        log.Append(TBRBAvatarBuilder.QuestLimits(go)); log.Append(TBRBAvatarBuilder.QuestMenu(go, dir));
 #endif
         Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Cut-outs don't exist on Quest, so these show solid. Look at beads and lace");
         if (stays != "") log.AppendLine("\nThe one from before is still there, because you changed its materials: " + stays);
         Note(log, infos.Values, i => i.fur, "Fur can't work on Quest, so it's left off");
-        Picture(avatar, go, both, (int)o.first, dir + "/PC, bright, game.png"); log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside both looks");
+        Picture(avatar, go, dir + "/PC and " + o.look + ".png"); log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside it");
         AssetDatabase.SaveAssets(); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
         Undo.RegisterCreatedObjectUndo(go, "Quest version"); Selection.activeGameObject = go; report = log.ToString(); Debug.Log("[TBRB] " + report); return go;
     }
@@ -485,44 +486,28 @@ public static partial class TBRBAvatarBuilder
         return off == 0 ? "" : "\nPhysBones: " + all.Length + " to " + n + ". Quest allows 8, and over that VRChat takes off every one. The guitar and the longest hair keep theirs\n";
     }
 
-    // his Stage Lights dial can't do anything on Quest. There it's a switch between the two looks, on the same parameter, so PC and Quest stay in step
-    public static string QuestLooks(GameObject go, string dir, List<KeyValuePair<Renderer, Material[][]>> both, int first)
+    // his Stage Lights dial can't do anything on Quest, so it goes. The parameter stays, or PC and Quest would fall out of step
+    public static string QuestMenu(GameObject go, string dir)
     {
-        var d = go.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(); if (!d || d.baseAnimationLayers == null) return ""; var layers = d.baseAnimationLayers; string[] names = { "Bright look", "Game look" }; bool ok = false;
+        var d = go.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(); if (!d || d.baseAnimationLayers == null) return ""; var layers = d.baseAnimationLayers; bool ok = false;
         for (int i = 0; i < layers.Length; i++)
         {
             if (layers[i].type != VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.AnimLayerType.FX || !layers[i].animatorController) continue;
             string at = dir + "/FX.controller"; if (!AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(layers[i].animatorController), at)) continue;
-            var fx = AssetDatabase.LoadAssetAtPath<AnimatorController>(at); var l = fx.layers.FirstOrDefault(x => x.name == "Stage lights"); if (l == null || l.stateMachine.states.Length == 0) { AssetDatabase.DeleteAsset(at); continue; }
-            var st = new AnimatorState[2]; st[0] = l.stateMachine.states[0].state; st[1] = l.stateMachine.AddState(names[1 - first]); st[1].writeDefaultValues = st[0].writeDefaultValues; st[0].name = names[first];
-            for (int k = 0; k < 2; k++)
-            {
-                var clip = new AnimationClip { name = st[k].name, hideFlags = HideFlags.HideInHierarchy };
-                foreach (var b in both)
-                {
-                    var m = b.Value[k == 0 ? first : 1 - first]; string path = AnimationUtility.CalculateTransformPath(b.Key.transform, go.transform);
-                    for (int s = 0; s < m.Length; s++) if (b.Value[0][s] != b.Value[1][s]) AnimationUtility.SetObjectReferenceCurve(clip, EditorCurveBinding.PPtrCurve(path, b.Key.GetType(), "m_Materials.Array.data[" + s + "]"), new[] { new ObjectReferenceKeyframe { time = 0, value = m[s] }, new ObjectReferenceKeyframe { time = 1 / 60f, value = m[s] } });
-                }
-                AssetDatabase.AddObjectToAsset(clip, fx); st[k].motion = clip;
-                var t = st[k].AddTransition(st[1 - k]); t.hasExitTime = false; t.duration = 0; t.AddCondition(k == 0 ? AnimatorConditionMode.Greater : AnimatorConditionMode.Less, .5f, StageParam);
-            }
-            Sweep(fx); layers[i].animatorController = fx; ok = true;
+            var fx = AssetDatabase.LoadAssetAtPath<AnimatorController>(at); int l = Array.FindIndex(fx.layers, x => x.name == "Stage lights"); if (l < 0) { AssetDatabase.DeleteAsset(at); continue; }
+            fx.RemoveLayer(l); Sweep(fx); layers[i].animatorController = fx; ok = true;
         }
-        if (!ok) return "\nThis one has no Stage Lights entry in his menu, so he only has the look he starts with\n";
-        d.baseAnimationLayers = layers;
+        if (!ok) return ""; d.baseAnimationLayers = layers;
         if (d.expressionsMenu)
         {
             string at = dir + "/Menu.asset"; if (AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(d.expressionsMenu), at))
             {
                 foreach (var m in AssetDatabase.LoadAllAssetsAtPath(at).OfType<VRCExpressionsMenu>())
-                    foreach (var c in m.controls.Where(c => c.subParameters != null && c.subParameters.Any(p => p != null && p.name == StageParam)))
-                    {
-                        c.name = names[1 - first]; c.type = VRCExpressionsMenu.Control.ControlType.Toggle; c.parameter = new VRCExpressionsMenu.Control.Parameter { name = StageParam }; c.value = 1; c.subParameters = new VRCExpressionsMenu.Control.Parameter[0]; EditorUtility.SetDirty(m);
-                    }
+                    if (m.controls.RemoveAll(c => c.subParameters != null && c.subParameters.Any(p => p != null && p.name == StageParam)) > 0) EditorUtility.SetDirty(m);
                 d.expressionsMenu = AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(at);
             }
         }
-        EditorUtility.SetDirty(d); return "\nLooks: he starts with the " + names[first].ToLower() + ". \"" + names[1 - first] + "\" in his menu, where Stage Lights was, switches to the other\n";
+        EditorUtility.SetDirty(d); return "\nMenu: Stage Lights is left out, because it can't work on Quest. Everything else is the same\n";
     }
 }
 #endif

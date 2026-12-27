@@ -72,12 +72,12 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 1. Copy the files from [`unity/`](../unity) into the project, with `TBRBQuestBake.shader`, `TBRBQuestBake.cginc` and `TBRBCore.cginc` in one folder. It needs VRChat SDK 3.8.1 or newer.
 2. Make a small version of him first (few outfits, few instruments) and drag him into the window.
-3. Press **Make the Quest version**. It appears next to him, and its folder has a picture of the PC one beside both looks.
-4. Upload the PC one. Then press **Give it the PC one's upload ID**, switch Unity to Android and upload the Quest one. Now they're one avatar in VRChat.
+3. Pick **Bright** or **Matcap** and press the button. It appears next to him, and its folder has a picture of the PC one beside it. `TBRB > Quick Quest Version` does the same without the window.
+4. Upload the PC one. Then press **Give it the PC one's upload ID**, switch Unity to Android and upload the Quest one. Now they're one avatar in VRChat. Only one of the two can go with a PC avatar: the last one uploaded.
 
-- **Bright look:** VRChat's Toon Standard with soft shadows, in the world's light.
-- **Game look:** the game's lights, highlights and rim baked into matcaps, in white or in the stage's yellow and purple. Always in front of him; the world decides how bright.
-- He has both. **Stage Lights** in his menu becomes the switch, on the same parameter, so a PC player's dial past the middle is the Game look on Quest.
+- **Bright:** VRChat's Toon Standard with soft shadows, in the world's light.
+- **Matcap:** the game's lights, highlights and rim baked into matcaps, in white or in the stage's yellow and purple. Always in front of him; the world decides how bright.
+- They're separate avatars, with nothing of the other on them. **Stage Lights** is left out of the menu, because it can't work on Quest. Its parameter stays, so PC and Quest keep in step.
 - **Triangles:** only points that can go without showing. None are moved, so texture coordinates, bones and face shapes stay exact. Small pieces like buttons and medals are protected, and the face keeps everything.
 - **Textures:** one sheet for everything, one for its bumps at half size, and a tiny one for see-through things.
 - **PhysBones:** VRChat takes off all of them over 8, or over 64 bones. The guitar and the longest hair keep theirs.

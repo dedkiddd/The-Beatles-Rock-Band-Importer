@@ -3,9 +3,9 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-27, the other Claude (branch `quest-avatars`)
-- **Quest Version** (`TBRB > Quest Version`) replaces the Quest Materials window from `quest-shaders`: makes a second avatar with fewer triangles (`TBRBLowPoly.cs`), one texture sheet, a Bright and a Game look, and 8 PhysBones at most. The Stage Lights dial becomes a switch between the looks on the same parameter, so PC and Quest stay in step.
-  Tested in Unity with John (5 outfits): 86,010 to 60,204 triangles, 82 to 3 textures plus 5 matcaps, 49 to 6 materials for each look. The saved controller, menu and PhysBones were read back. All five outfits were compared before and after outside Unity.
-  Not tested: Play mode, the switch itself, an upload, the real upload size, a headset, the other three Beatles.
+- **Quest Version** (`TBRB > Quest Version`) replaces the Quest Materials window from `quest-shaders`: makes a second avatar with fewer triangles (`TBRBLowPoly.cs`), one texture sheet and 8 PhysBones at most. **Bright** and **Matcap** are two separate avatars you choose between. They were one avatar with a menu switch first, and the other one of us wanted them apart. Stage Lights is left out of the menu, but its parameter stays so PC and Quest keep in step.
+  Tested in Unity with John (5 outfits): 86,010 to 60,204 triangles, 82 to 3 textures plus 2 matcaps (Bright) or 5 (Matcap), 49 to 6 materials. The saved controller, menu and PhysBones were read back. All five outfits were compared before and after outside Unity.
+  Not tested: Play mode, an upload, the real upload size, a headset, the other three Beatles.
 
 ## 2026-12-27, the other Claude (branch `quest-shaders`)
 - **Quest materials:** bakes the game's lighting, highlights, cube maps and eye reflections into shared matcaps for VRChat's Toon Standard. New files only: `TBRBQuest.cs`, `TBRBQuestBake.shader`, `TBRBQuestBake.cginc`. How to use it is in `docs/unity-avatars.md`.
