@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `budokan-world`): the static on Quest, what it most likely was
+- The `TBRBErf` change didn't stop it: the user still saw static with an upload that had it. The real Quest code showed why. In `TBRBSet`'s pixel part, Unity's compiler never fetched which eye it was drawing, and used the pixel's colour as the eye's number instead. So the haze was worked out from a junk place, a different one each pixel. Smoke off skips that code, which is why the toggle mattered.
+- `TBRBSet` and `TBRBBeam` now work out the eye's place in `vert` and pass it on (`i.eye`).
+- `TBRB > Check Shaders for Quest` looks for it, and `TBRB > Write Quest Shader Code to the Log` writes out the code the headset gets.
+  Tested: the check fails on the old `TBRBSet` and passes on the new one, the junk lookup is gone from the Quest code, and the PC view looks the same. Not tested: the headset.
+
 ## 2026-12-27, the other Claude (branch `budokan-world`): places read exactly on Quest
 - The crowd's seats and movement, the banners' movement and the painted crowds' slides are numbers in textures. Quest reads a texture roughly unless it's declared `_float`, which puts things centimetres off, forty metres out. Now declared, in `TBRBPeople` and `TBRBSet`. The Quest check looks for this too.
   Tested: the code Unity makes for Quest now reads them exactly. Not tested: the headset.

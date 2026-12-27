@@ -38,3 +38,4 @@ Things that cost time once already.
 - **Quest:** `#pragma only_renderers d3d11` means nothing is drawn there, and GrabPass (`TBRB/Look`) breaks. Run TBRB > Check Shaders for Quest before an Android upload.
 - **Static or sparkles on Quest only:** look for `sqrt`, `pow` or a division whose input can go a hair below 0 or reach 0. PC cards hide it, phone chips don't. Put a `max(x, 0)` round it.
 - **Textures that hold numbers** need `sampler2D_float` or `Texture2D_float` for Quest, one declaration for each name: in `sampler2D_float _A, _B;` only `_A` gets it.
+- **Never read `_WorldSpaceCameraPos` in `frag`** in a shader for Quest: Unity's compiler can look up the wrong eye there, a different one for every pixel (TV static). Read it in `vert` and pass it on. A shader that compiles isn't proof: read the code it makes (`TBRB > Write Quest Shader Code to the Log`).

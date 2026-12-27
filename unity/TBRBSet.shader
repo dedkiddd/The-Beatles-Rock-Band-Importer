@@ -93,6 +93,7 @@ Shader "TBRB/Set"
             struct v2f
             {
                 float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float3 wpos : TEXCOORD1; float3 n : TEXCOORD2; float flick : TEXCOORD8;
+                nointerpolation float3 eye : TEXCOORD9;      // where this eye is. Never ask for _WorldSpaceCameraPos in frag: on Quest, Unity's compiler can look up the wrong eye there, a different one for every pixel (TV static)
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
                 float4 t : TEXCOORD3;
             #endif
@@ -162,7 +163,7 @@ Shader "TBRB/Set"
                 v.vertex.xyz = float3(dot(row[0], float4(v.vertex.xyz, 1)), dot(row[1], float4(v.vertex.xyz, 1)), dot(row[2], float4(v.vertex.xyz, 1)));
                 v.normal = float3(dot(row[0].xyz, v.normal), dot(row[1].xyz, v.normal), dot(row[2].xyz, v.normal)); v.tangent.xyz = float3(dot(row[0].xyz, v.tangent.xyz), dot(row[1].xyz, v.tangent.xyz), dot(row[2].xyz, v.tangent.xyz));
             #endif
-                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
+                o.eye = _WorldSpaceCameraPos; o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_Drift.xy * _Time.y); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
                 // a dying tube, on the game's own beat: on at these frames of 56, dark at those between
                 o.flick = 1;
@@ -190,7 +191,7 @@ Shader "TBRB/Set"
             #if defined(_LIT)
                 float3 diff, spec, rim, refl = 0, amb = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
                 #if defined(_PIXEL)
-                    float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
+                    float3 V = normalize(i.eye - i.wpos);
                     #if defined(_BUMP)
                         float2 b = UnpackNormal(tex2D(_BumpMap, i.uv)).xy; float3 T = normalize(i.t.xyz), B = cross(N, T) * i.t.w, nd, ns;
                         TBRBNormals(0, b, TBRBNormalZ(b), 0, 0, 0, _DeNormal, T, B, N, nd, ns); N = nd;
@@ -203,7 +204,7 @@ Shader "TBRB/Set"
                 #else
                     TBRBSurface s = Surface(N); diff = i.diff; spec = i.spec * sm.rgb; rim = i.rim;
                     #if defined(_REFLECT)
-                        refl = Mirror(reflect(normalize(i.wpos - _WorldSpaceCameraPos), N)) * amb * _ReflectAmount * _CornerReflect;
+                        refl = Mirror(reflect(normalize(i.wpos - i.eye), N)) * amb * _ReflectAmount * _CornerReflect;
                     #endif
                 #endif
                 s.albedo = c.rgb;
@@ -212,9 +213,9 @@ Shader "TBRB/Set"
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
                 float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * i.flick * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
             #if defined(_AIR)
-                if (_AirKind < 0.5) c.rgb = TBRBFilm(c.rgb + TBRBHaze(_WorldSpaceCameraPos, i.wpos));
+                if (_AirKind < 0.5) c.rgb = TBRBFilm(c.rgb + TBRBHaze(i.eye, i.wpos));
                 else if (_AirKind < 1.5) return float4(TBRBFilmGlowOver(c.rgb, _Over), c.a);
-                else return float4(GammaToLinearSpace(TBRBFilm(TBRBHaze(_WorldSpaceCameraPos, i.wpos))), 1 - GammaToLinearSpace(c.rgb).g);      // painted shade: darkens towards the film's black
+                else return float4(GammaToLinearSpace(TBRBFilm(TBRBHaze(i.eye, i.wpos))), 1 - GammaToLinearSpace(c.rgb).g);      // painted shade: darkens towards the film's black
             #endif
                 return float4(GammaToLinearSpace(c.rgb), TBRBOver(c.rgb, c.a, _Over));
             }

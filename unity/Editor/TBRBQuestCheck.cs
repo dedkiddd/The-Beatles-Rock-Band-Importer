@@ -19,6 +19,25 @@ public static class TBRBQuestCheck
         foreach (var n in numbers) if (System.Text.RegularExpressions.Regex.IsMatch(glsl, @"(lowp|mediump)\s+sampler2D\s+" + n + @"\b")) wrong.Add(n + " holds numbers, but Quest reads it roughly: declare it sampler2D_float (or Texture2D_float)");
     }
 
+    // Unity's compiler can forget to fetch which eye it's drawing, and then uses whatever was in that slot, like the pixel's colour: TV static
+    static void Eyes(string glsl, List<string> wrong)
+    {
+        if (glsl.Contains("[floatBitsToInt(") && System.Text.RegularExpressions.Regex.IsMatch(glsl, @"unity_Stereo\w+\[floatBitsToInt\(") && !glsl.Contains("uintBitsToFloat(vs_BLENDINDICES0")) wrong.Add("looks up the wrong eye on Quest (TV static): work out _WorldSpaceCameraPos in vert and pass it on, don't ask for it in frag");
+    }
+
+    // for looking into something that only goes wrong on Quest: the very code the headset gets, in Unity's Editor.log
+    [MenuItem("TBRB/Write Quest Shader Code to the Log")]
+    static void Write()
+    {
+        foreach (var x in new[] { new[] { "TBRB/Set", "_AIR _LIT" }, new[] { "TBRB/Beam", "" }, new[] { "TBRB/People", "_AIR _CARD" } })
+        {
+            var sh = Shader.Find(x[0]); if (!sh) continue; var pass = ShaderUtil.GetShaderData(sh).GetSubshader(0).GetPass(0);
+            var r = pass.CompileVariant(ShaderType.Vertex, x[1].Split(' ').Where(k => k != "").Concat(new[] { "STEREO_MULTIVIEW_ON" }).ToArray(), ShaderCompilerPlatform.GLES3x, BuildTarget.Android);
+            Console.WriteLine("[TBRB] QUEST CODE " + x[0] + " " + x[1] + "\n" + Encoding.ASCII.GetString(r.ShaderData) + "\n[TBRB] END");
+        }
+        Debug.Log("[TBRB] Quest shader code is in the Editor log");
+    }
+
     [MenuItem("TBRB/Check Shaders for Quest")]
     public static void Run()
     {
@@ -40,7 +59,7 @@ public static class TBRBQuestCheck
                         for (int s = 0; s < data.SubshaderCount; s++) for (int p = 0; p < data.GetSubshader(s).PassCount; p++)
                         {
                             var pass = data.GetSubshader(s).GetPass(p); if (!pass.HasShaderStage(stage)) continue; string what = api + " " + stage + " [" + string.Join(" ", keys) + "]: ";
-                            try { var r = pass.CompileVariant(stage, keys.Concat(new[] { "STEREO_MULTIVIEW_ON" }).ToArray(), api, BuildTarget.Android); if (r.Success && api == ShaderCompilerPlatform.GLES3x) Precise(Encoding.ASCII.GetString(r.ShaderData), numbers, wrong);
+                            try { var r = pass.CompileVariant(stage, keys.Concat(new[] { "STEREO_MULTIVIEW_ON" }).ToArray(), api, BuildTarget.Android); if (r.Success && api == ShaderCompilerPlatform.GLES3x) { string glsl = Encoding.ASCII.GetString(r.ShaderData); Precise(glsl, numbers, wrong); Eyes(glsl, wrong); }
                                 if (!r.Success) wrong.Add(what + (r.Messages.Length == 0 ? "not made for this" : string.Join("; ", r.Messages.Select(m => m.message + " (line " + m.line + ")").Take(3)))); }
                             catch (Exception e) { wrong.Add(what + e.Message); }
                         }

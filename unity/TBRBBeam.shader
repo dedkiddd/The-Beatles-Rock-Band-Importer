@@ -17,18 +17,18 @@ Shader "TBRB/Beam"
             #include "TBRBAir.cginc"
             sampler2D _Fog; float4 _Tint; float _Measured, _Soft, _UdonTBRBDark;
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 lamp : TEXCOORD1; float4 way : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };      // the smoky kind: where the lamp hangs and its width, which way it shines (as long as the beam) and how fast it widens
-            struct v2f { float4 pos : SV_POSITION; float3 n : TEXCOORD0; float3 v : TEXCOORD1; float along : TEXCOORD2; nointerpolation float4 lamp : TEXCOORD3; nointerpolation float4 way : TEXCOORD4; float3 c : COLOR; UNITY_VERTEX_OUTPUT_STEREO };
+            struct v2f { float4 pos : SV_POSITION; float3 n : TEXCOORD0; float3 v : TEXCOORD1; float along : TEXCOORD2; nointerpolation float4 lamp : TEXCOORD3; nointerpolation float4 way : TEXCOORD4; nointerpolation float3 eye : TEXCOORD5; float3 c : COLOR; UNITY_VERTEX_OUTPUT_STEREO };
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(w); o.n = UnityObjectToWorldNormal(v.normal); o.v = _WorldSpaceCameraPos - w; o.along = v.uv.y; o.c = v.color.rgb * 1.4 * (1 - _UdonTBRBDark);
+                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(w); o.n = UnityObjectToWorldNormal(v.normal); o.eye = _WorldSpaceCameraPos; o.v = o.eye - w; o.along = v.uv.y; o.c = v.color.rgb * 1.4 * (1 - _UdonTBRBDark);
                 float k = length(unity_ObjectToWorld._m00_m10_m20); o.lamp = float4(mul(unity_ObjectToWorld, float4(v.lamp.xyz, 1)).xyz, v.lamp.w * k); o.way = float4(mul((float3x3)unity_ObjectToWorld, v.way.xyz), v.way.w); return o;
             }
             // The Cavern's, measured across the beams in two of the game's pictures: a soft round beam that fans out from the lamp, and the
             // smoke in it decides where it's bright and how far it reaches, so its edges are never straight
             float Smoky(v2f i)
             {
-                float3 eye = _WorldSpaceCameraPos, way = -normalize(i.v), w = eye - i.lamp.xyz; float len = length(i.way.xyz); float3 D = i.way.xyz / len;
+                float3 eye = i.eye, way = -normalize(i.v), w = eye - i.lamp.xyz; float len = length(i.way.xyz); float3 D = i.way.xyz / len;
                 float wa = dot(w, D), here = (i.lamp.w + i.way.w * max(wa, 0)) * 2.1; bool inside = wa > 0 && wa < len && dot(w, w) - wa * wa < here * here;
                 if (dot(i.n, i.v) < 0 && !inside) return 0;              // the front of the cone draws it, the back only when you stand in it
                 float da = dot(way, D), A = max(1 - da * da, 0.02), B = dot(way, w) - da * wa, near = -B / A, al = wa + da * near, off = max(dot(w, w) - wa * wa - B * B / A, 0);
