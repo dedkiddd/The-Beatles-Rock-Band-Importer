@@ -46,6 +46,7 @@ public static class TBRBWorldBuilder
         if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .83f, smoky = true };
         if (venue == "abbeyroad01") return new Venue { spawn = new Vector3(-21.4f, 3.58f, -4.26f), eye = new Vector3(5.6f, 2.1f, -4.6f), eyeTurn = 4, switches = Defaults[10], face = 180, turn = 90, eyeYaw = -62 };
         if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3], face = 90 };
+        if (venue == "budokan") return new Venue { spawn = new Vector3(0, -4.3f, -6.9f), eye = new Vector3(0, -2.6f, -6.6f), eyeTurn = -9, switches = Defaults[11], face = 230, beams = .44f };
         return new Venue { spawn = new Vector3(0, .05f, 8.2f), eye = new Vector3(0, 1.6f, 9.5f), eyeTurn = 3, switches = Defaults[0] };
     }
     public static Action<Built> After; static Built built; public static Func<bool> Ready;      // false while the switches' scripts are new here and still compiling
@@ -69,6 +70,9 @@ public static class TBRBWorldBuilder
 
     [MenuItem("TBRB/Worlds/Build Abbey Road, Studio Two")]
     static void MenuAbbey() { if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) { Build("abbeyroad01"); Debug.Log(log); } }
+
+    [MenuItem("TBRB/Worlds/Build Budokan")]
+    static void MenuBudokan() { if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) { Build("budokan"); Debug.Log(log); } }
 
     [MenuItem("TBRB/Worlds/Refresh Lights (after moving the set)")]
     static void Refresh()
@@ -142,11 +146,11 @@ public static class TBRBWorldBuilder
                 var f = r.GetComponent<MeshFilter>(); var big = UnityEngine.Object.Instantiate(f.sharedMesh); big.name = mn; big.bounds = new Bounds(Vector3.zero, Vector3.one * 60); f.sharedMesh = Save(big, dir + "/Meshes/" + mn + ".asset");
             }
  GameObjectUtility.SetStaticEditorFlags(r.gameObject, g_.moves || g_.back ? 0 : StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.OccluderStatic);
-            if (!g_.moves && !g_.back && !g_.slides && !NotSolid.Any(mn.StartsWith) && !(venue == "cavern" && mn.StartsWith("stairs_"))) r.gameObject.AddComponent<MeshCollider>();       // everything but cables on the floor and painted people
+            if (!g_.moves && !g_.back && !g_.slides && !NotSolid.Any(mn.StartsWith) && !(venue == "cavern" && mn.StartsWith("stairs_")) && !(venue == "budokan" && Through.Any(mn.StartsWith))) r.gameObject.AddComponent<MeshCollider>();       // everything but cables on the floor and painted people
         }
         UnityEngine.Object.DestroyImmediate(set);
         foreach (var hidden in new[] { "Control room", "TV shop", "Hallway", "Street", "Intro" }) { Transform t; if (rooms.TryGetValue(hidden, out t)) t.gameObject.SetActive(false); }    // the rooms only the intro uses
-        var hall = new[] { "Stage", "Stadium", "Rooftop", "Studio" }.Where(rooms.ContainsKey).Select(x => rooms[x]).First(); Lamps(dir, man, hall, V_); Flares(dir, man, hall); built.root = root;
+        var hall = new[] { "Stage", "Stadium", "Rooftop", "Studio", "Arena" }.Where(rooms.ContainsKey).Select(x => rooms[x]).First(); Lamps(dir, man, hall, V_); Flares(dir, man, hall); built.root = root;
         foreach (var c in man.crowds ?? new Crowd[0]) People(dir, c, root);
         foreach (var s in man.sky ?? new Sky[0]) Air(dir, s, hall);
         var marks = new GameObject("Band spots").transform; marks.SetParent(root, false);
@@ -185,6 +189,7 @@ public static class TBRBWorldBuilder
             if (AssetDatabase.WriteImportSettingsIfDirty(p)) ti.SaveAndReimport();
         }
     }
+    static readonly string[] Through = { "rails_floor", "mic_wires", "wire_", "billboard_lights", "light", "scilhouette", "flag", "center_Stage_LM", "front_Stage_LM", "orig_plat", "spotlight_shadow", "wood_shadow", "japanese_banner_shadow" };      // Budokan: painted shade, bulbs and cables, and the walkway's rails, so people can get off it
     static readonly string[] NotSolid = { "stage_wires", "chords", "cloud", "bird", "rope", "lights_ring", "flare", "riser_shadow", "standing_crowd", "cop_group", "banners", "spotlight_wire", "wires_", "oc_", "oriental_rug", "soundwall_shadow", "clutter", "lightpole", "electrical", "window_" };
 
     // the slide of the painted crowds and the shake of the banners, as little pictures the shader reads
@@ -366,7 +371,7 @@ public static class TBRBWorldBuilder
     }
 
     // where the switches have been put by default: now on the wall at the side of the stage, out of the picture
-    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f), new Vector3(-1.4f, .4f, 6.3f), new Vector3(6.4f, .42f, 11.78f), new Vector3(-6.95f, 1.2f, -5.42f), new Vector3(-7.6f, 1.36f, -5.42f), new Vector3(-12.684f, 4.275f, -3.05f), new Vector3(-19.5f, 5.05f, -7.27f) };
+    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f), new Vector3(-1.4f, .4f, 6.3f), new Vector3(6.4f, .42f, 11.78f), new Vector3(-6.95f, 1.2f, -5.42f), new Vector3(-7.6f, 1.36f, -5.42f), new Vector3(-12.684f, 4.275f, -3.05f), new Vector3(-19.5f, 5.05f, -7.27f), new Vector3(-1.75f, -2.95f, -8.1f) };
 
     // What the set's own thin meshes can't do for players: walls you can't slip through, a firm floor under the stage, solid
     // cameramen, and slopes up from the seats and onto the riser (the game never needed steps). All invisible.
@@ -382,6 +387,7 @@ public static class TBRBWorldBuilder
         if (man.venue == "rooftop") { Roofs(box, home); return; }
         if (man.venue == "cavern") { Cellar(box, home); return; }
         if (man.venue == "abbeyroad01") { Studio(box, home); return; }
+        if (man.venue == "budokan") { Arena(box, home); return; }
         if (man.venue != "sullivan") return;
         foreach (int s in new[] { -1, 1 })
         {
@@ -398,6 +404,26 @@ public static class TBRBWorldBuilder
         }
         box("Behind the stage", new Vector3(-14.7f, -2, -8), new Vector3(14.7f, 14, -7), no); box("Back of the hall", new Vector3(-22, -2, 37.8f), new Vector3(22, 14, 38.8f), no);
         box("Stage floor", new Vector3(-13.6f, -.8f, -7), new Vector3(13.6f, -.03f, 8.4f), no); box("Hall floor", new Vector3(-22, -1.9f, 8.5f), new Vector3(22, -.95f, 38.8f), no);
+    }
+
+    // Budokan: the stage is 7 m up, and the game never needed a way there. Invisible slopes: from the hall's floor onto the camera platform
+    // and the walkways, from the platform over the gap to the stage, up the game's own stairs at the back, and onto the drums
+    static void Arena(Action<string, Vector3, Vector3, Vector3> box, Transform home)
+    {
+        Vector3 no = Vector3.zero; const float F = -7.32f, P = -4.39f; box("Hall floor", new Vector3(-45, F - .8f, -45), new Vector3(45, F - .01f, 45), no); box("Stage", new Vector3(-5.85f, -.7f, -29.4f), new Vector3(5.85f, -.02f, -19.6f), no);
+        Action<string, float, float, Vector2, Vector2> slope = (name, x, wide, low, high) =>                     // (z, y) at both ends
+        {
+            Vector2 a = low.x < high.x ? low : high, b = low.x < high.x ? high : low; float t = Mathf.Atan2(b.y - a.y, b.x - a.x), len = (b - a).magnitude; const float thick = .2f;
+            var mid = new Vector3(x, (a.y + b.y) / 2, (a.x + b.x) / 2) - new Vector3(0, Mathf.Cos(t), -Mathf.Sin(t)) * thick / 2; var half = new Vector3(wide, thick, len) / 2; box(name, mid - half, mid + half, new Vector3(-t * Mathf.Rad2Deg, 0, 0));
+        };
+        slope("Way up to the platform", 0, 2.4f, new Vector2(1.2f, F), new Vector2(-5.6f, P)); slope("Way up to the stage", 0, 3, new Vector2(-8.3f, P), new Vector2(-19.7f, 0));
+        slope("Way up the back stairs", 0, 2.8f, new Vector2(-37.9f, F), new Vector2(-29.4f, 0)); slope("Way up to the drums", 0, 1.2f, new Vector2(-28.6f, 0), new Vector2(-26.4f, 1.77f));
+        foreach (int s in new[] { -1, 1 }) slope("Way up to the walkway" + (s < 0 ? " right" : " left"), s * 9, 3, new Vector2(7.6f, F), new Vector2(1, P));
+        // eight walls in front of the seats
+        for (int i = 0; i < 8; i++)
+        {
+            var g = new GameObject("In front of the seats"); g.transform.SetParent(home, false); g.transform.localRotation = Quaternion.Euler(0, i * 45, 0); g.transform.localPosition = g.transform.localRotation * new Vector3(0, 4, 38.1f); g.AddComponent<BoxCollider>().size = new Vector3(32, 24, 1); g.isStatic = true;
+        }
     }
 
     // The Cavern: a floor under the crowd and the arches, the stairs as a slope, and an invisible ramp onto the stage at its side
@@ -657,6 +683,11 @@ public static class TBRBWorldBuilder
             for (float z = -6; z <= 4.4f; z += 2.6f) for (float x = -10.5f; x <= 6.4f; x += 2.8f) foreach (float y in new[] { .2f, 1.8f, 4.6f }) at.Add(new Vector3(x, y, z));
             foreach (float x in new[] { -22.6f, -20.4f, -18.3f, -16.4f, -14, -11.8f }) foreach (float z in new[] { -6.8f, -4, -1.6f }) foreach (float y in new[] { 3.7f, 5.4f }) at.Add(new Vector3(x, y, z));
         }
+        else if (man.venue == "budokan")
+        {
+            for (float z = -36; z <= 8.1f; z += 4) for (float x = -16; x <= 16.1f; x += 4) foreach (float y in new[] { -6.8f, -3.4f, .5f, 2.4f, 6f }) at.Add(new Vector3(x, y, z));
+            for (float z = -36; z <= 36.1f; z += 12) for (float x = -36; x <= 36.1f; x += 12) if (Mathf.Abs(x) > 17 || z > 9) foreach (float y in new[] { -6.8f, 1 }) at.Add(new Vector3(x, y, z));
+        }
         else for (float z = -7.5f; z <= 44; z += z < 13 ? 2.5f : 6) for (float x = -12; x <= 12.1f; x += 3) foreach (float y in new[] { -.8f, 1f, 2.5f, 6f }) at.Add(new Vector3(x, y, z));
         g.probePositions = at.ToArray();
         // A set that was baked before keeps its probes. The values are written into the asset as data: the LightProbes.bakedProbes
@@ -682,7 +713,7 @@ public static class TBRBWorldBuilder
         Func<Vector3, Vector3Int> near = p => Vector3Int.RoundToInt(p * 20); var ours = new HashSet<Vector3Int>(at.Select(near)); int set = 0;
         for (int i = 0; i < vals.arraySize; i++)
         {
-            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = man.venue == "rooftop" ? 0 : man.venue == "cavern" ? Mathf.InverseLerp(1.5f, 5, q.z) : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
+            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = man.venue == "rooftop" ? 0 : man.venue == "cavern" ? Mathf.InverseLerp(1.5f, 5, q.z) : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : man.venue == "budokan" ? Mathf.InverseLerp(8, 15, new Vector3(q.x, q.y * 1.6f, q.z + 23).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
             while (e.Next(true) && !SerializedProperty.EqualContents(e, end) && k < 27) if (e.propertyType == SerializedPropertyType.Float) { e.floatValue = v[k / 9, k % 9]; k++; }
             if (k != 27) { Log("PROBLEM: light probe data isn't laid out as expected (" + k + ")"); return; }
         }

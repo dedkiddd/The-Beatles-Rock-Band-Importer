@@ -30,3 +30,6 @@ Things that cost time once already.
 **Rebuilding**
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
+- A `.unitypackage` made with Python's default tar format is ignored by Unity without a word. Use `tarfile.USTAR_FORMAT`.
+- A mesh can hang on a parent and still be in a group of its own with its own lights (Budokan's stage floor). Its own group counts. `own_group` in `VENUES`.
+- `SpotlightDrawer` holds how bright a venue's beams are: 3 for Shea, .5 for Budokan. A `Spotlight` without a beam picture has no beam.

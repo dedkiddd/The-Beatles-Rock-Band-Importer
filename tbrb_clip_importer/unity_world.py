@@ -71,6 +71,23 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                      'moves': ((('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
                                (('c_dance_mel_112_01', 'c_dance_mel_78_03', 'c_clap_112_01'), ('c_dance_mellow_112_01', 'c_dance_mel_78_03', 'c_clap_112_01')),
                                (('c_dance_int_112_02', 'c_excited_01', 'c_applause_03'), ('c_dance_int_112_03', 'c_dance_excited_112_01', 'c_applause_03')))}}
+# The arena goes all the way round the stage. Everybody painted is in the file; filmed people stand in front of them where the game
+# has seat lists for it: left, right and behind the stage. Not compared with screenshots yet
+VENUES['budokan'] = {'room': lambda chain, x: 'Arena', 'crowds': (('01_08.crd', 500), ('03_04.crd', 500), ('09_10_11.crd', 500)), 'card': 75.0,
+                     'film': True, 'measured': True, 'level': True, 'wide': 20.0, 'flashes': 170,      # its stage fog is saved as black: the game only shows it inside the beams, which are columns here
+                     # its SpotlightDrawer says .5 where Shea's says 3, and Shea's beams measured 2.65. One beam has no picture, so it never shows
+                     'haze': (.44 / 2.65, 1), 'nobeam': ('Spotlight10.spot',),
+                     # the stage floor hangs on the stage's sides, but is in a group of its own with the lamp that lights it: its own group counts
+                     'own_group': True,
+                     'watch': (0, 0, -20.4),
+                     # as its ns_start.trig plays them: (last frame, times 30 frames a second)
+                     'slide': (30, 1.0), 'shake': (100, 1.5),
+                     # (women, men) for: standing about, into it, screaming
+                     'moves': ((('c_idle_01', 'c_idle_02', 'c_tapfoot_78_01'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
+                               (('c_dance_mel_112_01', 'c_clap_112_01', 'c_clap_hi_112_01'), ('c_dance_mellow_112_01', 'c_clap_112_01', 'c_dance_mel_78_03')),
+                               (('c_excited_01', 'c_dance_int_112_03', 'c_applause_03'), ('c_dance_excited_112_01', 'c_dance_int_112_03', 'c_applause_03'))),
+                     # the same trigger lights the big letters: white, and no longer lit by the hall
+                     'glow': ('billboard_lights.mat',)}
 BAND = ('george', 'john', 'paul', 'ringo')
 
 
@@ -265,6 +282,8 @@ def export_world(root, venue, folder, log=print):
         s = ti.parse_mat(ch, n); s['lk'] = c._lk_mat(c.plain_mat(ch)); mats[key or n] = s
     for n, ch in hx['mats'].items():
         material(n, ch)
+    for n in V.get('glow', ()):
+        mats[n]['lk'].update(env=False, color=(1.0, 1.0, 1.0, 1.0))
     # Props come from different files that may use one name for different materials: most of the rooftop's are called '01 - Default'
     own = {}; from_file = {getattr(e.obj, 'file_path', ''): e.dir for e in top.entries if e.type == 'WorldInstance' and getattr(e, 'dir', None)}
     for e in top.entries:
@@ -354,7 +373,7 @@ def export_world(root, venue, folder, log=print):
             skipped.append(o.name); continue
         s = mats[mn]
         lk = s['lk']
-        en = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
+        en = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env and V.get('own_group') and n in hx['groups'].get(x, ())), None) or next((grp_env[x] for x in chain if x in grp_env), None)
         if en is None and chain:                                       # a second copy of a prop (John's mic) stands in the same light as the first
             en = twin_env.get(chain[0].rstrip('0123456789'))
         if en is None and ('mic' in o.name or 'mic' in mn):
@@ -596,7 +615,7 @@ def export_world(root, venue, folder, log=print):
         # seventh of the way down, then fading evenly to the end
         man['columns'] = [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()), 'length': round(s['length'] * V.get('haze', (1, 1))[1] * INCH, 3),
                            'width': round(.354 * s['top'] * INCH, 3), 'widens': round(1.06 * (s['bottom'] - s['top']) / s['length'], 4), 'color': [round(2.65 * V.get('haze', (1, 1))[0] * x, 4) for x in s['color']]}
-                          for n, s in sorted(spots.items()) if s['length'] and not s['can'] and max(s['color']) > 0 and s['bottom'] * INCH >= V['wide']]
+                          for n, s in sorted(spots.items()) if s['length'] and not s['can'] and max(s['color']) > 0 and s['bottom'] * INCH >= V['wide'] and n not in V.get('nobeam', ())]
         man['filmed'] = True
     if V.get('film'):
         man['filmed'] = True
@@ -605,9 +624,11 @@ def export_world(root, venue, folder, log=print):
     if V.get('smoke'):
         _smoke(c, walk, top, mats, tex, U, D, man)
     man['slideFrames'], man['slideSeconds'] = 20, 2.0
-    man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
+    if V.get('slide'):
+        man['slideFrames'], man['slideSeconds'] = V['slide'][0], round(V['slide'][0] / 30 / V['slide'][1], 4)
+    man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], man['slideFrames'])]} for n in sorted(slides)]
     if moves:
-        _moves(hx, moves, M, folder, man)
+        _moves(hx, moves, M, folder, man, *V.get('shake', ()))
     if fits:
         _layouts(fits, lay, rest, M, blocks, out, folder, man); _lamps_moved(hx, lit, materials, U, man)
     json.dump(man, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)
@@ -776,15 +797,15 @@ def _lamps_moved(hx, lit, materials, U, man):
             man['moved'].append({'name': n[:-4], 'pos': [x for r in rows for x in r[0]], 'range': [round(r[1], 4) for r in rows], 'color': [round(x, 4) for r in rows for x in r[2]]})
 
 
-def _moves(hx, moves, M, folder, man):
+def _moves(hx, moves, M, folder, man, last=30, speed=1.0):
     """Shea's banners: where each one is on every frame, as matrices the shader turns the resting mesh with"""
     import numpy as np
     from mathutils import Quaternion
-    T = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ M; Ti = T.inverted(); N = 30; rows = np.zeros((N, len(moves) * 3, 4), 'f')
+    T = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ M; Ti = T.inverted(); N = round(last / speed); rows = np.zeros((N, len(moves) * 3, 4), 'f')
     for i, n in enumerate(sorted(moves)):
         node = hx['nodes'].get(n) or (Matrix(), Matrix(), None); L, W = node[0], node[1]; parent = W @ L.inverted()
-        for f in range(N):
-            m = L.copy(); ks = moves[n]
+        for i_ in range(N):
+            f = i_ * last / N; m = L.copy(); ks = moves[n]
             loc, rot, sca = L.decompose()
 
             def at(keys):
@@ -795,7 +816,7 @@ def _moves(hx, moves, M, folder, man):
             if 'rotation' in ks:
                 a, b, u = at(ks['rotation']); rot = Quaternion((a[3], *a[:3])).normalized().slerp(Quaternion((b[3], *b[:3])).normalized(), u)
             now = parent @ (Matrix.Translation(loc) @ rot.to_matrix().to_4x4() @ Matrix.Diagonal((*sca, 1)))
-            rows[f, i * 3:i * 3 + 3] = np.array(T @ now @ W.inverted() @ Ti)[:3]
+            rows[i_, i * 3:i * 3 + 3] = np.array(T @ now @ W.inverted() @ Ti)[:3]
     rows.astype('<f2').tofile(os.path.join(folder, 'moves.bytes')); man['moveWidth'], man['moveFrames'] = len(moves) * 3, N
 
 

@@ -7,6 +7,7 @@ Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
 | Task | Who | Since |
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
+| Budokan, on the branch `budokan-world` | the other one of us | 2026-12-27 |
 
 ## Up for grabs
 
@@ -17,7 +18,6 @@ Free to take. Put your name in the table above first.
 | Buttons for a new world, with [BUTTONS.md](BUTTONS.md) | nothing |
 | Avatars: redo Paul, George and Ringo with the newest "Get everything" export | nothing |
 | Garry's Mod: moving eyes, first-person hands, smaller textures | nothing |
-| Budokan as a new world | the scripts Abbey Road uses, so better after it |
 
 `unity-avatars` stays its own branch and isn't merged into `main`. Start your own branch from it.
 
@@ -30,7 +30,8 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
-| Budokan and the rest | not started |
+| Budokan | first version, see below. Not compared with the game yet |
+| the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
 
@@ -42,6 +43,11 @@ Free to take. Put your name in the table above first.
 5. A recording box: put your VRChat camera in it and it shows a director's camera running the game's real shots.
 
 All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.
+
+### Budokan, what's left
+1. **Compare with screenshots of the game**, without post-processing if possible. The stage's two front wings are very dark, and its lamp list has a third lamp that would light them: does the two-lamp rule hold here?
+2. The brightness of the beams (worked out from Shea's, not measured) and of the filmed crowd.
+3. VR, a second player, and a timing on the RX 550.
 
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).

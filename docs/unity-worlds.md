@@ -1,6 +1,6 @@
 # Venues for VRChat worlds (Unity 2022, built-in pipeline)
 
-Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Club. PC only.
+Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop, the Cavern Club and Budokan. PC only.
 
 **The idea.** The game never lights a set with every lamp in the room. Each group of objects names an Environ, and an Environ names a handful of lights. Importing all of them as Unity lights is slow (each one can draw everything it touches again) and looks wrong (every lamp hits everything). Here each material carries its own light list, and one shader does the game's sums in a single pass. The scene has no Unity lights, shadows or lightmaps.
 
@@ -66,6 +66,15 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Cl
 - *Crowd*: 165 people. The game turns their lamps round with the camera: faces from the stage, shapes from the back. One light from the stage does both.
 - *The dying tube* on the stairs keeps the game's beat (56 frames).
 - The stairs are the way in. A slope stands in for the steps, and another leads up to the stage.
+
+**Budokan.** First version, not compared with screenshots.
+
+- *The stage* is 7 m up. People arrive on the camera platform in front of it. Invisible slopes lead down to the floor, over the gap to the stage, up the back stairs and onto the drums. The walkway's rails aren't solid.
+- *Timing* is the file's own (`ns_start.trig`): the painted crowd goes up and down once a second, the banners run 100 frames at 1.5 times the speed (`slide`, `shake`).
+- *The letters* are lit by the same trigger (`glow`).
+- *The beams* are two columns like Shea's. Their strength is Shea's measured one times what `SpotlightDrawer` says (.5 here, 3 there). The third has no picture, so it's left out.
+- *The stage fog* is saved as black: the game shows it inside the beams only, so it isn't there as cards.
+- *Filmed people* sit left, right and behind the stage, 250 each, where the game has seat lists.
 
 Not done: the game's bloom and film grain; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
 
