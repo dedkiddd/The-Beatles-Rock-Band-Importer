@@ -2,6 +2,11 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `budokan-world`): the crowd on Quest
+- **Crowd on Quest:** `TBRBPeople.shader` was only made for PC (`#pragma only_renderers d3d11`), so nothing of the crowd could be drawn on Quest, in any world. Now also Vulkan and GLES3.
+- **TBRB > Check Shaders for Quest** (`TBRBQuestCheck.cs`): compiles every TBRB shader with the kinds the project's materials use, the way a Quest upload does, and lists what can't work there. No need to switch to Android.
+  Tested: all four kinds of crowd compile for Quest, and the crowd looks the same on PC. Not tested: a headset, frame rate with the full crowd.
+
 ## 2026-12-27, the other one of us, with Claude
 - **TO STAGE**, a blue button on Budokan's panel: `TBRBWay` with a spot on the stage (`stage` in `Venue`, `GOES` in `make_panel.py`, cell 23). The spot, `On the stage (teleport)`, can be dragged and stays there when the buttons are updated, not after a full rebuild. The other cells are unchanged, but redraw your own `TBRBPanel.png` with the game's art once. Checked in the saved scene, not pressed in Play mode.
 - **A button that brings the panel up to the stage**, on the back of Budokan's drum riser: `TBRBMove.cs` (new, needs its program asset, so **Update The Buttons** asks for a second press the first time), `up` in `Venue`, cells 24 and 25. Blue: it moves the panel for whoever pressed it only. The button and `Panel up here (spot)` can be dragged. Seen in the scene, not pressed in Play mode.

@@ -35,3 +35,4 @@ Things that cost time once already.
 - `SpotlightDrawer` holds how bright a venue's beams are: 3 for Shea, .5 for Budokan. A `Spotlight` without a beam picture has no beam.
 - `export_world` for Shea stops with `KeyError: 'c_idle_01'`: its crowd has a man in it, and the men have no clip by that name. It did before Budokan too. Give Shea its own `moves` in `VENUES`, as the Cavern and Budokan have. Not fixed, because Shea is approved as it is.
 - The film look saved for a venue isn't what a running show looks like (Rooftop, Budokan). Measure it on a video before judging lamps: with the saved one, right lamps look far too dark.
+- **Quest:** `#pragma only_renderers d3d11` means nothing is drawn there, and GrabPass (`TBRB/Look`) breaks. Run TBRB > Check Shaders for Quest before an Android upload.

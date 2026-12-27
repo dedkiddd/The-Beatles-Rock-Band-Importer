@@ -36,7 +36,7 @@ Shader "TBRB/People"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.5
-            #pragma only_renderers d3d11
+            #pragma only_renderers d3d11 vulkan gles3      // PC, Quest and phones
             #pragma shader_feature_local _ _FILM _CARD _CREW
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
