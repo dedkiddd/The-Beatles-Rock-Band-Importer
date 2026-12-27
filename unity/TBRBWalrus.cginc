@@ -47,6 +47,34 @@ float2 WalrusSky(float3 d, float pan, float rim)
     return (far > 1e-6 ? d.xy / far : float2(0.0, 0.0)) * th / rim * 0.5 + 0.5;
 }
 
+// ---- the board behind the buttons: the game's loading screen. 16 bands, lighter towards the ground, whose colour goes round in 10 seconds,
+// and white stars that come and go. uv: 0..1, y up
+#ifdef WALRUS_BOARD
+float WalrusDice(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float WalrusStar(float2 p)                                       // four long points and four short ones
+{
+    float2 q = abs(p), h = abs(float2(p.x + p.y, p.x - p.y)) * 0.7071;
+    float a = max(0.0, 1.0 - q.x - q.y * 14.0) + max(0.0, 1.0 - q.y - q.x * 14.0), b = max(0.0, 0.5 - h.x - h.y * 12.0) + max(0.0, 0.5 - h.y - h.x * 12.0);
+    return min(1.0, a + b + max(0.0, 1.0 - length(p) * 5.0));
+}
+float3 WalrusBoard(float2 uv, float t)
+{
+    float far = (length((uv - float2(0.42, 2.6)) * float2(0.8, 1.0)) - 1.6) * 15.0, soft = max(fwidth(far), 1e-4), n = floor(far);
+    n += smoothstep(1.0 - soft, 1.0, far - n);
+    float light = lerp(0.196, 0.784, clamp(n / 14.0, 0.0, 1.0)) * 1.32, u = fmod(t, 10.0);      // (1.32: the contrast the game puts over it)
+    float3 purple = float3(0.333, 0.267, 0.608), navy = float3(0.059, 0.22, 0.384), teal = float3(0.169, 0.408, 0.38);
+    float3 c = light * (u < 2.1 ? lerp(purple, navy, u / 2.1) : u < 7.4 ? lerp(navy, teal, (u - 2.1) / 5.3) : lerp(teal, purple, (u - 7.4) / 2.6));
+    for (int i = 0; i < 3; i++)
+    {
+        float size = 6.0 + 4.0 * float(i); float2 g = uv * size + float(i) * 3.7, at = floor(g);
+        float turn = t / (1.6 + 2.0 * WalrusDice(at + 5.0)) + WalrusDice(at + 9.0), life = frac(turn); float2 now = at + floor(turn) * 17.0;      // a new place every time
+        float2 p = frac(g) - 0.25 - 0.5 * float2(WalrusDice(now), WalrusDice(now + 3.0));
+        c += WalrusStar(p / (0.1 + 0.14 * WalrusDice(now + 7.0))) * sin(life * WALRUS_PI) * step(0.45, WalrusDice(now + 1.0)) * 0.7;
+    }
+    return clamp(c, 0.0, 1.0);
+}
+#endif
+
 // ---- the picture effects. WALRUS_PIC(uv), WALRUS_STRIP(brightness, which) and WALRUS_NOISE(uv) read the pictures, all in display colours
 #ifdef WALRUS_PIC
 float WalrusFold(float x, float n) { x = abs(fmod(abs(x), 2.0 * n)); return x > n ? 2.0 * n - x : x; }

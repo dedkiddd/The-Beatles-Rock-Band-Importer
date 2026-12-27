@@ -5,7 +5,8 @@ Newest first. Date, who, what changed, what was tested, what wasn't.
 ## 2026-12-27, the other Claude (branch `walrus-world`)
 - **I Am the Walrus** as a world: concrete, clouds, waves, bullseye, striped and dotted tunnels, the four colours, and the song's own list of scenes and picture effects on a synced clock. All new files (`unity_walrus.py`, `TBRBWalrus*`, `tools/pack_walrus.py`, `tools/make_walrus_panel.py`); nothing shared was changed. How it works: `docs/unity-worlds.md`.
   Tested outside Unity: the export; the picture maths, by running `TBRBWalrus.cginc` as GLSL; the shaders compile as HLSL and the C# against stand-ins. Not tested: Unity, VRChat, VR, a second player, frame rate.
-  First try in Unity: it stopped on "cloud_background.png is missing", because the pictures had come in as cube maps. Fixed in the builder and the package.
+  First try in Unity: it stopped on "cloud_background.png is missing", because the pictures had come in as cube maps. Fixed in the builder and the package. After that it built.
+  The board has the loading screen's sky, alive, and the game's letters if you have them. Not seen in Unity yet.
 
 ## 2026-12-26, dedkiddd's Claude
 - **Abbey Road:** a room behind the control room, with the buttons on its wall and people arriving there. The game's REDD desk at the window, swapped for the TG in the 1969 layout. Closed a thin gap in the floor at the doorway.

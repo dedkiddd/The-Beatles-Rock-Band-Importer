@@ -30,7 +30,7 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
-| I Am the Walrus | written on branch `walrus-world`, **not opened in Unity yet**. Left: run it, compare with screenshots, VR, a second player |
+| I Am the Walrus | written on branch `walrus-world`, built in Unity once, not looked at closely yet. Left: compare with screenshots, VR, a second player |
 | Budokan and the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
