@@ -663,6 +663,7 @@ public static class TBRBWorldBuilder
     // The game lights a Beatle with a warm light from one side and a cool one from the other. That goes into light probes
     // over the stage, and the crowd's own dim light into the ones over the seats. Baking lays the probes out; the values are ours.
     public static Action<LightingSettings> Quality;                     // for a scene that also holds something with baked light of its own
+    public static Func<Vector3, float> Far;                             // 0 in the band's light, 1 in the seats: for a scene with its stage somewhere else
     static void Probes(Manifest man, Transform root)
     {
         var g = new GameObject("Light probes").AddComponent<LightProbeGroup>(); g.transform.SetParent(root, false); var at = new List<Vector3>();
@@ -713,7 +714,7 @@ public static class TBRBWorldBuilder
         Func<Vector3, Vector3Int> near = p => Vector3Int.RoundToInt(p * 20); var ours = new HashSet<Vector3Int>(at.Select(near)); int set = 0;
         for (int i = 0; i < vals.arraySize; i++)
         {
-            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = man.venue == "rooftop" ? 0 : man.venue == "cavern" ? Mathf.InverseLerp(1.5f, 5, q.z) : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : man.venue == "budokan" ? Mathf.InverseLerp(8, 15, new Vector3(q.x, q.y * 1.6f, q.z + 23).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
+            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = Far != null ? Far(q) : man.venue == "rooftop" ? 0 : man.venue == "cavern" ? Mathf.InverseLerp(1.5f, 5, q.z) : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : man.venue == "budokan" ? Mathf.InverseLerp(8, 15, new Vector3(q.x, q.y * 1.6f, q.z + 23).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
             while (e.Next(true) && !SerializedProperty.EqualContents(e, end) && k < 27) if (e.propertyType == SerializedPropertyType.Float) { e.floatValue = v[k / 9, k % 9]; k++; }
             if (k != 27) { Log("PROBLEM: light probe data isn't laid out as expected (" + k + ")"); return; }
         }

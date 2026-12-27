@@ -9,6 +9,8 @@ Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
 | Budokan, on the branch `budokan-world` | the other one of us | 2026-12-27 |
 
+**Shea around a stage of your own** (branch `stage-world`): the other one of us, since 2026-12-27. Written, not run in Unity yet.
+
 ## Up for grabs
 
 Free to take. Put your name in the table above first.

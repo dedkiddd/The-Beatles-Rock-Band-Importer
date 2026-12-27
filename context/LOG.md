@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `stage-world`): Shea around a stage of your own. In progress, NOT RUN YET
+- `TBRB > Worlds > Shea Around My Stage` (`Editor/TBRBStage.cs`): saves the open scene with your stage, builds Shea the usual way, takes the Beatles' stage out, puts yours behind the infield with its base sunk into the grass, and saves a new scene. Lamps only for the stage (layer Environment), light probes moved to the new stage, panel and spawn in the infield.
+- `unity_world.py`: Shea's crowd names its own moves. The men have no `c_idle_01`, so exporting Shea stopped with a KeyError. The export runs again.
+- `TBRBWorldBuilder.Far`: a scene can say where the band's light is.
+  Tested: the export. Not tested: anything in Unity (the user's PC went offline while the files were copied over).
+
 ## 2026-12-27, the other Claude (branch `budokan-world`): the static on Quest, fixed
 - The `TBRBErf` change didn't stop it: the user still saw static with an upload that had it. The real Quest code showed why. In `TBRBSet`'s pixel part, Unity's compiler never fetched which eye it was drawing, and used the pixel's colour as the eye's number instead. So the haze was worked out from a junk place, a different one each pixel. Smoke off skips that code, which is why the toggle mattered.
 - `TBRBSet` and `TBRBBeam` now work out the eye's place in `vert` and pass it on (`i.eye`).

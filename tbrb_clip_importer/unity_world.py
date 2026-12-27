@@ -35,6 +35,10 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                    # Beams wider than this many metres are columns of haze you can walk through (TBRBAir.cginc), not cones
                    'wide': 24.0,
                    'flashes': 170,
+                   # the men have no c_idle_01, c_clap_hi or c_excited_01 of their own
+                   'moves': ((('c_idle_01', 'c_idle_02', 'c_tapfoot_78_01'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
+                             (('c_dance_mel_112_01', 'c_clap_112_01', 'c_clap_hi_112_01'), ('c_dance_mellow_112_01', 'c_clap_112_01', 'c_dance_mel_78_03')),
+                             (('c_excited_01', 'c_dance_int_112_03', 'c_applause_03'), ('c_dance_excited_112_01', 'c_dance_int_112_03', 'c_applause_03'))),
                    },
           # the street with the pub and the taxis stands 110 m away, for the intro only. 'loose' = the light for props that name none
           'rooftop': {'room': lambda chain, x: 'Street' if 'street.grp' in chain or x < -4700 else 'Intro' if 'bird_intro.grp' in chain else 'Rooftop',
