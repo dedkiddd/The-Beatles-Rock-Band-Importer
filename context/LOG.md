@@ -2,6 +2,10 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `budokan-world`): static on Quest
+- **TV static over Budokan on a Quest headset, gone with the smoke switched off** (seen by the other one of us): the haze's `TBRBErf` was `sqrt(1 - exp(-x))`. A phone chip's `exp` can come out just over 1, and the root of a negative number is garbage. Now a formula without root or exp. The beams got the same care, and haze columns that aren't used are skipped.
+  Tested: the haze worked out for one Budokan view with the scene's own numbers. With coarse rounding the old one lost up to 31% of the pixels, the new one none, and it's within 0.07 of 255 of the old PC picture. Compiles for Quest. Not tested yet: the headset.
+
 ## 2026-12-27, the other Claude (branch `budokan-world`): the crowd on Quest
 - **Crowd on Quest:** `TBRBPeople.shader` was only made for PC (`#pragma only_renderers d3d11`), so nothing of the crowd could be drawn on Quest, in any world. Now also Vulkan and GLES3.
 - **TBRB > Check Shaders for Quest** (`TBRBQuestCheck.cs`): compiles every TBRB shader with the kinds the project's materials use, the way a Quest upload does, and lists what can't work there. No need to switch to Android.

@@ -37,15 +37,15 @@ Shader "TBRB/Beam"
                 float wide = 0.72 * (i.lamp.w + i.way.w * max(al, 0)) * (0.95 + 0.3 * n1); al /= len;
                 // thinner for whoever stands in it, so the stage isn't a wall of fog
                 float thin = smoothstep(0.25, 1, sqrt(max(dot(w, w) - wa * wa, 0)) / here); thin = lerp(0.3, 1, max(thin, 1 - smoothstep(-0.2, 0.4, wa) * smoothstep(0.5, -0.2, wa - len)));
-                return thin * step(0, al) * exp(-off / (wide * wide)) * sqrt(smoothstep(0, 0.12, al)) * smoothstep(1, 0.38, al) * (0.55 + 0.95 * n2) * 0.5 * (1 + TBRBErf(near * sqrt(A) / wide));
+                return thin * step(0, al) * exp(-min(off / (wide * wide), 30)) * sqrt(max(smoothstep(0, 0.12, al), 0)) * smoothstep(1, 0.38, al) * (0.55 + 0.95 * n2) * 0.5 * (1 + TBRBErf(near * sqrt(A) / wide));
             }
             float4 frag(v2f i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float f = saturate(dot(normalize(i.n), normalize(i.v)));
-                float a = pow(f, _Soft) * saturate(i.along / 0.1) * pow(saturate(1 - i.along), 1.5);
+                float a = pow(max(f, 1e-4), _Soft) * saturate(i.along / 0.1) * pow(max(1 - i.along, 1e-4), 1.5);
                 // as measured in the game: brightness falls evenly from the middle to the edge, and from a seventh of the way down to the end
-                if (_Measured > 0.5) a = (1 - sqrt(1 - f * f)) * smoothstep(0, 0.14, i.along) * saturate(1 - (i.along - 0.14) / 1.05);
+                if (_Measured > 0.5) a = (1 - sqrt(max(1 - f * f, 0))) * smoothstep(0, 0.14, i.along) * saturate(1 - (i.along - 0.14) / 1.05);
                 if (_Measured > 1.5) a = Smoky(i);
                 return float4(TBRBFilmGlow(min(_Tint.rgb * _Tint.a * i.c * a, 1)), 1);
             }

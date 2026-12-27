@@ -7,17 +7,23 @@
 float4 _ColP0, _ColD0, _ColC0, _ColP1, _ColD1, _ColC1, _ColP2, _ColD2, _ColC2;
 float4 _GradeMul, _GradeAdd, _GradeMix; float _UdonTBRBPlain, _UdonTBRBClear;
 
-float TBRBErf(float x) { float a = x * x; return sign(x) * sqrt(1 - exp(-a * (1.2732 + 0.14 * a) / (1 + 0.14 * a))); }
+// (Abramowitz & Stegun 7.1.27, 0.0005 off at most. The usual one is sqrt(1 - exp(-..)): a phone chip's exp can come out a hair over 1, and
+// the root of less than nothing is a pixel of garbage. All over the picture that looks like TV static)
+float TBRBErf(float x)
+{
+    float a = min(abs(x), 4), d = 1 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108))); d *= d; d *= d; float e = 1 - 1 / d; return x < 0 ? -e : e;
+}
 
 // the light one column puts between the eye and a point: a soft round column, thickest in the middle, added up along the way
 float3 TBRBColumn(float3 eye, float3 way, float far, float4 P, float4 D, float4 C)
 {
-    float3 w = eye - P.xyz; float da = dot(way, D.xyz), wa = dot(w, D.xyz), A = max(1 - da * da, 0.2), B = dot(way, w) - da * wa, near = -B / A, q = sqrt(A);
+    if (C.w < 1.01) return 0;                      // this one isn't used
+    float3 w = eye - P.xyz; float da = dot(way, D.xyz), wa = dot(w, D.xyz), A = max(1 - da * da, 0.2), B = dot(way, w) - da * wa, near = -B / A, q = sqrt(max(A, 0.2));
     // how far down the column we're looking: halfway along the part of the way that's inside it
     float r = (P.w + D.w * clamp(wa + da * near, 0, C.w)) / q, slope = abs(da) < 1e-4 ? 1e-4 : da; float2 ends = float2(-wa, C.w - wa) / slope;
     float from = max(max(near - r, 0), min(ends.x, ends.y)), to = min(min(near + r, far), max(ends.x, ends.y)), down = to > from ? (wa + da * 0.5 * (from + to)) / C.w : 0;
-    float wide = P.w + D.w * saturate(down) * C.w, k = q / wide, fade = smoothstep(0, 0.14, down) * saturate(1 - (down - 0.14) / 1.05), off = max(dot(w, w) - wa * wa - B * B / A, 0);
-    return min(C.rgb * (fade * exp(-off / (wide * wide)) * 0.5 * (TBRBErf((far - near) * k) - TBRBErf(-near * k))), 1);
+    float wide = max(P.w + D.w * saturate(down) * C.w, 0.01), k = q / wide, fade = smoothstep(0, 0.14, down) * saturate(1 - (down - 0.14) / 1.05), off = max(dot(w, w) - wa * wa - B * B / A, 0);
+    return min(C.rgb * (fade * exp(-min(off / (wide * wide), 30)) * 0.5 * (TBRBErf((far - near) * k) - TBRBErf(-near * k))), 1);
 }
 float3 TBRBHaze(float3 eye, float3 p)
 {
