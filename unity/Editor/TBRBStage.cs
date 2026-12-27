@@ -22,6 +22,8 @@ public static class TBRBStage
     static string Make()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return "Stop Play mode first";
+        string zip = Path.GetFullPath(TBRBWorldBuilder.Home + "/shea.zip"), files = Path.GetFullPath(TBRBWorldBuilder.Home + "/shea");
+        if (File.Exists(zip) && !File.Exists(files + "/manifest.json")) { System.IO.Compression.ZipFile.ExtractToDirectory(zip, files); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); AssetDatabase.DeleteAsset(TBRBWorldBuilder.Home + "/shea.zip"); }      // the export, sent as one file
         if (!File.Exists(Path.GetFullPath(TBRBWorldBuilder.Home + "/shea/manifest.json"))) return "Shea's files aren't in " + TBRBWorldBuilder.Home;
         var mine = SceneManager.GetActiveScene(); var found = Stage(mine); if (!found) return "There's nothing with 'stage' in its name in this scene. Open the scene with your stage first";
         if (mine.GetRootGameObjects().Any(g => g.name.EndsWith(" set"))) return "This scene has a TBRB world in it already. Open the scene with just your stage";
