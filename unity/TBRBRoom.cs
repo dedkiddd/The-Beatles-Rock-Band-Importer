@@ -20,6 +20,8 @@ public class TBRBRoom : UdonSharpBehaviour
     public Vector3[] lampAt;                 // in the same order, in the set's own space
     public Vector4[] lampColor;              // and how far each one reaches
     public Transform set;
+    public GameObject[] mixers;              // the control room's desk: the old one, and the one for the 69 layout
+    public int late = 2;
     public int[] favourites;                 // which layouts have a button of their own
     public GameObject[] numberFaces, pickFaces, pickedFaces;
     public UdonSharpBehaviour nextButton, previousButton;
@@ -42,6 +44,7 @@ public class TBRBRoom : UdonSharpBehaviour
             solids[i].gameObject.SetActive(!empty); if (empty) continue;
             int k = layout * solids.Length + i; solids[i].localPosition = solidAt[k]; solids[i].localRotation = solidTurn[k];
         }
+        if (mixers.Length == 2) { mixers[0].SetActive(layout != late); mixers[1].SetActive(layout == late); }
         // an empty room keeps the light it had
         if (!empty || was)
         {

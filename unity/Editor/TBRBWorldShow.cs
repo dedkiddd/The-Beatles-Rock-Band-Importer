@@ -135,6 +135,7 @@ public static class TBRBWorldShow
         var next = button("The next layout", .5f * Step, .145f, room, "Next"); face(next, 1, mat, true); var light = button("Lights", 1.5f * Step, .145f, show, "NextLights"); show.lightsButton = light; show.lightsFaces = Enumerable.Range(0, 2).Select(i => face(light, i, panel, i == show.lights)).ToArray();
         var names = new[] { "Yellow Submarine", "66 to 68", "69", "At the back", "Empty the room" }; var picks = names.Select((n, i) => button(n, (i - 2) * Step, -.165f, room, "Pick" + i)).ToArray();
         room.pickFaces = picks.Select((b, i) => face(b, 14 + i * 2, mat, Favourites[i] != Start)).ToArray(); room.pickedFaces = picks.Select((b, i) => face(b, 15 + i * 2, mat, Favourites[i] == Start)).ToArray(); room.nextButton = next; room.previousButton = prev;
+        var a = root.Find("Back room/Mixer REDD"); var c = root.Find("Back room/Mixer TG"); room.mixers = a && c ? new[] { a.gameObject, c.gameObject } : new GameObject[0];
         UdonSharpEditorUtility.CopyProxyToUdon(room); return made;
     }
     // one cell of the picture. share = how much of its height, from the middle
@@ -158,7 +159,7 @@ public static class TBRBWorldShow
 
         // ---- the switches
         if (!Programs()) TBRBWorldBuilder.Log("first time here: Unity is still compiling the switches. If some are missing, build once more");
-        var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(v_.tip, v_.face, 0));
+        var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(0, v_.face, 0));
         int made = Panel(b.dir, b.man, b.root, at, b.looks, b.film);
         if (b.man.venue == "rooftop") Ways(b);
         TBRBWorldBuilder.Log(made + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
