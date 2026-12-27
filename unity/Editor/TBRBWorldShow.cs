@@ -69,7 +69,7 @@ public static class TBRBWorldShow
     static int Panel(string dir, TBRBWorldBuilder.Manifest man, Transform root, Pose at, GameObject[] looks, Camera film)
     {
         var mat = Picture("TBRBPanel", "Panel");
-        var desk = new GameObject("Switches").transform; desk.SetParent(root, false); desk.localPosition = at.position; desk.localRotation = at.rotation; desk.localScale = Vector3.one * (man.venue == "rooftop" || man.venue == "cavern" ? .62f : man.layouts > 0 ? .72f : 1.2f);
+        var desk = new GameObject("Switches").transform; desk.SetParent(root, false); desk.localPosition = at.position; desk.localRotation = at.rotation; desk.localScale = Vector3.one * (man.venue == "rooftop" || man.venue == "cavern" ? .62f : man.layouts > 0 ? .88f : 1.2f);
         var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); bool people = man.crowds != null && man.crowds.Length > 0, baked = man.filmed && man.looks != null && man.looks.Length > 0;
         show.looks = looks; show.film = film; show.filmPicture = film ? film.targetTexture : null; show.lookNames = new[] { "colour film", "black and white TV" }; show.inMaterials = baked; show.look = baked ? 0 : looks.Length;
         if (people) show.mood = Mathf.RoundToInt(man.crowds[0].mood); if (man.venue == "rooftop") show.claps = 15;
@@ -158,7 +158,7 @@ public static class TBRBWorldShow
 
         // ---- the switches
         if (!Programs()) TBRBWorldBuilder.Log("first time here: Unity is still compiling the switches. If some are missing, build once more");
-        var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(0, v_.face, 0));
+        var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(v_.tip, v_.face, 0));
         int made = Panel(b.dir, b.man, b.root, at, b.looks, b.film);
         if (b.man.venue == "rooftop") Ways(b);
         TBRBWorldBuilder.Log(made + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));

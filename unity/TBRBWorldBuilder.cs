@@ -39,12 +39,12 @@ public static class TBRBWorldBuilder
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
     public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public Pose? switches; public GameObject world; public List<Renderer> real = new List<Renderer>(); public List<Vector3> crew = new List<Vector3>(); }
     // what's different about each venue: where players arrive, where the switches go, and the picture the camera starts with
-    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams, turn = 180, face = -90, eyeYaw = 180; public bool smoky; public Vector3 switches; }
+    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams, turn = 180, face = -90, tip, eyeYaw = 180; public bool smoky; public Vector3 switches; }
     public static Venue For(string venue)
     {
         if (venue == "shea") return new Venue { spawn = new Vector3(0, -1.55f, 24), eye = new Vector3(0, .1f, 28), eyeTurn = -4, switches = Defaults[2], beams = 2.65f };
         if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .83f, smoky = true };
-        if (venue == "abbeyroad01") return new Venue { spawn = new Vector3(-8.6f, .05f, -3.6f), eye = new Vector3(5.6f, 2.1f, -4.6f), eyeTurn = 4, switches = Defaults[7], face = 180, turn = 90, eyeYaw = -62 };
+        if (venue == "abbeyroad01") return new Venue { spawn = new Vector3(-8.6f, .05f, -3.6f), eye = new Vector3(5.6f, 2.1f, -4.6f), eyeTurn = 4, switches = Defaults[9], face = 90, tip = 65.6f, turn = 90, eyeYaw = -62 };
         if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3], face = 90 };
         return new Venue { spawn = new Vector3(0, .05f, 8.2f), eye = new Vector3(0, 1.6f, 9.5f), eyeTurn = 3, switches = Defaults[0] };
     }
@@ -162,6 +162,7 @@ public static class TBRBWorldBuilder
         var cam = scene.GetRootGameObjects().Where(g => g.CompareTag("MainCamera")).Select(g => g.GetComponent<Camera>()).FirstOrDefault(c => c);
         if (!cam) { cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.transform.position = V_.eye; cam.transform.rotation = Quaternion.Euler(V_.eyeTurn, V_.eyeYaw, 0); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.fieldOfView = 60; }
 
+        if (venue == "abbeyroad01") BackRoom(dir, root);
         Solid(man, root);
         built.main = cam; built.switches = put; cam.allowHDR = false; built.looks = Looks(dir, man, root); Step("switches"); if (After != null) After(built); else Log("no switches: UdonSharp isn't here");
         EditorSceneManager.SaveScene(scene, path);
@@ -365,7 +366,7 @@ public static class TBRBWorldBuilder
     }
 
     // where the switches have been put by default: now on the wall at the side of the stage, out of the picture
-    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f), new Vector3(-1.4f, .4f, 6.3f), new Vector3(6.4f, .42f, 11.78f), new Vector3(-6.95f, 1.2f, -5.42f), new Vector3(-7.6f, 1.36f, -5.42f) };
+    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f), new Vector3(-1.4f, .4f, 6.3f), new Vector3(6.4f, .42f, 11.78f), new Vector3(-6.95f, 1.2f, -5.42f), new Vector3(-7.6f, 1.36f, -5.42f), new Vector3(-12.684f, 4.275f, -3.05f) };
 
     // What the set's own thin meshes can't do for players: walls you can't slip through, a firm floor under the stage, solid
     // cameramen, and slopes up from the seats and onto the riser (the game never needed steps). All invisible.
@@ -419,12 +420,76 @@ public static class TBRBWorldBuilder
     // Abbey Road: firm floors, walls you can't be pushed through, and the stairs to the control room as two slopes
     static void Studio(Action<string, Vector3, Vector3, Vector3> box, Transform home)
     {
-        Vector3 no = Vector3.zero; const float up = 3.53f; box("Floor", new Vector3(-12, -.8f, -7.4f), new Vector3(7.6f, -.005f, 5.4f), no); box("Control room floor", new Vector3(-17.2f, up - .4f, -7.4f), new Vector3(-11.05f, up, -1.1f), no);
-        box("Wall left", new Vector3(-17.2f, 0, -7.8f), new Vector3(7.6f, 8, -7.35f), no); box("Wall right", new Vector3(-11.8f, 0, 4.95f), new Vector3(7.6f, 8, 5.4f), no); box("Wall end", new Vector3(7.02f, 0, -7.4f), new Vector3(7.5f, 8, 5.4f), no);
+        Vector3 no = Vector3.zero; const float up = 3.53f; box("Floor", new Vector3(-12, -.8f, -7.4f), new Vector3(7.6f, -.005f, 5.4f), no); box("Control room floor", new Vector3(BackX - .4f, up - .4f, -7.4f), new Vector3(-11.05f, up, -1.1f), no);
+        box("Wall left", new Vector3(BackX - .4f, 0, -7.8f), new Vector3(7.6f, 8, -7.35f), no); box("Wall right", new Vector3(-11.8f, 0, 4.95f), new Vector3(7.6f, 8, 5.4f), no); box("Wall end", new Vector3(7.02f, 0, -7.4f), new Vector3(7.5f, 8, 5.4f), no);
         box("Wall under the control room", new Vector3(-11.9f, 0, -7.4f), new Vector3(-11.2f, up - .4f, 5.4f), no); box("Wall by the window", new Vector3(-11.6f, up, -5.3f), new Vector3(-11.1f, 8, 5.4f), no); box("Over the door", new Vector3(-11.6f, 5.68f, -7.4f), new Vector3(-11.1f, 8, -5.3f), no);
-        box("Control room back", new Vector3(-17.5f, up, -7.4f), new Vector3(-16.98f, 6.8f, -1), no); box("Control room side", new Vector3(-17.2f, up, -1.25f), new Vector3(-11.3f, 6.8f, -.9f), no);
+        box("Back room end", new Vector3(BackX - .4f, up, -7.4f), new Vector3(BackX, 6.8f, -1), no); box("Control room side", new Vector3(BackX - .4f, up, -1.25f), new Vector3(-11.3f, 6.8f, -.9f), no);
+        box("Beside the way through, left", new Vector3(BackDoorX, up, -7.4f), new Vector3(-17.02f, 6.8f, WayA), no); box("Beside the way through, right", new Vector3(BackDoorX, up, WayB), new Vector3(-17.02f, 6.8f, -1.1f), no); box("Desk", new Vector3(-12.95f, up, -4.05f), new Vector3(-12.4f, up + .72f, -2.05f), no);
         Slope(box, "Stairs, lower", new Vector3(-2.98f, 0, -6.15f), new Vector3(-4.75f, 1.08f, -6.15f), 1.3f); box("Stairs, landing", new Vector3(-5.6f, .8f, -6.8f), new Vector3(-4.75f, 1.08f, -5.5f), no);
         Slope(box, "Stairs, upper", new Vector3(-5.55f, 1.08f, -6.15f), new Vector3(-9.55f, 3.51f, -6.15f), 1.3f); box("Stairs, top", new Vector3(-11.2f, 3.2f, -6.8f), new Vector3(-9.55f, 3.51f, -4.95f), no);
+    }
+
+    // The room behind Abbey Road's control room isn't in the game: the user asked for the space. It's made of the game's own walls, ceiling and
+    // floor, lit by a copy of the control room's lamp, and shaded in the corners like the painted shade next door. With it, the desk for the buttons
+    const float BackX = -23.2f, BackDoorX = -17.27f, WayA = -5.86f, WayB = -2.66f;
+    static void BackRoom(string dir, Transform root)
+    {
+        const float F = 3.53f, C = 6.59f, X = -17.02f, Z0 = -7.31f, Z1 = -1.21f, Top = 5.95f; var home = new GameObject("Back room").transform; home.SetParent(root, false);
+        Func<string, Material> get = n => AssetDatabase.LoadAssetAtPath<Material>(dir + "/Materials/" + n + ".mat"); var wall = get("white_wall_control_room"); if (!wall) { Log("MISSING the control room's walls: no back room"); return; }
+        // the same material in another place: its own lamp, and none of the studio's
+        Func<string, Material, Vector3, float, Material> lit = (name, from, lamp, reach) =>
+        {
+            var m = Asset(dir + "/Materials/" + name + ".mat", "TBRB/Set"); m.CopyPropertiesFromMaterial(from); m.shaderKeywords = from.shaderKeywords; m.renderQueue = from.renderQueue; m.DisableKeyword("_LAMPS"); m.SetVector("_LampIx", Vector4.zero);
+            foreach (var c in new[] { "_Ambient", "_AmbientDark" }) m.SetVector(c, wall.GetVector(c)); foreach (int i in new[] { 0, 2, 3 }) m.SetVector("_P" + i, new Vector4(0, 0, 0, -1));
+            Vector4 p = root.TransformPoint(lamp), a = wall.GetVector("_C1"), b = wall.GetVector("_K1"); p.w = wall.GetVector("_P1").w; a.w = b.w = reach; m.SetVector("_P1", p); m.SetVector("_C1", a); m.SetVector("_K1", b); m.SetVector("_D1", wall.GetVector("_D1")); EditorUtility.SetDirty(m); return m;
+        };
+        var over = new Vector3(-20.3f, 5.75f, -4.26f); var next = new Vector3(-14.46f, 5.03f, -3.36f); var walls = lit("back_room_walls", wall, over, 7); var floor = lit("back_room_floor", get("wood_floor_main_room"), over, 7); var wood = lit("control_desk", get("dark_wood_main_room"), next, 5.715f);
+        // a flat piece in small squares, since the light is worked out at the corners. shade: the walls it can touch, as a point and the way they face
+        var parts = new Dictionary<Material, List<object>>(); var planes = new List<Vector4>(); var paint = Vector3.one;
+        Action<Material, Vector3, Vector3, Vector3, float, bool> face = (mat, at, u, w, dense, shaded) =>
+        {
+            List<object> l; if (!parts.TryGetValue(mat, out l)) parts[mat] = l = new List<object> { new List<Vector3>(), new List<Vector3>(), new List<Vector2>(), new List<Color32>(), new List<int>() };
+            var v = (List<Vector3>)l[0]; var n = (List<Vector3>)l[1]; var uv = (List<Vector2>)l[2]; var c = (List<Color32>)l[3]; var t = (List<int>)l[4]; int a = Mathf.Max(1, Mathf.CeilToInt(u.magnitude / .4f)), b = Mathf.Max(1, Mathf.CeilToInt(w.magnitude / .4f)), s = v.Count; var up = Vector3.Cross(w, u).normalized;
+            for (int j = 0; j <= b; j++) for (int i = 0; i <= a; i++)
+            {
+                var p = at + u * i / a + w * j / b; float k = 1; if (shaded) foreach (var q in planes) { float d = Mathf.Abs(Vector3.Dot(q, p) + q.w); if (Mathf.Abs(Vector3.Dot(q, up)) < .5f) k *= 1 - .42f * Mathf.Exp(-d / .5f); }
+                k = shaded ? Mathf.Max(.36f, k) : 1; var g = shaded ? paint * k * 255 : Vector3.one * 255; v.Add(p); n.Add(up); uv.Add(new Vector2(u.magnitude * i / a, w.magnitude * j / b) * dense); c.Add(new Color32((byte)g.x, (byte)g.y, (byte)g.z, 255));
+                if (i < a && j < b) { int o = s + j * (a + 1) + i; t.AddRange(new[] { o, o + a + 1, o + 1, o + 1, o + a + 1, o + a + 2 }); }
+            }
+        };
+        // seen from its front, u goes right and w goes up (Unity's front is where w x u points)
+        Action<Material, Vector3, Vector3, Vector3, float> room = (m, at, u, w, d) => face(m, at, u, w, d, true); Vector3 x = Vector3.right, y = Vector3.up, z = Vector3.forward; const float W = .327f; float high = C - F, deep = BackDoorX - BackX;
+        planes.AddRange(new[] { new Vector4(0, 1, 0, -F), new Vector4(0, 1, 0, -C), new Vector4(0, 0, 1, -Z0), new Vector4(0, 0, 1, -Z1) });
+        // what's left of the back wall, from the control room. The colours are the walls' own once the painted shade is on them (the lamp's light counts twice there)
+        paint = new Vector3(.56f, .51f, .39f);
+        room(wall, new Vector3(X, F, WayB), z * (Z1 - WayB), y * high, W); room(wall, new Vector3(X, F, Z0), z * (WayA - Z0), y * high, W); room(wall, new Vector3(X, Top, WayA), z * (WayB - WayA), y * (C - Top), W);
+        planes.AddRange(new[] { new Vector4(1, 0, 0, -BackX), new Vector4(1, 0, 0, -BackDoorX) });
+        // and from the room behind it, a little lighter
+        paint = new Vector3(.72f, .66f, .52f);
+        room(walls, new Vector3(BackDoorX, F, WayA), -z * (WayA - Z0), y * high, W); room(walls, new Vector3(BackDoorX, F, Z1), -z * (Z1 - WayB), y * high, W); room(walls, new Vector3(BackDoorX, Top, WayB), -z * (WayB - WayA), y * (C - Top), W);
+        room(walls, new Vector3(BackX, F, Z0), z * (Z1 - Z0), y * high, W); room(walls, new Vector3(BackX, F, Z1), x * deep, y * high, W); room(walls, new Vector3(BackDoorX, F, Z0), -x * deep, y * high, W);
+        paint = new Vector3(.8f, .78f, .7f); room(walls, new Vector3(BackX, C, Z1), x * deep, -z * (Z1 - Z0), W); paint = Vector3.one * .84f; room(floor, new Vector3(BackX, F, Z0), x * deep, z * (Z1 - Z0), .546f);
+        // the way through: its floor, sides and top, with a wooden frame on both sides
+        float thick = X - BackDoorX; face(floor, new Vector3(BackDoorX, F, WayA), x * thick, z * (WayB - WayA), .546f, false);
+        Action<Vector3, Vector3> block = (a, b) =>
+        {
+            var d = b - a; const float D = 1.1f; face(wood, new Vector3(a.x, a.y, a.z), x * d.x, y * d.y, D, false); face(wood, new Vector3(b.x, a.y, b.z), -x * d.x, y * d.y, D, false); face(wood, new Vector3(b.x, a.y, a.z), z * d.z, y * d.y, D, false); face(wood, new Vector3(a.x, a.y, b.z), -z * d.z, y * d.y, D, false); face(wood, new Vector3(a.x, b.y, a.z), x * d.x, z * d.z, D, false); face(wood, new Vector3(a.x, a.y, b.z), x * d.x, -z * d.z, D, false);
+        };
+        const float E = .02f, B = .09f; block(new Vector3(BackDoorX - E, F, WayA), new Vector3(X + E, Top - B, WayA + B)); block(new Vector3(BackDoorX - E, F, WayB - B), new Vector3(X + E, Top - B, WayB)); block(new Vector3(BackDoorX - E, Top - B, WayA), new Vector3(X + E, Top, WayB));
+        // the desk: two sides, a front, and a sloping top the buttons lie on. Low enough to see the studio over it
+        const float DX0 = -12.95f, DX1 = -12.4f, DZ0 = -4.05f, DZ1 = -2.05f, Lo = F + .6f, Hi = F + .85f; block(new Vector3(DX0 + .04f, F, DZ0 + .03f), new Vector3(DX1 - .04f, Lo - .02f, DZ1 - .03f));
+        Action<Vector3, Vector3, Vector3, Vector3> four = (a, b, c, d) => { face(wood, a, b - a, d - a, 1.1f, false); };
+        four(new Vector3(DX0, Lo, DZ1), new Vector3(DX0, Lo, DZ0), new Vector3(DX1, Hi, DZ0), new Vector3(DX1, Hi, DZ1)); four(new Vector3(DX0, Lo - .06f, DZ1), new Vector3(DX0, Lo - .06f, DZ0), new Vector3(DX0, Lo, DZ0), new Vector3(DX0, Lo, DZ1)); four(new Vector3(DX1, Lo - .06f, DZ0), new Vector3(DX1, Lo - .06f, DZ1), new Vector3(DX1, Hi, DZ1), new Vector3(DX1, Hi, DZ0));
+        foreach (var p in parts)
+        {
+            var g = Put(dir, home, "Back room " + p.Key.name, (List<Vector3>)p.Value[0], (List<Vector2>)p.Value[2], (List<int>)p.Value[4], (List<Vector3>)p.Value[1], ((List<Color32>)p.Value[3]).ToArray(), p.Key); GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.OccluderStatic);
+        }
+        foreach (var s in new[] { DZ0, DZ1 })
+        {
+            // the desk's sloping cheeks: a square and a triangle each
+            var v = new List<Vector3> { new Vector3(DX0, Lo - .06f, s), new Vector3(DX1, Lo - .06f, s), new Vector3(DX1, Hi, s), new Vector3(DX0, Lo, s) }; var n = Enumerable.Repeat(s == DZ0 ? -z : z, 4).ToList(); var uv = v.Select(p => new Vector2(p.x, p.y) * 1.1f).ToList();
+            Put(dir, home, "Desk side " + (s == DZ0 ? "right" : "left"), v, uv, (s == DZ0 ? new[] { 0, 2, 1, 0, 3, 2 } : new[] { 0, 1, 2, 0, 2, 3 }).ToList(), n, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), wood);
+        }
     }
 
     // Rooftop: nothing stops anybody jumping off. The front lands you on the street, where the front door is; the yards
@@ -589,7 +654,7 @@ public static class TBRBWorldBuilder
         else if (man.venue == "abbeyroad01")
         {
             for (float z = -6; z <= 4.4f; z += 2.6f) for (float x = -10.5f; x <= 6.4f; x += 2.8f) foreach (float y in new[] { .2f, 1.8f, 4.6f }) at.Add(new Vector3(x, y, z));
-            foreach (float x in new[] { -16.4f, -14, -11.8f }) foreach (float z in new[] { -6.8f, -4, -1.6f }) foreach (float y in new[] { 3.7f, 5.4f }) at.Add(new Vector3(x, y, z));
+            foreach (float x in new[] { -22.6f, -20.4f, -18.3f, -16.4f, -14, -11.8f }) foreach (float z in new[] { -6.8f, -4, -1.6f }) foreach (float y in new[] { 3.7f, 5.4f }) at.Add(new Vector3(x, y, z));
         }
         else for (float z = -7.5f; z <= 44; z += z < 13 ? 2.5f : 6) for (float x = -12; x <= 12.1f; x += 3) foreach (float y in new[] { -.8f, 1f, 2.5f, 6f }) at.Add(new Vector3(x, y, z));
         g.probePositions = at.ToArray();

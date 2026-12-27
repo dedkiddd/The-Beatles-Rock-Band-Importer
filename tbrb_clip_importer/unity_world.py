@@ -56,8 +56,8 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                           # lights off: about twice the light the game dims this room to for its spots, so that people can still find their way. The control room stays on behind its window
                           'dim': (.06, .42, ('control_room_main_light.lit',), ('control_room.env',)),
                           'scroll': ('ashtray_smoke.mat',), 'lend': {'white_wall.mat': 'control_room.env'}, 'undimmed': ('altec.mat',),
-                          # the control room's door stands open, and the shade painted on it is gone with it
-                          'hide': ('control_room_door.mesh', 'window_handle01.mesh'), 'cutout': ('oc_control_room', (-11.6, 3.5, -6.6), (-11.545, 5.7, -5.3))},
+                          # the control room's door stands open, and the shade painted on it is gone with it. Its back wall is gone too: the builder adds a room there
+                          'hide': ('control_room_door.mesh', 'window_handle01.mesh'), 'cutout': (('oc_control_room', (-11.6, 3.5, -6.6), (-11.545, 5.7, -5.3)), ('oc_control_room', (-11.75, 4.3, -5.72), (-11.5, 4.55, -5.48)), ('oc_control_room', (-17.1, 3.4, -7.4), (-16.95, 6.7, -1.1)), ('white_wall', (-17.1, 3.4, -7.4), (-16.95, 6.7, -1.1)))},
           # every shot fills the room with a crowd list of its own, over the same floor. crowd_main is the one that covers all of it
           'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True, 'level': True, 'wide': 10.0,
                      # its wide lamp: how bright, and how much of its length shows. And a lamp whose cone is wider and weaker than its numbers say
@@ -531,9 +531,11 @@ def export_world(root, venue, folder, log=print):
                           'cut': cut, 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': ppx, 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
         for q, _ in obs:
             q.data.transform(M)
-            if V.get('cutout') and base.startswith(V['cutout'][0]):
+            for what, lo, hi in V.get('cutout', ()):
+                if not base.startswith(what):
+                    continue
                 import bmesh
-                lo, hi = V['cutout'][1:]; bm = bmesh.new(); bm.from_mesh(q.data)
+                bm = bmesh.new(); bm.from_mesh(q.data)
                 bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(a <= x <= b for v in f.verts for a, x, b in zip(lo, (-v.co.x, v.co.z, -v.co.y), hi))], context='FACES'); bm.to_mesh(q.data); bm.free()
             if slide and V.get('bank'):
                 _bank(q.data, V['bank'], rows)

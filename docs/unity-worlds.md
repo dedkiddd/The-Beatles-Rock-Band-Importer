@@ -80,6 +80,7 @@ One file holds the whole room for each of eleven band layouts: where every scree
 - "Lights off" isn't a look of the game's. The room keeps 6% of its lamps and 42% of its ambient light, about twice what the game dims it to for its spotlights. The control room stays on.
 - Several mics share a stand, and one piece of the wall has the same name as a mic's arm. Which copy belongs to what is decided by where it stands (`_whose`).
 - The control room's door is left out, with the shade painted on it, so people can walk in.
+- **Not from the game:** the room behind the control room, and the desk for the buttons in front of its window (`BackRoom` in the builder). They're made of the game's walls, ceiling, floor and wood, and lit by a copy of the control room's lamp. The exporter only takes the back wall away (`cutout`).
 - `python tools/make_panel.py room` draws the plain picture for its buttons, `TBRBPanelRoom.png`.
 
 Not done: the light isn't matched to pictures of the game yet, and the band's own amps aren't placed.
