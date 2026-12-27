@@ -8,6 +8,18 @@ Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
 
+## Up for grabs
+
+Free to take. Put your name in the table above first.
+
+| Task | Clashes with |
+|---|---|
+| Avatars: redo Paul, George and Ringo with the newest "Get everything" export | nothing |
+| Garry's Mod: moving eyes, first-person hands, smaller textures | nothing |
+| Budokan as a new world | the scripts Abbey Road uses, so better after it |
+
+`unity-avatars` stays its own branch and isn't merged into `main`. Start your own branch from it.
+
 ## VRChat worlds
 
 | World | State |
