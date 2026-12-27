@@ -31,3 +31,4 @@ Things that cost time once already.
 **Rebuilding**
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
+- **GrabPass (copying the screen) breaks on Quest and phones.** Keep it off with `#if UNITY_ANDROID || UNITY_IOS` and put the colours in the materials. `TBRB/Look` (Sullivan's and others' film looks) still has this problem.

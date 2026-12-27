@@ -1,5 +1,6 @@
 // The song's picture effects over the whole view: film colours, grain, glow, posterizing, colour strips and the mirror line. One full-screen
-// draw while they're on, nothing at all while they're off. In a headset the mirror line and the grain are left out: each eye would see its own.
+// draw while they're on, nothing at all while they're off. Never on Quest or phones, where copying the screen breaks: there the sky and the
+// concrete colour themselves (WalrusColours in TBRBWalrus.cginc). In a headset the mirror line and the grain are left out: each eye would see its own.
 Shader "TBRB/Walrus Look"
 {
     Properties

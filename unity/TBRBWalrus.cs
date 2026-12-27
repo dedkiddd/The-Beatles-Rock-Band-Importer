@@ -27,10 +27,21 @@ public class TBRBWalrus : UdonSharpBehaviour
     public AudioSource song;                 // empty: the song isn't part of this. Give it a clip of your own and it plays along
     // every button has a picture for each of its states, and only the right one is on. Picks: not chosen, chosen, for the show and then each backdrop
     public GameObject[] pickFaces, colourFaces, effectFaces, floorFaces;
-    int _t, _fade, _wild, _pan, _a0, _a1, _a2, _av, _r, _g, _b, _n, _k, _l, _jit, _bits = -1, _cue, _key; float _since; bool _fresh = true;
+    int _t, _fade, _wild, _pan, _a0, _a1, _a2, _av, _r, _g, _b, _n, _k, _l, _jit, _on, _qr, _qg, _qb, _qn, _qk, _ql, _bits = -1, _cue, _key; float _since; bool _fresh = true;
+
+    // Quest and phones can't copy the screen, so there the effects are colours that the sky and the concrete put on themselves
+    bool Phone()
+    {
+#if UNITY_ANDROID || UNITY_IOS
+        return true;
+#else
+        return false;
+#endif
+    }
 
     void Start()
     {
+        _on = VRCShader.PropertyToID("_UdonWalrusOn"); _qr = VRCShader.PropertyToID("_UdonWalrusR"); _qg = VRCShader.PropertyToID("_UdonWalrusG"); _qb = VRCShader.PropertyToID("_UdonWalrusB"); _qn = VRCShader.PropertyToID("_UdonWalrusN"); _qk = VRCShader.PropertyToID("_UdonWalrusK"); _ql = VRCShader.PropertyToID("_UdonWalrusL");
         if (film != null && filmPicture != null) film.targetTexture = filmPicture;       // VRChat's thumbnail tool points every camera at its own picture
         _t = VRCShader.PropertyToID("_UdonWalrusTime"); _fade = VRCShader.PropertyToID("_UdonWalrusFade"); _wild = VRCShader.PropertyToID("_UdonWalrusWild"); _pan = VRCShader.PropertyToID("_UdonWalrusPan");
         _a0 = VRCShader.PropertyToID("_UdonWalrusA0"); _a1 = VRCShader.PropertyToID("_UdonWalrusA1"); _a2 = VRCShader.PropertyToID("_UdonWalrusA2"); _av = VRCShader.PropertyToID("_UdonWalrusAV");
@@ -66,13 +77,18 @@ public class TBRBWalrus : UdonSharpBehaviour
         VRCShader.SetGlobalFloat(_wild, (bits & 64) != 0 ? 1 : 0); if ((bits & 128) == 0) VRCShader.SetGlobalFloat(_fade, 100000); if ((bits & 256) == 0) VRCShader.SetGlobalFloat(_pan, 0);
         int o = colour * 12; VRCShader.SetGlobalVector(_a0, new Vector4(colours[o], colours[o + 1], colours[o + 2], 1)); VRCShader.SetGlobalVector(_a1, new Vector4(colours[o + 3], colours[o + 4], colours[o + 5], 0));
         VRCShader.SetGlobalVector(_a2, new Vector4(colours[o + 6], colours[o + 7], colours[o + 8], 0)); VRCShader.SetGlobalVector(_av, new Vector4(colours[o + 9], colours[o + 10], colours[o + 11], 0));
-        if (lookScreen != null) lookScreen.SetActive(effects && pick < 0);
+        bool shown = effects && pick < 0, phone = Phone(); if (lookScreen != null) lookScreen.SetActive(shown && !phone); VRCShader.SetGlobalFloat(_on, shown && phone ? 1 : 0);
     }
     void Effects(float t)
     {
         if (pick >= 0) return;
         if (_key * 2 >= keys.Length || t < keys[_key * 2]) _key = 0; while (_key * 2 + 2 < keys.Length && t >= keys[_key * 2 + 2]) _key++;
         int a = (int)keys[_key * 2 + 1] * 24, b = a; float u = 0; if (_key * 2 + 2 < keys.Length) { b = (int)keys[_key * 2 + 3] * 24; u = Mathf.Clamp01((t - keys[_key * 2]) / Mathf.Max(.0001f, keys[_key * 2 + 2] - keys[_key * 2])); }
+        if (Phone())
+        {
+            VRCShader.SetGlobalVector(_qr, Mix(a, b, u)); VRCShader.SetGlobalVector(_qg, Mix(a + 4, b + 4, u)); VRCShader.SetGlobalVector(_qb, Mix(a + 8, b + 8, u)); VRCShader.SetGlobalVector(_qn, Mix(a + 12, b + 12, u)); VRCShader.SetGlobalVector(_qk, Mix(a + 16, b + 16, u)); VRCShader.SetGlobalVector(_ql, Mix(a + 20, b + 20, u));
+            return;
+        }
         look.SetVector(_r, Mix(a, b, u)); look.SetVector(_g, Mix(a + 4, b + 4, u)); look.SetVector(_b, Mix(a + 8, b + 8, u)); look.SetVector(_n, Mix(a + 12, b + 12, u)); look.SetVector(_k, Mix(a + 16, b + 16, u)); look.SetVector(_l, Mix(a + 20, b + 20, u));
         look.SetVector(_jit, new Vector4(Random.value, Random.value, 0, 0));
     }

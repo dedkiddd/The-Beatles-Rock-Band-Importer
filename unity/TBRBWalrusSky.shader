@@ -15,6 +15,7 @@ Shader "TBRB/Walrus Sky"
             #pragma target 3.5
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #define WALRUS_QUEST
             #include "TBRBWalrus.cginc"
             sampler2D _MainTex; float _Rim, _UdonWalrusPan;
             struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -33,7 +34,15 @@ Shader "TBRB/Walrus Sky"
             float4 frag(v2f i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                return float4(GammaToLinearSpace(tex2Dlod(_MainTex, float4(WalrusSky(normalize(i.way), _UdonWalrusPan, _Rim), 0, 0)).rgb), 1);
+                float2 at = WalrusSky(normalize(i.way), _UdonWalrusPan, _Rim); float3 c = tex2Dlod(_MainTex, float4(at, 0, 0)).rgb;
+                if (_UdonWalrusOn > .5)                                     // Quest and phones: the song's picture effects (TBRBWalrus.cs)
+                {
+                    float3 g = WalrusGlow(c);
+                    if (dot(_UdonWalrusL.rgb, 1) > .001) g = (g + WalrusGlow(tex2Dlod(_MainTex, float4(at + float2(.012, .004), 0, 0)).rgb) + WalrusGlow(tex2Dlod(_MainTex, float4(at + float2(-.004, .012), 0, 0)).rgb)
+                        + WalrusGlow(tex2Dlod(_MainTex, float4(at + float2(-.012, -.004), 0, 0)).rgb) + WalrusGlow(tex2Dlod(_MainTex, float4(at + float2(.004, -.012), 0, 0)).rgb)) * .2;
+                    c = WalrusColours(c, g);
+                }
+                return float4(GammaToLinearSpace(c), 1);
             }
             ENDCG
         }

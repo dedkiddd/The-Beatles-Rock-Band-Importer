@@ -2,6 +2,10 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `walrus-world`): Walrus on Quest
+- **Picture effects on Quest and phones:** they copied the screen (GrabPass), which breaks there. Now `TBRBWalrus.cs` keeps that off on Android and iOS, and the sky and the concrete put the effect's colours on themselves (`WalrusColours`): tints, black and white flashes, stepped colours, colour strips, glow. People and the board don't change colour there. No grain and no mirror line, as in a PC headset. PC is unchanged.
+  Tested: every Walrus shader compiled for Quest's Vulkan and GLES3 from Unity, UdonSharp compiled. Not tested: a headset, a phone, frame rate.
+
 ## 2026-12-27, the other Claude (branch `walrus-world`)
 - **I Am the Walrus** as a world: concrete, clouds, waves, bullseye, striped and dotted tunnels, the four colours, and the song's own list of scenes and picture effects on a synced clock. All new files (`unity_walrus.py`, `TBRBWalrus*`, `tools/pack_walrus.py`, `tools/make_walrus_panel.py`); nothing shared was changed. How it works: `docs/unity-worlds.md`.
   Tested outside Unity: the export; the picture maths, by running `TBRBWalrus.cginc` as GLSL; the shaders compile as HLSL and the C# against stand-ins. Not tested: Unity, VRChat, VR, a second player, frame rate.

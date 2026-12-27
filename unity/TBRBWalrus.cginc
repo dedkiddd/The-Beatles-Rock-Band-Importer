@@ -75,6 +75,31 @@ float3 WalrusBoard(float2 uv, float t)
 }
 #endif
 
+// ---- the picture effects on Quest and phones, which can't read the screen back. So the sky and the concrete take the effect's colours
+// themselves as they're drawn. Same sums as WalrusLook; no grain and no mirror line, which a headset doesn't get on PC either
+#ifdef WALRUS_QUEST
+float _UdonWalrusOn; float4 _UdonWalrusR, _UdonWalrusG, _UdonWalrusB, _UdonWalrusN, _UdonWalrusK, _UdonWalrusL;
+// the two colour strips (gradients.png) at nine places, so no material needs the picture
+float3 WalrusStrip(float l, float which)
+{
+    const float3 blue[9] = { float3(0,0,0), float3(0,0,0), float3(0,.004,.008), float3(0,.098,.133), float3(0,.239,.325), float3(.039,.573,.749), float3(.294,.647,.937), float3(.588,.631,1), float3(.835,.792,.902) };
+    const float3 red[9] = { float3(0,0,0), float3(0,0,0), float3(.008,0,0), float3(.129,0,0), float3(.325,0,0), float3(.749,.039,.063), float3(.933,.388,.298), float3(1,.831,.588), float3(.871,.882,.773) };
+    float x = clamp(l, 0.0, 1.0) * 7.999; int i = int(x); float u = x - float(i);
+    return which > 0.5 ? lerp(red[i], red[i + 1], u) : lerp(blue[i], blue[i + 1], u);
+}
+float3 WalrusGlow(float3 c) { return c * pow(max(dot(c, float3(0.299, 0.587, 0.114)), 1e-4), _UdonWalrusL.w); }
+float3 WalrusColours(float3 c, float3 glow)                      // glow: WalrusGlow of what's round this spot, averaged
+{
+    c = min(c + glow * _UdonWalrusL.rgb, 1.0);
+    if (_UdonWalrusK.x > 1.0) c = floor(c * _UdonWalrusK.x + 0.5) / _UdonWalrusK.x;
+    float l = clamp(dot(c, float3(0.299, 0.587, 0.114)), 0.0, 1.0);
+    if (_UdonWalrusN.w > 0.001) c = lerp(c, WalrusStrip(l, 0.0), _UdonWalrusN.w);
+    if (_UdonWalrusK.w > 0.001) c = lerp(c, WalrusStrip(l, 1.0), _UdonWalrusK.w);
+    float4 v = float4(c, 1.0);
+    return clamp(float3(dot(v, _UdonWalrusR), dot(v, _UdonWalrusG), dot(v, _UdonWalrusB)), 0.0, 1.0);
+}
+#endif
+
 // ---- the picture effects. WALRUS_PIC(uv), WALRUS_STRIP(brightness, which) and WALRUS_NOISE(uv) read the pictures, all in display colours
 #ifdef WALRUS_PIC
 float WalrusFold(float x, float n) { x = abs(fmod(abs(x), 2.0 * n)); return x > n ? 2.0 * n - x : x; }
