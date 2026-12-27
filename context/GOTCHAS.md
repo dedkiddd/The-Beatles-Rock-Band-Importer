@@ -13,6 +13,7 @@ Things that cost time once already.
 - Milo Toolset has no license, so don't put its code in this repo.
 
 **Unity**
+- A picture packed with a `.meta` that only has a guid is imported as a **cube map** (`textureShape: 2`), and `LoadAssetAtPath<Texture2D>` finds nothing. Write `textureShape: 1`.
 - **Never press Assets > Reimport.** It re-imports the whole project, over an hour.
 - Never call the `LightProbes.bakedProbes` setter after a second bake. It crashes Unity 2022.3.22.
 - A shader property declared `Color` is turned to linear even through `SetVector`.

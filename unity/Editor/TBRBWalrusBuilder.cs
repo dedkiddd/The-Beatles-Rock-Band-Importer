@@ -49,11 +49,13 @@ public static class TBRBWalrusBuilder
     }
     static void Textures(string home)
     {
-        foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { home + "/Textures" }))
+        // by file, not by "t:Texture2D": a picture whose .meta says nothing is imported as a cube map, and isn't a Texture2D then
+        var all = Directory.GetFiles(Path.GetFullPath(home + "/Textures"), "*.png").Select(x => home + "/Textures/" + Path.GetFileName(x)).ToList(); all.Add(home + "/TBRBPanelWalrus.png");
+        foreach (var p in all)
         {
-            string p = AssetDatabase.GUIDToAssetPath(g), f = Path.GetFileName(p); var ti = AssetImporter.GetAtPath(p) as TextureImporter; if (ti == null) continue; bool strip = f == "gradients.png";
+            string f = Path.GetFileName(p); var ti = AssetImporter.GetAtPath(p) as TextureImporter; if (ti == null) continue; bool strip = f == "gradients.png", card = f == "TBRBPanelWalrus.png"; ti.textureType = TextureImporterType.Default; ti.textureShape = TextureImporterShape.Texture2D;
             // the shaders work in display colours, so pictures come in as they are
-            ti.sRGBTexture = false; ti.alphaIsTransparency = false; ti.mipmapEnabled = !strip; ti.streamingMipmaps = !strip; ti.anisoLevel = 4; ti.wrapMode = strip ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.npotScale = strip ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
+            ti.sRGBTexture = card; ti.alphaIsTransparency = false; ti.mipmapEnabled = !strip; ti.streamingMipmaps = !strip; ti.anisoLevel = 4; ti.wrapMode = strip ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.npotScale = strip ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
             ti.textureCompression = strip ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ; if (AssetDatabase.WriteImportSettingsIfDirty(p)) ti.SaveAndReimport();
         }
     }

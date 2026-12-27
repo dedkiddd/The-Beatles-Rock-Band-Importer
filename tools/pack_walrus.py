@@ -18,6 +18,10 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = ['TBRBWalrus.cs', 'TBRBWalrusButton.cs', 'TBRBWalrus.cginc', 'TBRBWalrusFilm.shader', 'TBRBWalrusSky.shader', 'TBRBWalrusWall.shader', 'TBRBWalrusLook.shader', 'TBRBPanelWalrus.png', 'Editor/TBRBWalrusBuilder.cs']
 
 
+# without this Unity takes a picture for a cube map
+PICTURE = 'TextureImporter:\n  serializedVersion: 12\n  mipmaps:\n    enableMipMap: 1\n    sRGBTexture: 1\n  maxTextureSize: 2048\n  textureType: 0\n  textureShape: 1\n'
+
+
 def main(tools, root, to):
     sys.path[:0] = [tools, HERE]; name = next(n for n in os.listdir(tools) if n.lower().startswith('milotoolset')); importlib.import_module(name)
     for m in ('mesh_importer', 'texture_importer'):
@@ -32,7 +36,7 @@ def main(tools, root, to):
         for n, p in sorted(files.items()):
             # the same names every time, so a newer package updates the old files
             guid = hashlib.md5(('TBRB Walrus/' + n).encode()).hexdigest(); data = open(p, 'rb').read()
-            for part, b in (('asset', data), ('asset.meta', ('fileFormatVersion: 2\nguid: %s\n' % guid).encode()), ('pathname', ('Assets/TBRB Walrus/' + n).encode())):
+            for part, b in (('asset', data), ('asset.meta', ('fileFormatVersion: 2\nguid: %s\n%s' % (guid, PICTURE if n.endswith('.png') else '')).encode()), ('pathname', ('Assets/TBRB Walrus/' + n).encode())):
                 t = tarfile.TarInfo(guid + '/' + part); t.size = len(b); t.mode = 0o644; tar.addfile(t, io.BytesIO(b))
     with open(to, 'wb') as f, gzip.GzipFile(filename='archtemp.tar', mode='wb', fileobj=f, mtime=0) as z:
         z.write(raw.getvalue())
