@@ -2,7 +2,8 @@
 4 columns x 8 rows of 512 x 256. The order here is the order TBRBWorldShow.cs counts in.
 
   python make_panel.py                            the plain one in this repo (needs Pillow and the DejaVu fonts)
-  python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png ('green': its green screens', TBRBPanelGreen.png and 2)
+  python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png ('green': its green screens', TBRBPanelGreen.png and 2;
+                                                  'looks' and 'more': its filters, mirror, mixer and places)
   python make_panel.py <the game's ui folder> <picture> [room]    the game's own menu look: its letters and its scalloped frames. Needs the
                                                   .png files from that folder. They're the game's, so that picture isn't in the repo
 """
@@ -24,10 +25,16 @@ SCREENS = ('Birds', 'Bird Wallpaper', 'Clouds', 'Dots', 'Film Grain', 'Fireworks
            'White', 'Within', 'Within Kaleido')
 GREEN = [('PREVIOUS', ('green screen',), -1, SHARED), ('NEXT', ('green screen',), -1, SHARED), ('OFF', ('back to the studio',), -1, SHARED), ('OFF', ('back to the studio',), 0, SHARED), ('SEE IT', ('shown', 'hidden'), 0, MINE), ('SEE IT', ('shown', 'hidden'), 1, MINE)] + \
         [(n, ('press again for more' if k > 1 else 'green screen',), on, SHARED) for n, k in FAVOURITES for on in (-1, 0)] + [('NONE', ('green screen',), -1, SHARED)] + [(n.upper(), ('%d of 39' % (i + 1),), 0, SHARED) for i, n in enumerate(SCREENS)]
+# Abbey Road's extras: TBRBPanelLooks.png (the filters' names, in the order of FILTERS in unity_world.py) and TBRBPanelMore.png (filters, mirror, mixer, places)
+LOOKS = ('Abbey Film', 'Black & White', 'Bright B&W', 'Silver', 'Sepia', 'Old Film', 'Super 8', '16mm', 'Rooftop', 'Shea', 'Cavern', 'Lucy Blue', 'Lucy Pink', 'Lucy Orange', 'Lucy Green', 'Purple', 'Walrus', 'Blue Blamo', 'Red Blamo', 'Yellow Blamo',
+         'Blue & Red', 'Negative', 'Orange', 'Photocopy', 'Night Copy', 'Blue Copy', 'Red Copy', 'Good Morning', 'Hall Of Time', 'Kaleido', 'Kaleido 20')
+NAMES = [('NONE', ('color filter',), -1, MINE)] + [(n.upper(), ('%d of %d' % (i + 1, len(LOOKS)),), 0, MINE) for i, n in enumerate(LOOKS)]
+MORE = [('PREVIOUS', ('color filter',), -1, MINE), ('NEXT', ('color filter',), -1, MINE), ('OFF', ('no filter',), -1, MINE), ('OFF', ('no filter',), 0, MINE)] + [(n, ('color filter',), on, MINE) for n in ('B&W', 'SEPIA', 'SUPER 8', 'NEGATIVE', 'RED COPY', 'KALEIDO') for on in (-1, 0)] + \
+       [(n, (w,), on, MINE) for n, w in (('OFF', 'mirror'), ('LOW', 'people only'), ('MID', 'people only'), ('HIGH', 'everything')) for on in (-1, 0)] + [('MIXER', ('REDD', 'TG'), 0, SHARED), ('MIXER', ('REDD', 'TG'), 1, SHARED), ('EMPTY BOX', ('for recording',), -1, MINE), ('GO BACK', ('to the studio',), -1, MINE)]
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
-LIT = {'CLAP', 'MOOD'}                                                 # their last word doesn't mean off, so they never go dark
+LIT = {'CLAP', 'MOOD', 'MIXER'}                                                 # their last word doesn't mean off, so they never go dark
 
 
 def is_off(name, words, on):
@@ -168,7 +175,7 @@ def save(cells, to, game):
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
-    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
+    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'more') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
     if kind:
         to = to.replace('TBRBPanel', 'TBRBPanel' + kind.capitalize())
     game = len(sys.argv) > 2
@@ -177,6 +184,10 @@ if __name__ == '__main__':
     if kind == 'green':
         cells = [button(*x) for x in GREEN] + [head('GREEN SCREENS')]; cells += [board()] * (64 - len(cells))
         save(cells[:32], to, game); save(cells[32:], to.replace('.png', '2.png'), game)
+    elif kind == 'looks':
+        save([button(*x) for x in NAMES], to, game)
+    elif kind == 'more':
+        save([button(*x) for x in MORE] + [head('COLOR FILTERS'), head('MIRROR'), head('PLACES'), board()], to, game)
     elif kind == 'room':
         cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:

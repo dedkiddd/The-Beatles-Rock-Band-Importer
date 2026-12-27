@@ -27,6 +27,10 @@ Things that cost time once already.
 - Don't add an AssetPostprocessor to someone's project. It re-imports every texture.
 - Look at a picture as well as the numbers. A test once said "0.0 mm off" while the legs were backwards.
 
+- Anything more than 1000 m away is past the players' view and costs nothing to draw. The empty box is at x 1500. A full-screen card or dome needs bounds that reach that far, but not down to the green screens' cameras at y -3000.
+- A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
+
 **Rebuilding**
+- The owner sets things by hand, like the back room's floor tiling (2 x 1). Put it in the builder too, or the next build undoes it.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.

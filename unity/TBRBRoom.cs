@@ -11,6 +11,7 @@ using VRC.SDK3.Rendering;
 public class TBRBRoom : UdonSharpBehaviour
 {
     [UdonSynced] public int layout = 1;      // counted from 0. The one past the last = nothing in the room
+    [UdonSynced] public int desk;            // which mixer is in: 0 the old one, 1 the later one. A layout brings its own, the button swaps it
     public int count = 11;
     public GameObject[] furniture;           // not drawn at all while the room is empty
     public Transform[] solids;
@@ -23,7 +24,7 @@ public class TBRBRoom : UdonSharpBehaviour
     public GameObject[] mixers;              // the control room's desk: the old one, and the one for the 69 layout
     public int late = 2;
     public int[] favourites;                 // which layouts have a button of their own
-    public GameObject[] numberFaces, pickFaces, pickedFaces;
+    public GameObject[] numberFaces, pickFaces, pickedFaces, deskFaces;
     public UdonSharpBehaviour nextButton, previousButton;
     int _last = -1, _idRoom, _idAt, _idColor; Vector4[] _at, _color;
 
@@ -36,6 +37,7 @@ public class TBRBRoom : UdonSharpBehaviour
 
     void Show()
     {
+        if (mixers.Length == 2) { mixers[0].SetActive(desk == 0); mixers[1].SetActive(desk == 1); } for (int i = 0; i < deskFaces.Length; i++) deskFaces[i].SetActive(i == desk);
         if (_last == layout) return;
         bool empty = layout >= count, was = _last >= count || _last < 0; _last = layout;
         if (empty || was) for (int i = 0; i < furniture.Length; i++) furniture[i].SetActive(!empty);
@@ -44,7 +46,6 @@ public class TBRBRoom : UdonSharpBehaviour
             solids[i].gameObject.SetActive(!empty); if (empty) continue;
             int k = layout * solids.Length + i; solids[i].localPosition = solidAt[k]; solids[i].localRotation = solidTurn[k];
         }
-        if (mixers.Length == 2) { mixers[0].SetActive(layout != late); mixers[1].SetActive(layout == late); }
         // an empty room keeps the light it had
         if (!empty || was)
         {
@@ -55,7 +56,8 @@ public class TBRBRoom : UdonSharpBehaviour
         for (int i = 0; i < numberFaces.Length; i++) numberFaces[i].SetActive(i == layout);
         for (int i = 0; i < favourites.Length; i++) { pickFaces[i].SetActive(favourites[i] != layout); pickedFaces[i].SetActive(favourites[i] == layout); }
     }
-    void Pick(int to) { Networking.SetOwner(Networking.LocalPlayer, gameObject); layout = to; RequestSerialization(); Show(); }
+    void Pick(int to) { Networking.SetOwner(Networking.LocalPlayer, gameObject); layout = to; desk = to == late ? 1 : 0; RequestSerialization(); Show(); }
+    public void SwapDesk() { Networking.SetOwner(Networking.LocalPlayer, gameObject); desk = 1 - desk; RequestSerialization(); Show(); }
 
     public void Next() { Pick(layout >= count - 1 ? 0 : layout + 1); }
     public void Previous() { Pick(layout <= 0 || layout >= count ? count - 1 : layout - 1); }

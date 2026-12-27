@@ -54,6 +54,13 @@ In Unity (`film` in the exporter, `Eye` in the builder) it stands 60 units behin
 - The map writing in USSR is backwards in the game too.
 - `fireworks01` has quiet gaps, so one black picture doesn't mean it's broken. Compare pictures of the **same second**.
 
+- A picture turns and sizes round its **middle**, not its corner.
+- A material can name another one to paint over it (`next_pass`): the bird wallpaper's flowers, Eleanor Rigby, USSR.
+- Particles use only their own colour and the scene's ambient light. The material's colour and alpha don't count (black crows, no sun).
+- Loops: turning and sliding go on from where they are. By the end everything must be back where it began (`p.fit`), or you see a jump.
+- **A trigger's speed can be below 0.** From frame 570 back to 0 at speed -1 is forwards again. We read it as "takes no time" and the clouds stood still.
+- **Two keys on one frame are a jump.** For a sliding picture it's a jump of one whole picture, which can't be seen: leave it out and slide on.
+
 ## Each one, as far as read
 
 | Scene | What it is |

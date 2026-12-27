@@ -1,0 +1,57 @@
+// The game's colour filters over the whole picture, players included: its colour matrix, posterizing, kaleidoscope, dark edges and grain,
+// worked out in display colours like the game does. One full-screen draw while a filter is on, nothing at all while none is. TBRBFilter.cs
+// fills in the numbers, which come from the game's own files (filters.json).
+Shader "TBRB/Filter"
+{
+    Properties
+    {
+        _R ("Red", Vector) = (1,0,0,0) _G ("Green", Vector) = (0,1,0,0) _B ("Blue", Vector) = (0,0,1,0)
+        _More ("Steps, below, grain, dark edges", Vector) = (0,0,0,0) _Edge ("Edge colour", Vector) = (0,0,0,0) _Kal ("Kaleidoscope: slices, size, turn, offset", Vector) = (0,.5,0,0)
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Overlay" "Queue"="Overlay+950" "IgnoreProjector"="True" "DisableBatching"="True" "ForceNoShadowCasting"="True" }
+        GrabPass { "_TBRBFiltered" }
+        Pass
+        {
+            ZTest Always ZWrite Off Cull Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #include "UnityCG.cginc"
+            UNITY_DECLARE_SCREENSPACE_TEXTURE(_TBRBFiltered); float4 _R, _G, _B, _More, _Edge, _Kal; float _VRChatMirrorMode;
+            struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct v2f { float4 pos : SV_POSITION; float4 at : TEXCOORD0; float2 scr : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+            v2f vert(appdata v)
+            {
+                v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                bool skip = _VRChatMirrorMode > 0.5 || unity_OrthoParams.w > 0.5;      // a mirror's picture is seen through this anyway
+                o.pos = skip ? float4(2, 2, 2, 1) : float4(v.vertex.xy * 2, UNITY_NEAR_CLIP_VALUE, 1); o.at = ComputeGrabScreenPos(o.pos); o.scr = v.vertex.xy * 2;
+                return o;
+            }
+            float Fold(float q, float m) { q = fmod(fmod(q, 2 * m) + 2 * m, 2 * m); return q > m ? 2 * m - q : q; }
+            float4 frag(v2f i) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                float2 uv = i.at.xy / i.at.w;
+            #if !defined(USING_STEREO_MATRICES)                       // not in a headset: that would make people sick
+                if (_Kal.x > 0.5)
+                {
+                    float wide = _ScreenParams.x / _ScreenParams.y, turn = radians(_Kal.z), part = UNITY_PI / _Kal.x; float2 p = i.scr * .5 * float2(wide, 1);
+                    float far = length(p) * 2 * _Kal.y + _Kal.w, a = Fold(atan2(p.x, p.y) - turn, part) + turn;
+                    float2 to = float2(Fold(far * sin(a) / wide + .5, 1), Fold(far * cos(a) + .5, 1)) * 2 - 1; float4 g = ComputeGrabScreenPos(float4(to, 0, 1)); uv = clamp(g.xy / g.w, .002, .998);
+                }
+            #endif
+                float3 c = LinearToGammaSpace(saturate(UNITY_SAMPLE_SCREENSPACE_TEXTURE(_TBRBFiltered, uv).rgb));
+                float2 cell = floor(i.pos.xy / 1.5); c += (frac(sin(dot(cell + floor(_Time.y * 24) * float2(37.3, 17.1), float2(12.9898, 78.233)) * .1) * 43758.5453) - .5) * _More.z * .12;
+                if (_More.x > 1 && dot(c, float3(.299, .587, .114)) < _More.y) c = floor(c * _More.x + .5) / _More.x;
+                float4 q = float4(c, 1); c = saturate(float3(dot(q, _R), dot(q, _G), dot(q, _B)));
+                c = lerp(c, _Edge.rgb, saturate(dot(i.scr, i.scr) * .5 * _More.w));
+                return float4(GammaToLinearSpace(saturate(c)), 1);
+            }
+            ENDCG
+        }
+    }
+}

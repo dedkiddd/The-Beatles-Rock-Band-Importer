@@ -29,19 +29,26 @@ Free to take. Put your name in the table above first.
 | Shea Stadium | done |
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
-| Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
+| Abbey Road, Studio Two | nearly done. See below |
 | Budokan and the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
 
-### Abbey Road, what's left, in order
-1. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Needs studio screenshots without post-processing.
-2. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
-3. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution.
-4. **Green screens:** all 39 are in Unity with their buttons. Buttons, both second cameras and the view from the control room pass in Play mode at 68 to 91 fps. Left out: the dancing woman in Something and the band's spotlight in Lights. Not tried: VR, a second player. See [GREEN-SCREENS.md](GREEN-SCREENS.md).
-5. A recording box: put your VRChat camera in it and it shows a director's camera running the game's real shots.
+### Abbey Road, what's there
+- The studio with 11 layouts, the control room (mixer swaps, tape reels turn), the back room with every button, and the ashtray's smoke turning.
+- **Green screens:** all 39, with loops that close and birds and sun like the game's videos.
+- **Color filters:** 31 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Left out: gradient maps, bloom, trails and ripples.
+- **Empty box:** no props, green when no green screen is up, with its own panels. It stands at x 1500, out of everybody's view.
+- **Mirror:** the owner's own mirror (`3.0 Mirror.prefab`), with new buttons on the wall beside it (`TBRBMirror`).
 
-All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.
+### Abbey Road, what's left, in order
+1. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution. Put them out along x like the empty box; the back room's end wall has room for the buttons beside EMPTY BOX.
+2. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Dark filters show it most. Needs studio screenshots without post-processing.
+3. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
+4. A recording box: a director's camera running the game's real shots (the owner: "maybe").
+5. Left out of the green screens: the dancing woman in Something and the band's spotlight in Lights.
+
+Not tried: VR, a second player. In a headset the kaleidoscope filters only do their colours, since bending the view makes people sick.
 
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).

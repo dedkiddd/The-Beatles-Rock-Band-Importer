@@ -443,7 +443,7 @@ public static class TBRBWorldBuilder
             foreach (var c in new[] { "_Ambient", "_AmbientDark" }) m.SetVector(c, wall.GetVector(c)); foreach (int i in new[] { 0, 2, 3 }) m.SetVector("_P" + i, new Vector4(0, 0, 0, -1));
             Vector4 p = root.TransformPoint(lamp), a = wall.GetVector("_C1"), b = wall.GetVector("_K1"); p.w = wall.GetVector("_P1").w; a.w = b.w = reach; m.SetVector("_P1", p); m.SetVector("_C1", a); m.SetVector("_K1", b); m.SetVector("_D1", wall.GetVector("_D1")); EditorUtility.SetDirty(m); return m;
         };
-        var over = new Vector3(-20.3f, 5.75f, -4.26f); var next = new Vector3(-14.46f, 5.03f, -3.36f); var walls = lit("back_room_walls", wall, over, 7); var floor = lit("back_room_floor", get("wood_floor_main_room"), over, 7); var wood = lit("back_room_wood", get("dark_wood_main_room"), next, 5.715f);
+        var over = new Vector3(-20.3f, 5.75f, -4.26f); var next = new Vector3(-14.46f, 5.03f, -3.36f); var walls = lit("back_room_walls", wall, over, 7); var floor = lit("back_room_floor", get("wood_floor_main_room"), over, 7); floor.SetTextureScale("_MainTex", new Vector2(2, 1)); var wood = lit("back_room_wood", get("dark_wood_main_room"), next, 5.715f);
         // a flat piece in small squares, since the light is worked out at the corners. shade: the walls it can touch, as a point and the way they face
         var parts = new Dictionary<Material, List<object>>(); var planes = new List<Vector4>(); var paint = Vector3.one;
         Action<Material, Vector3, Vector3, Vector3, float, bool> face = (mat, at, u, w, dense, shaded) =>

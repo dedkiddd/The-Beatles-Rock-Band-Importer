@@ -23,7 +23,7 @@ public static class TBRBWorldShow
     public static bool Programs()
     {
         bool ready = true;
-        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen" })
+        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBFilter", "TBRBMirror" })
         {
             string cs = TBRBWorldBuilder.Home + "/" + n + ".cs", at = TBRBWorldBuilder.Home + "/" + n + ".asset"; if (AssetDatabase.LoadAssetAtPath<UdonSharpProgramAsset>(at)) continue;
             var a = ScriptableObject.CreateInstance<UdonSharpProgramAsset>(); a.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(cs); AssetDatabase.CreateAsset(a, at); ready = false;
@@ -131,11 +131,12 @@ public static class TBRBWorldShow
             var u = b.AddUdonSharpComponent<TBRBButton>(); u.show = to; u.press = press; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = name; made++; return u;
         };
         System.Func<TBRBButton, int, Material, bool, GameObject> face = (b, cell, m, on) => { var q = Quad(dir, b.transform, (m == mat ? "Room " : "Panel ") + cell, cell, Vector3.zero, .4f, .2f, 1, m); q.SetActive(on); return q; };
-        var prev = button("The layout before", -1.5f * Step, .145f, room, "Previous"); face(prev, 0, mat, true); var show_ = button("The next layout", -.5f * Step, .145f, room, "Next"); room.numberFaces = Enumerable.Range(0, man.layouts + 1).Select(i => face(show_, 2 + i, mat, i == Start)).ToArray();
-        var next = button("The next layout", .5f * Step, .145f, room, "Next"); face(next, 1, mat, true); var light = button("Lights", 1.5f * Step, .145f, show, "NextLights"); show.lightsButton = light; show.lightsFaces = Enumerable.Range(0, 2).Select(i => face(light, i, panel, i == show.lights)).ToArray();
+        var prev = button("The layout before", -2 * Step, .145f, room, "Previous"); face(prev, 0, mat, true); var show_ = button("The next layout", -Step, .145f, room, "Next"); room.numberFaces = Enumerable.Range(0, man.layouts + 1).Select(i => face(show_, 2 + i, mat, i == Start)).ToArray();
+        var next = button("The next layout", 0, .145f, room, "Next"); face(next, 1, mat, true); var light = button("Lights", Step, .145f, show, "NextLights"); show.lightsButton = light; show.lightsFaces = Enumerable.Range(0, 2).Select(i => face(light, i, panel, i == show.lights)).ToArray();
         var names = new[] { "Yellow Submarine", "66 to 68", "69", "At the back", "Empty the room" }; var picks = names.Select((n, i) => button(n, (i - 2) * Step, -.165f, room, "Pick" + i)).ToArray();
         room.pickFaces = picks.Select((b, i) => face(b, 14 + i * 2, mat, Favourites[i] != Start)).ToArray(); room.pickedFaces = picks.Select((b, i) => face(b, 15 + i * 2, mat, Favourites[i] == Start)).ToArray(); room.nextButton = next; room.previousButton = prev;
         var a = root.Find("Back room/Mixer REDD"); var c = root.Find("Back room/Mixer TG"); room.mixers = a && c ? new[] { a.gameObject, c.gameObject } : new GameObject[0];
+        room.desk = Start == room.late ? 1 : 0; var swap = button("Swap the mixer", 2 * Step, .145f, room, "SwapDesk"); var more = Picture("TBRBPanelMore", "Panel more"); room.deskFaces = Enumerable.Range(0, 2).Select(i => { var q = Quad(dir, swap.transform, "More " + (24 + i), 24 + i, Vector3.zero, .4f, .2f, 1, more); q.SetActive(i == room.desk); return q; }).ToArray();
         UdonSharpEditorUtility.CopyProxyToUdon(room); return made;
     }
     // one cell of the picture. share = how much of its height, from the middle
@@ -162,7 +163,8 @@ public static class TBRBWorldShow
         var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(0, v_.face, 0));
         int made = Panel(b.dir, b.man, b.root, at, b.looks, b.film);
         if (b.man.venue == "rooftop") Ways(b);
-        if (System.IO.File.Exists(System.IO.Path.GetFullPath(b.dir + "/green/green.json"))) TBRBGreenBuilder.Add(b.dir + "/green", b.root, new Pose(new Vector3(-21.9f, 5.05f, -7.27f), Quaternion.Euler(0, 180, 0)), Picture, Quad);      // beside the panel for the room
+        if (System.IO.File.Exists(System.IO.Path.GetFullPath(b.dir + "/green/green.json"))) TBRBGreenBuilder.Add(b.dir + "/green", b.root, new[] { new Pose(new Vector3(-21.9f, 5.05f, -7.27f), Quaternion.Euler(0, 180, 0)), new Pose(TBRBExtras.Box + new Vector3(-1.1f, 1.5f, -TBRBExtras.Half + .03f), Quaternion.Euler(0, 180, 0)) }, Picture, Quad);      // beside the panel for the room, and in the empty box
+        if (b.man.venue == "abbeyroad01") TBRBExtras.Add(b, Picture, Quad);
         TBRBWorldBuilder.Log(made + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
     }
 }

@@ -147,9 +147,9 @@ public static class TBRBGreenBuilder
     }
 
     /// everything in dir (abbeyroad01/green), under the set. Returns how many
-    public static int Add(string dir, Transform root, Pose panel, Func<string, string, Material> picture, Func<string, Transform, string, int, Vector3, float, float, float, Material, GameObject> quad)
+    public static int Add(string dir, Transform root, Pose[] panels, Func<string, string, Material> picture, Func<string, Transform, string, int, Vector3, float, float, float, Material, GameObject> quad)
     {
-        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 4", mark = Path.GetFullPath(dir + "/Built/made.txt");
+        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 5", mark = Path.GetFullPath(dir + "/Built/made.txt");
         var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); bool fresh = !File.Exists(mark) || File.ReadAllText(mark) != stamp || file.scenes.Any(s => !AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Built/" + s.name + ".prefab"));
         if (fresh)
         {
@@ -173,7 +173,7 @@ public static class TBRBGreenBuilder
         // the screen: a ball that is always round whoever looks
         var v = new List<Vector3>(); var t = new List<int>(); const int A = 24, B = 12; for (int j = 0; j <= B; j++) for (int i = 0; i <= A; i++) { float a = i * Mathf.PI * 2 / A, e = j * Mathf.PI / B; v.Add(new Vector3(Mathf.Sin(a) * Mathf.Sin(e), Mathf.Cos(e), Mathf.Cos(a) * Mathf.Sin(e))); }
         for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { int k = j * (A + 1) + i; t.AddRange(new[] { k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1 }); }
-        var skyMat = TBRBWorldBuilder.Asset(dir + "/Built/sky.mat", "TBRB/Green Sky"); skyMat.SetTexture("_MainTex", rt); var sky = TBRBWorldBuilder.Put(Path.GetDirectoryName(dir).Replace('\\', '/'), home, "Green sky", v, v.Select(x => Vector2.zero).ToList(), t, v, null, skyMat); sky.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 900); sky.SetActive(false);
+        var skyMat = TBRBWorldBuilder.Asset(dir + "/Built/sky.mat", "TBRB/Green Sky"); skyMat.SetTexture("_MainTex", rt); var sky = TBRBWorldBuilder.Put(Path.GetDirectoryName(dir).Replace('\\', '/'), home, "Green sky", v, v.Select(x => Vector2.zero).ToList(), t, v, null, skyMat); sky.GetComponent<MeshFilter>().sharedMesh.bounds = new Bounds(Vector3.zero, new Vector3(6000, 1000, 1000)); sky.SetActive(false); green.boxMiddle = new Vector4(TBRBExtras.Box.x, 1.6f, TBRBExtras.Box.z, 9);
 
         green.scenes = all; green.clips = all.Select(g => g.GetComponent<Animator>()).ToArray(); green.lengths = file.scenes.Select(s => s.@long).ToArray(); green.film = cam; green.sky = sky;
         var set = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => !r.transform.IsChildOf(home) && !r.transform.IsChildOf(root.Find("Switches"))).ToArray(); var up = new HashSet<Renderer>(set.Where(r => root.InverseTransformPoint(r.bounds.max).x < -10.6f || r.transform.IsChildOf(root.Find("Back room"))));
@@ -181,7 +181,11 @@ public static class TBRBGreenBuilder
         int c0 = 0; green.first = new int[6]; green.count = new int[6]; var order = new List<int>(); for (int i = 0; i < 6; i++) { green.first[i] = c0; green.count[i] = Favourites[i].Length; c0 += Favourites[i].Length; order.AddRange(Favourites[i].Select(n => Array.FindIndex(file.scenes, s => s.name == n) + 1)); } green.order = order.ToArray();
 
         // ---- the buttons
-        var one = picture("TBRBPanelGreen", "Panel green"); var two = picture("TBRBPanelGreen2", "Panel green 2"); var desk = new GameObject("Green screen buttons").transform; desk.SetParent(home, false); desk.localPosition = panel.position; desk.localRotation = panel.rotation; desk.localScale = Vector3.one * .74f; string flat = Path.GetDirectoryName(dir).Replace('\\', '/'); const float Step = .42f;
+        var one = picture("TBRBPanelGreen", "Panel green"); var two = picture("TBRBPanelGreen2", "Panel green 2"); string flat = Path.GetDirectoryName(dir).Replace('\\', '/'); const float Step = .42f;
+        green.names = green.pick = green.picked = green.offFaces = green.seeFaces = new GameObject[0]; Func<GameObject[], IEnumerable<GameObject>, GameObject[]> plus = (a, b) => a.Concat(b).ToArray();
+        foreach (var panel in panels)
+        {
+        var desk = new GameObject("Green screen buttons").transform; desk.SetParent(home, false); desk.localPosition = panel.position; desk.localRotation = panel.rotation; desk.localScale = Vector3.one * .74f;
         quad(flat, desk, "Panel green board", 63, new Vector3(0, 0, .012f), 6 * Step + .06f, .66f, 1, two); quad(flat, desk, "Panel green head", 58, new Vector3(0, .283f, 0), .4f, .06f, .3f, two);
         Func<string, float, float, string, GameObject> button = (name, x, y, press) =>
         {
@@ -189,9 +193,10 @@ public static class TBRBGreenBuilder
             var u = g.AddUdonSharpComponent<TBRBButton>(); u.show = green; u.press = press; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = name; return g;
         };
         Func<GameObject, int, bool, GameObject> face = (g, cell, on) => { var q = quad(flat, g.transform, "Green " + cell, cell, Vector3.zero, .4f, .2f, 1, cell < 32 ? one : two); q.SetActive(on); return q; };
-        face(button("The green screen before", -2, .145f, "Previous"), 0, true); var mid = button("The next green screen", -1, .145f, "Next"); green.names = Enumerable.Range(0, 40).Select(i => face(mid, 18 + i, i == 0)).ToArray(); face(button("The next green screen", 0, .145f, "Next"), 1, true);
-        var off = button("Back to the studio", 1, .145f, "Off"); green.offFaces = new[] { face(off, 2, false), face(off, 3, true) }; var see = button("See it or not, just for you", 2, .145f, "See"); green.seeFaces = new[] { face(see, 4, true), face(see, 5, false) };
-        var fav = FavouriteNames.Select((n, i) => button(n, i - 2.5f, -.165f, "Pick" + i)).ToArray(); green.pick = fav.Select((g, i) => face(g, 6 + i * 2, true)).ToArray(); green.picked = fav.Select((g, i) => face(g, 7 + i * 2, false)).ToArray();
+        face(button("The green screen before", -2, .145f, "Previous"), 0, true); var mid = button("The next green screen", -1, .145f, "Next"); green.names = plus(green.names, Enumerable.Range(0, 40).Select(i => face(mid, 18 + i, i == 0))); face(button("The next green screen", 0, .145f, "Next"), 1, true);
+        var off = button("Back to the studio", 1, .145f, "Off"); green.offFaces = plus(green.offFaces, new[] { face(off, 2, false), face(off, 3, true) }); var see = button("See it or not, just for you", 2, .145f, "See"); green.seeFaces = plus(green.seeFaces, new[] { face(see, 4, true), face(see, 5, false) });
+        var fav = FavouriteNames.Select((n, i) => button(n, i - 2.5f, -.165f, "Pick" + i)).ToArray(); green.pick = plus(green.pick, fav.Select((g, i) => face(g, 6 + i * 2, true))); green.picked = plus(green.picked, fav.Select((g, i) => face(g, 7 + i * 2, false)));
+        }
         UdonSharpEditorUtility.CopyProxyToUdon(green); TBRBWorldBuilder.Log(all.Length + " green screens" + (fresh ? " (made anew)" : "") + ", " + green.walls.Length + " walls, " + green.floors.Length + " floors and " + green.box.Length + " control room pieces step aside"); return all.Length;
     }
 }

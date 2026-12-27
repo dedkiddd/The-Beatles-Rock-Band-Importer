@@ -234,6 +234,8 @@ def slerp(a, b, u):
 class Play:
     """one animation running: which frame it is on at a time"""
     def __init__(self, t0, rate, a, b, period, kind, scale):
+        if scale < 0:                                                  # from the end to the start at minus speed is forwards again: the clouds
+            a, b, scale = b, a, -scale
         self.t0, self.a, self.b, self.kind = t0, a, b, kind
         fps = PER_SECOND.get(rate, 30.0) * (scale or 1)
         unit = 1.0 if rate in (0, 2, 4) else BEAT
@@ -575,11 +577,20 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
             end = segs[j + 1][0] if j + 1 < len(segs) else total
             if end <= t0:
                 continue
+            if slide:                                                  # a jump by a whole picture isn't seen, so it's left out and the picture just goes on
+                off, on = tuple(0.0 for _ in keys[0][0]), [keys[0]]
+                for (v0, f0), (v1, f1) in zip(keys, keys[1:]):
+                    gap = tuple(x - y for x, y in zip(v0, v1)); jump = f1 - f0 < 1e-3 and any(abs(x) > .5 for x in gap) and all(abs(x - round(x)) < 2e-3 for x in gap)
+                    off = tuple(x + y for x, y in zip(off, gap)) if jump else off
+                    if not jump:
+                        on.append((tuple(x + y for x, y in zip(v1, off)), f1))
+                keys = on
             quat = prop == 'rotation' and len(keys[0][0]) == 4; mix = slerp if quat else lerp
             marks = [f for _, f in keys]
             if quat:
                 marks = sorted({f0 + (f1 - f0) * s / 6 for f0, f1 in zip(marks, marks[1:]) for s in range(7)} | set(marks))
-            ts = sorted({t0, max(t0, p.t0), end - 1e-3, *[t for t in p.times(marks, end) if t >= t0]})
+            twice = [f0 for f0, f1 in zip(marks, marks[1:]) if f1 - f0 < 1e-3]      # two keys on one frame: a jump, so just before it counts too
+            ts = sorted({t0, max(t0, p.t0), end - 1e-3, *[t for t in p.times(marks, end) if t >= t0], *[t - 1e-3 for t in p.times(twice, end) if t - 1e-3 > t0]})
             if not step and isinstance(keys[0][0], (tuple, list)) or prop == 'showing':
                 pass
             for t in ts:

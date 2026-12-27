@@ -19,7 +19,7 @@ From the owner (dedkiddd).
 - Say what was tested and what wasn't.
 - Never overwrite someone's own scenes or edits. Builders replace only what they made.
 - Push importer updates to the repo.
-- Never commit game files or anything made from game art. `TBRBPanel.png` and `TBRBPanelRoom.png` in the repo are the plain versions on purpose.
+- Never commit game files or anything made from game art. The `TBRBPanel...png` pictures in the repo are the plain versions on purpose.
 - The README says the project is AI made. Leave that in.
 
 **Decided**

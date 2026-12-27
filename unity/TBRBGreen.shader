@@ -38,7 +38,7 @@ Shader "TBRB/Green"
             // a particle: a = born, lives (frames), size, grows by   b = place, angle   c = speed, turn a frame   normal = grows until, shrinks from, middle colour at
             v2f Bit(appdata v)
             {
-                v2f o; float age = _Clock - v.a.x; if (age < 0 && v.a.x + v.a.y / 30 > _Long) age += _Long;       // still there from the loop before
+                v2f o = (v2f)0; float age = _Clock - v.a.x; if (age < 0 && v.a.x + v.a.y / 30 > _Long) age += _Long;       // still there from the loop before
                 age *= 30; float u = age / v.a.y; if (u < 0 || u >= 1) { o.pos = float4(0, 0, -10, 1); o.uv = 0; o.color = 0; return o; }
                 float3 p = v.b.xyz + v.c.xyz * age + .5 * _Force.xyz * age * age, way = v.c.xyz + _Force.xyz * age; float g = v.normal.x, s = v.normal.y, m = v.normal.z;
                 float size = (v.a.z + v.a.w * saturate((u - g) / max(s - g, 1e-5))) * (u < g ? u / g : 1) * (u > s ? (1 - u) / max(1 - s, 1e-5) : 1), turn = v.b.w + v.c.w * age, long_ = 1;

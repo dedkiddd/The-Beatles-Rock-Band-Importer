@@ -34,6 +34,7 @@ Shader "TBRB/Set"
         [Toggle(_MOVE)] _Move ("Pieces move (banners)", Float) = 0
         [NoScaleOffset] _MoveTex ("Movement", 2D) = "black" {}
         [HideInInspector] _MoveStill ("", Float) = 0
+        [Toggle(_SPIN)] _Spin ("Goes round (tape reels, smoke)", Float) = 0 [HideInInspector] _SpinA ("", Vector) = (0,0,0,0) [HideInInspector] _SpinB ("", Vector) = (0,0,0,0) [HideInInspector] _SpinAxis ("", Vector) = (0,1,0,0)
         [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0)
         [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
         [HideInInspector] _AirKind ("", Float) = 0
@@ -77,6 +78,7 @@ Shader "TBRB/Set"
             #pragma shader_feature_local _CUT
             #pragma shader_feature_local _SLIDE
             #pragma shader_feature_local _MOVE
+            #pragma shader_feature_local _SPIN
             #pragma shader_feature_local _LAMPS
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
@@ -87,7 +89,7 @@ Shader "TBRB/Set"
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
-            float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
+            float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -144,6 +146,7 @@ Shader "TBRB/Set"
                 return s;
             }
 
+            float3 Round(float3 p, float3 k, float s, float c) { return p * c + cross(k, p) * s + k * dot(k, p) * (1 - c); }
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -151,6 +154,11 @@ Shader "TBRB/Set"
                 // the game's own trick: the picture of a crowd slides up and down on its strip. Each strip follows one of ten curves
                 float sf = frac(_Time.y / _SlideTime.y) * _SlideTime.x, sa = floor(sf), sr = (floor(v.which.x + 0.5) + 0.5) * _SlideTime.z;
                 v.uv.y -= lerp(tex2Dlod(_SlideTex, float4((sa + 0.5) / _SlideTime.x, sr, 0, 0)).r, tex2Dlod(_SlideTex, float4((fmod(sa + 1, _SlideTime.x) + 0.5) / _SlideTime.x, sr, 0, 0)).r, sf - sa);
+            #endif
+            #if defined(_SPIN)
+                // round the nearer of two middles, w = turns a second
+                float3 sm = distance(v.vertex.xyz, _SpinA.xyz) < distance(v.vertex.xyz, _SpinB.xyz) ? _SpinA.xyz : _SpinB.xyz, sk = _SpinAxis.xyz; float ss, sc; sincos(frac(_Time.y * _SpinAxis.w) * UNITY_TWO_PI, ss, sc);
+                v.vertex.xyz = sm + Round(v.vertex.xyz - sm, sk, ss, sc); v.normal = Round(v.normal, sk, ss, sc); v.tangent.xyz = Round(v.tangent.xyz, sk, ss, sc);
             #endif
             #if defined(_MOVE)
                 float mh = _MoveTex_TexelSize.w, mf = _MoveStill > 0.5 ? (_UdonTBRBRoom > 0.5 ? floor(_UdonTBRBRoom + 0.5) : _MoveStill) - 1 : frac(_Time.y * 30 / mh) * mh, ma = floor(mf); float4 row[3];      // banners shake, a studio's furniture stands where its layout has it

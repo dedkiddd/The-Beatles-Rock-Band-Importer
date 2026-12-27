@@ -1103,9 +1103,24 @@ def crew_at(hx, who):
     return sum(at, Vector()) / len(at)
 
 
+# the game has 254 screen effects. These are the ones that work as a filter: a name for the button (tools/make_panel.py has the same list), the game's own
+FILTERS = (('Abbey Film', 'abbey_color_film_vignette'), ('Black & White', 'abbey_B+W_film_vignette'), ('Bright B&W', 'film_b+w_grainy.vignette'), ('Silver', 'film_silvertone_contrast'), ('Sepia', 'film_sepia_ink02_vignette'),
+           ('Old Film', 'film_sepia_inksat01'), ('Super 8', 'super_08_vignette'), ('16mm', 'film_16mm_ussr'), ('Rooftop', 'rooftop_film_16mm'), ('Shea', 'film_shea'), ('Cavern', 'film_cavern_vignette'), ('Lucy Blue', 'lucy_blue'),
+           ('Lucy Pink', 'lucy_pink'), ('Lucy Orange', 'lucy_orange'), ('Lucy Green', 'lucy_green'), ('Purple', 'film_contrast_purple'), ('Walrus', 'bright_walrus'), ('Blue Blamo', 'film_blue_blamo'), ('Red Blamo', 'film_red_blamo'),
+           ('Yellow Blamo', 'film_yellow_blamo'), ('Blue & Red', 'ProFilm_psychedelic_blue_red'), ('Negative', 'photo_negative'), ('Orange', 'negative_orange'), ('Photocopy', 'photocopy'), ('Night Copy', 'photocopycolor'),
+           ('Blue Copy', 'photocopy_blue'), ('Red Copy', 'photocopy_red'), ('Good Morning', 'good_morning_posterize'), ('Hall Of Time', 'h_o_t_film_01'), ('Kaleido', 'kaleido_a'), ('Kaleido 20', 'kaleido_e'))
+
+
 def post(c, root, venue, folder, man):
     """the venue's film looks: how much of each colour, and an offset, make each colour that comes out"""
     pp, _ = c.post_effects(root); man['looks'] = []
+    if venue == 'abbeyroad01':                                         # the ones with a button: matrix rows, then steps, below, grain, dark edges
+        out = []
+        for show, n in FILTERS:
+            d = pp[n + '.pp']; x = d['xfm']; most = d['poster_max']
+            out.append(dict({'name': show, 'game': n, 'more': [d['poster'] if d['poster'] > 1 else 0, most if 0 < most < .999 else 1.01 if most > 0 else -1, d['noise'] if d['noise_map'] else 0, d['vignette']], 'edge': list(d['vignette_color'])[:4], 'kal': list(d['kaleido'])},
+                            **{k: [round(x[j * 3 + i], 5) for j in range(4)] for i, k in enumerate('rgb')}))
+        json.dump({'list': out}, open(os.path.join(folder, 'filters.json'), 'w'), default=float)
     for n in ('film_%s.pp' % venue, 'film_%s_bw.pp' % venue):
         if n in pp:
             x = pp[n]['xfm']; man['looks'].append(dict({'name': n[:-3]}, **{k: [round(x[j * 3 + i], 5) for j in range(4)] for i, k in enumerate('rgb')}))
