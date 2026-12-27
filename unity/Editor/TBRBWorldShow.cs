@@ -63,7 +63,7 @@ public static class TBRBWorldShow
 
     // what stands on a stage for the band, by the names of the game's materials
     static readonly string[] Gear = { "ac_", "amp_", "vox", "VoxContinental", "gibson62", "guitar_stand", "music_stand", "mic_", "neumann", "chords", "roadcase", "road_case" };
-    struct Kind { public string name, press; public int first, states, now; public System.Func<TBRBShow, GameObject[], int> faces; public System.Action<TBRBShow, TBRBButton> button; }
+    struct Kind { public string name, press; public int first, states, now; public Transform to; public System.Func<TBRBShow, GameObject[], int> faces; public System.Action<TBRBShow, TBRBButton> button; }
 
     // The panel: a row for everybody, a row just for you. Each button shows what it's set to. Buttons with nothing to do here are left out
     static int Panel(string dir, TBRBWorldBuilder.Manifest man, Transform root, Pose at, GameObject[] looks, Camera film)
@@ -87,6 +87,12 @@ public static class TBRBWorldShow
         if (people) mine.Add(new Kind { name = "Close", press = "NextClose", first = 11, states = 2, button = (s, b) => s.closeButton = b, faces = (s, f) => { s.closeFaces = f; return 0; } });
         if (baked || looks.Length > 0) mine.Add(new Kind { name = "Look", press = "NextLook", first = !baked && looks.Length == 2 ? 15 : 13, states = !baked && looks.Length == 2 ? 3 : 2, now = show.look, button = (s, b) => s.lookButton = b, faces = (s, f) => { s.lookFaces = f; return 0; } });
         if (man.venue != "rooftop" && (show.smoke.Length > 0 || man.columns != null && man.columns.Length > 0)) mine.Add(new Kind { name = "Smoke", press = "NextSmoke", first = 18, states = 2, button = (s, b) => s.smokeButton = b, faces = (s, f) => { s.smokeFaces = f; return 0; } });
+        var stage = TBRBWorldBuilder.For(man.venue).stage;                 // too high up to walk to every time: a button takes you there. The spot can be dragged elsewhere
+        if (stage.HasValue)
+        {
+            var spot = root.Find("On the stage (teleport)"); if (!spot) { spot = new GameObject("On the stage (teleport)").transform; spot.SetParent(root, false); spot.localPosition = stage.Value; }
+            mine.Add(new Kind { name = "To stage", first = 23, states = 1, to = spot });
+        }
         if (man.layouts > 0) { int m2 = Room(dir, man, root, desk, show, mat); UdonSharpEditorUtility.CopyProxyToUdon(show); return m2; }
         float wide = Mathf.Max(shared.Count, mine.Count) * .42f;
         Quad(dir, desk, "Panel board", 22, new Vector3(0, 0, .012f), wide + .06f, .66f, 1, mat); int made = 0;
@@ -95,7 +101,9 @@ public static class TBRBWorldShow
             float y = row == shared ? .165f : -.165f; if (row.Count == 0) continue; Quad(dir, desk, row == shared ? "Panel everyone" : "Panel you", row == shared ? 20 : 21, new Vector3(0, y + .118f, 0), .4f, .06f, .3f, mat);
             for (int i = 0; i < row.Count; i++)
             {
-                var k = row[i]; var g = new GameObject("Button " + k.name); g.transform.SetParent(desk, false); g.transform.localPosition = new Vector3((i - (row.Count - 1) * .5f) * .42f, y - .02f, 0);
+                var k = row[i];
+                if (k.to) { var way = Way(desk, "Button " + k.name, new Vector3((i - (row.Count - 1) * .5f) * .42f, y - .02f, 0), new Vector3(.4f, .2f, .05f), k.to, "Go to the stage", false); Quad(dir, way.transform, "Panel " + k.first, k.first, Vector3.zero, .4f, .2f, 1, mat); made++; continue; }
+                var g = new GameObject("Button " + k.name); g.transform.SetParent(desk, false); g.transform.localPosition = new Vector3((i - (row.Count - 1) * .5f) * .42f, y - .02f, 0);
                 var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
                 var faces = Enumerable.Range(0, k.states).Select(n => Quad(dir, g.transform, "Panel " + (k.first + n), k.first + n, Vector3.zero, .4f, .2f, 1, mat)).ToArray(); for (int n = 0; n < faces.Length; n++) faces[n].SetActive(n == k.now);
                 var b = g.AddUdonSharpComponent<TBRBButton>(); b.show = show; b.press = k.press; UdonSharpEditorUtility.CopyProxyToUdon(b); k.button(show, b); k.faces(show, faces); made++;

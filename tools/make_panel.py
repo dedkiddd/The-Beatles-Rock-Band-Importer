@@ -14,6 +14,8 @@ F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 SHARED, MINE = 'FOR EVERYONE', 'JUST FOR YOU'
 BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 'screaming'), SHARED), ('CLAP', ('press me', 'clapping'), SHARED), ('STAGE GEAR', ('out', 'put away'), SHARED),
            ('CROWD', ('shown', 'hidden'), MINE), ('CLOSE-UPS', ('3D', 'cards'), MINE), ('PICTURE', ('film', 'plain'), MINE), ('PICTURE', ('film', 'b&w TV', 'plain'), MINE), ('SMOKE', ('on', 'off'), MINE))
+# these only do something, so they have one picture each. They come after everything else on the sheet, from cell 23
+GOES = (('TO STAGE', ('teleport',)),)
 # Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
 ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
        [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
@@ -180,4 +182,4 @@ if __name__ == '__main__':
     elif kind == 'room':
         cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:
-        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()], to, game)
+        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()] + [button(*x, -1, MINE) for x in GOES], to, game)

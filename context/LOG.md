@@ -3,6 +3,7 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-27, the other one of us, with Claude
+- **TO STAGE**, a blue button on Budokan's panel: `TBRBWay` with a spot on the stage (`stage` in `Venue`, `GOES` in `make_panel.py`, cell 23). The spot, `On the stage (teleport)`, can be dragged and stays there when the buttons are updated, not after a full rebuild. The other cells are unchanged, but redraw your own `TBRBPanel.png` with the game's art once. Checked in the saved scene, not pressed in Play mode.
 - **Budokan's lights and colours**, measured on two videos of Paperback Writer (one recorded from the PS3 version in an emulator, one from a console), from three solved cameras. The film look of a running show isn't the saved `film_budokan`: `look` in `VENUES`, 4 of 255 off on average over 2264 spots, the saved one was 22 off. Two lamps per material holds here too. The projected stage lamp doesn't light the drum riser. The measuring was done with a small renderer of our own that does the shader's sums, not in Unity.
   Refresh Lights now brings the film colours to the beams and flashes as well. Not tested: Play mode, VR.
 - **Budokan**, branch `budokan-world`: **TBRB > Worlds > Build Budokan**. Everything from the file: the arena, painted crowd, 750 filmed people, shaking banners, lit letters, two beams, camera flashes, film colours, the panel. Slopes from the floor to the platform, the stage and the drums. `tools/pack_world.py` makes one package of a venue.
