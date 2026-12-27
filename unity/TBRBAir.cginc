@@ -5,7 +5,7 @@
 
 // up to three columns of lit haze: where the lamp hangs and how wide it starts, which way it shines and how fast it widens, colour and length
 float4 _ColP0, _ColD0, _ColC0, _ColP1, _ColD1, _ColC1, _ColP2, _ColD2, _ColC2;
-float4 _GradeMul, _GradeAdd; float _UdonTBRBPlain;
+float4 _GradeMul, _GradeAdd, _GradeMix; float _UdonTBRBPlain;
 
 float TBRBErf(float x) { float a = x * x; return sign(x) * sqrt(1 - exp(-a * (1.2732 + 0.14 * a) / (1 + 0.14 * a))); }
 
@@ -21,14 +21,28 @@ float3 TBRBColumn(float3 eye, float3 way, float far, float4 P, float4 D, float4 
 }
 float3 TBRBHaze(float3 eye, float3 p)
 {
+    if (_ColC0.w + _ColC1.w + _ColC2.w < 4) return 0;                    // no beams here
     float3 way = p - eye; float far = max(length(way), 0.001); way /= far;
     return TBRBColumn(eye, way, far, _ColP0, _ColD0, _ColC0) + TBRBColumn(eye, way, far, _ColP1, _ColD1, _ColC1) + TBRBColumn(eye, way, far, _ColP2, _ColD2, _ColC2);
 }
 // the film's colours come after the haze, and nothing is cut off before them: that's why bulbs are white in a beam and warm outside it
-float3 TBRBFilm(float3 c) { return saturate(c * lerp(_GradeMul.rgb, 1, _UdonTBRBPlain) + _GradeAdd.rgb * (1 - _UdonTBRBPlain)); }
+// the game's colour matrix: each colour x its own share, a share of all three together (a little greyer), and an offset
+float3 TBRBGrade(float3 c) { return c * lerp(_GradeMul.rgb, 1, _UdonTBRBPlain) + dot(c, 1) * _GradeMix.rgb * (1 - _UdonTBRBPlain); }
+float3 TBRBFilm(float3 c) { return saturate(TBRBGrade(c) + _GradeAdd.rgb * (1 - _UdonTBRBPlain)); }
+// The same, over something bright: the sun behind clouds. 'over' is how bright, as a display value. 0 = over the film's black
+float3 TBRBFilmGlowOver(float3 c, float over)
+{
+    float3 low = max(_GradeAdd.rgb * (1 - _UdonTBRBPlain), over); return GammaToLinearSpace(low + TBRBGrade(c)) - GammaToLinearSpace(low);
+}
+// how see-through something bright has to be in real light to look as see-through as in the game, which mixes display colours
+float TBRBOver(float3 c, float a, float over)
+{
+    float s = dot(c, float3(0.3, 0.59, 0.11)), d = min(over, s - 0.05); if (over <= 0 || d <= 0) return a;
+    float3 l = GammaToLinearSpace(float3(lerp(d, s, a), d, s)); return saturate((l.x - l.y) / (l.z - l.y));
+}
 // for what only adds light on top. The game adds display colours, Unity adds real light, so this is what makes the same step up from the film's black
 float3 TBRBFilmGlow(float3 c)
 {
-    float3 low = _GradeAdd.rgb * (1 - _UdonTBRBPlain); return GammaToLinearSpace(saturate(low + c * lerp(_GradeMul.rgb, 1, _UdonTBRBPlain))) - GammaToLinearSpace(low);
+    float3 low = _GradeAdd.rgb * (1 - _UdonTBRBPlain); return GammaToLinearSpace(saturate(low + TBRBGrade(c))) - GammaToLinearSpace(low);
 }
 #endif

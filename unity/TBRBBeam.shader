@@ -2,7 +2,7 @@
 // look (its own beams are drawn facing the camera), using the game's sizes and colour.
 Shader "TBRB/Beam"
 {
-    Properties { _Tint ("Colour, strength in alpha (display colour)", Vector) = (0.45, 0.45, 0.45, 0.4) _Soft ("Softness", Range(0.5, 6)) = 2.5 [Toggle] _Measured ("Shaped as measured in the game", Float) = 0 [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) }
+    Properties { _Tint ("Colour, strength in alpha (display colour)", Vector) = (0.45, 0.45, 0.45, 0.4) _Soft ("Softness", Range(0.5, 6)) = 2.5 [Toggle] _Measured ("Shaped as measured in the game", Float) = 0 [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _GradeMix ("", Vector) = (0,0,0,0) }
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent+10" "IgnoreProjector"="True" }

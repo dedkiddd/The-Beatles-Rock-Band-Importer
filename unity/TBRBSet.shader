@@ -12,6 +12,7 @@ Shader "TBRB/Set"
         _GlowMap ("Glow map", 2D) = "black" {}
         [NoScaleOffset] _Cube ("Reflection", Cube) = "black" {}
         [Toggle(_REFLECT)] _Reflect ("Reflects", Float) = 0
+        [HideInInspector] _CornerReflect ("", Float) = 0 [HideInInspector] _Over ("", Float) = 0 [HideInInspector] _Drift ("", Vector) = (0,0,0,0)
         _ReflectAmount ("Reflection strength (the game: 1)", Range(0, 6)) = 2.5
         _Shine ("Shine colour", Color) = (0,0,0,1)
         _Power ("Shine power", Float) = 10
@@ -37,7 +38,7 @@ Shader "TBRB/Set"
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
         [HideInInspector] _ColP1 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD1 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC1 ("", Vector) = (0,0,0,1)
         [HideInInspector] _ColP2 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD2 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC2 ("", Vector) = (0,0,0,1)
-        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _A2C ("", Float) = 0
+        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _GradeMix ("", Vector) = (0,0,0,0) [HideInInspector] _A2C ("", Float) = 0
         [HideInInspector] _P0 ("", Vector) = (0,0,0,-1) [HideInInspector] _P1 ("", Vector) = (0,0,0,-1)
         [HideInInspector] _P2 ("", Vector) = (0,0,0,-1) [HideInInspector] _P3 ("", Vector) = (0,0,0,-1)
         [HideInInspector] _C0 ("", Vector) = (0,0,0,1) [HideInInspector] _C1 ("", Vector) = (0,0,0,1)
@@ -82,7 +83,7 @@ Shader "TBRB/Set"
 
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
-            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CutAt, _AirKind; float4 _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
+            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -148,7 +149,7 @@ Shader "TBRB/Set"
                 v.normal = float3(dot(row[0].xyz, v.normal), dot(row[1].xyz, v.normal), dot(row[2].xyz, v.normal));
             #endif
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_Drift.xy * _Time.y); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
                 o.t = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
             #endif
@@ -158,6 +159,9 @@ Shader "TBRB/Set"
             #endif
                 return o;
             }
+
+            // The game blends the picture's pixels as display colours. Venues built with _CornerReflect store it that way; blended in real light, its dark stripes get hard steps.
+            float3 Mirror(float3 d) { float3 c = texCUBE(_Cube, d).rgb; return _CornerReflect > 0.5 ? c : LinearToGammaSpace(c); }
 
             float4 frag(v2f i) : SV_Target
             {
@@ -177,10 +181,13 @@ Shader "TBRB/Set"
                     TBRBSurface s = Surface(N); s.specular *= sm.rgb; s.power *= sm.a;
                     All(s, i.wpos, V, true, diff, spec, rim);
                     #if defined(_REFLECT)
-                        refl = LinearToGammaSpace(texCUBE(_Cube, reflect(-V, N)).rgb) * amb * _ReflectAmount;       // the game's: the picture times the ambient light
+                        refl = Mirror(reflect(-V, N)) * amb * _ReflectAmount;       // the game's: the picture times the ambient light
                     #endif
                 #else
                     TBRBSurface s = Surface(N); diff = i.diff; spec = i.spec * sm.rgb; rim = i.rim;
+                    #if defined(_REFLECT)
+                        refl = Mirror(reflect(normalize(i.wpos - _WorldSpaceCameraPos), N)) * amb * _ReflectAmount * _CornerReflect;
+                    #endif
                 #endif
                 s.albedo = c.rgb;
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
@@ -189,10 +196,10 @@ Shader "TBRB/Set"
                 float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
             #if defined(_AIR)
                 if (_AirKind < 0.5) c.rgb = TBRBFilm(c.rgb + TBRBHaze(_WorldSpaceCameraPos, i.wpos));
-                else if (_AirKind < 1.5) return float4(TBRBFilmGlow(c.rgb), c.a);
+                else if (_AirKind < 1.5) return float4(TBRBFilmGlowOver(c.rgb, _Over), c.a);
                 else return float4(GammaToLinearSpace(TBRBFilm(TBRBHaze(_WorldSpaceCameraPos, i.wpos))), 1 - GammaToLinearSpace(c.rgb).g);      // painted shade: darkens towards the film's black
             #endif
-                return float4(GammaToLinearSpace(c.rgb), c.a);
+                return float4(GammaToLinearSpace(c.rgb), TBRBOver(c.rgb, c.a, _Over));
             }
             ENDCG
         }

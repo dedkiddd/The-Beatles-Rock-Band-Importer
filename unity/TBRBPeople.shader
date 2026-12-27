@@ -20,7 +20,7 @@ Shader "TBRB/People"
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
         [HideInInspector] _ColP1 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD1 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC1 ("", Vector) = (0,0,0,1)
         [HideInInspector] _ColP2 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD2 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC2 ("", Vector) = (0,0,0,1)
-        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0)
+        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _GradeMix ("", Vector) = (0,0,0,0)
         [HideInInspector] _A2C ("", Float) = 0
     }
     SubShader
@@ -31,6 +31,8 @@ Shader "TBRB/People"
             Tags { "LightMode"="ForwardBase" }
             Cull Off AlphaToMask [_A2C]
             CGPROGRAM
+// Upgrade NOTE: excluded shader from OpenGL ES 2.0 because it uses non-square matrices
+#pragma exclude_renderers gles
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.5

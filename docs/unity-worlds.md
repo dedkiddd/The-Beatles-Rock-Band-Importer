@@ -1,11 +1,11 @@
 # Venues for VRChat worlds (Unity 2022, built-in pipeline)
 
-Work in progress: Ed Sullivan and Shea Stadium. PC only.
+Work in progress: Ed Sullivan, Shea Stadium and the Apple rooftop. PC only.
 
 **The idea.** The game never lights a set with every lamp in the room. Each group of objects names an Environ, and an Environ names a handful of lights. Importing all of them as Unity lights is slow (each one can draw everything it touches again) and looks wrong (every lamp hits everything). Here each material carries its own light list, and one shader does the game's sums in a single pass. The scene has no Unity lights, shadows or lightmaps.
 
-- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan' or 'shea', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
-- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBLook`, `TBRBCore.cginc`, `TBRBAir.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBButtons.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan` (or `shea`). Then **TBRB > Worlds > Build ...**.
+- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan', 'shea' or 'rooftop', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
+- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBSky`, `TBRBLook`, `TBRBCore.cginc`, `TBRBAir.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBWay.cs`, `TBRBButtons.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan` (or `shea`, `rooftop`). Then **TBRB > Worlds > Build ...**.
 - Light positions are world positions in the materials. After moving, turning or scaling the set: **TBRB > Worlds > Refresh Lights**.
 - Avatars are lit by light probes filled with the game's own band and crowd light. A rebuild keeps the baked probes and writes the values into the asset. Don't use the `LightProbes.bakedProbes` setter there: after a second bake it crashes Unity 2022.3.22.
 
@@ -40,5 +40,14 @@ Work in progress: Ed Sullivan and Shea Stadium. PC only.
 - *The banners* shake with the game's own animation (`_MOVE`), and the five policemen turn their heads.
 - *Camera flashes and tower flares* are one draw call each (`TBRBFlare.shader`).
 - An invisible slope goes straight up the front of the stage, over the police barriers. Three more lead up at the back, from both sides, and onto the riser. A ring of invisible walls follows the fence.
+
+**Rooftop.** Compared with 24 screenshots and two songs filmed in the game, from solved cameras.
+
+- *Sizes and places* fit to about 5 pixels at 1080p. Brick, door, trim and wood land within about 5%, the glass within 15%. The roof tiles are a bit dark.
+- *Rules found here* (`'measured': True` on the venue, so Sullivan and Shea don't use them): a mirrored or stretched object's normals go through its matrix uncorrected. Planks lit by a projecting lamp ignore the material's own colour. Materials lit per corner ignore the shine map. A reflection is cube x ambient, once. Props bring their own small cube, and its pixels are blended as display colours: in real light the 32 pixel cube shows hard steps.
+- *Unity changes colours behind your back.* A shader property declared `Color` is turned to linear even when it's set with `SetVector`, so the ambient light arrived at about a fifth. The builder now writes the value that comes out right, on the rooftop only. **Sullivan and Shea still have darker shadows than the game because of this.**
+- *Sky*: the game's layers in the game's order, two of them drifting, plus birds and sunbeams (`TBRBSky.shader`).
+- *Crowd*: 335 filmed cards on the roofs and in the street, men and women. They stand and watch. The crowd button makes them clap for 15 seconds (`claps` on `TBRBShow`), for the end of a song.
+- *Ways* (`TBRBWay.cs`): there are no walls round the roof. Jumping off the front lands you in the street. The back yards and the net bring you back up.
 
 Not done: the game's bloom, film grain and smoke; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.

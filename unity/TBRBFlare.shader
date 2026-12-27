@@ -9,7 +9,7 @@ Shader "TBRB/Flare"
         _Pull ("Drawn this much closer, so it isn't cut by what it hangs on", Range(0.3, 1)) = 0.75
         [Toggle(_FLASH)] _Flash ("Flashes now and then", Float) = 0
         _Every ("Seconds between flashes", Float) = 3 _Lasts ("Seconds a flash lasts", Float) = 0.12
-        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0)
+        [HideInInspector] _GradeMul ("", Vector) = (1,1,1,0) [HideInInspector] _GradeAdd ("", Vector) = (0,0,0,0) [HideInInspector] _GradeMix ("", Vector) = (0,0,0,0)
     }
     SubShader
     {
