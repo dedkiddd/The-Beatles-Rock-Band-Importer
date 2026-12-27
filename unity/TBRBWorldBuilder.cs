@@ -102,7 +102,7 @@ public static class TBRBWorldBuilder
 
     public static void Build(string venue)
     {
-        log.Length = 0; spaces.Clear(); string dir = Home + "/" + venue; var man = Read(dir);
+        log.Length = 0; spaces.Clear(); MovingLight = false; string dir = Home + "/" + venue; var man = Read(dir);
         if (Ready != null && !Ready()) { Log("First time here: Unity is compiling the switches. Nothing was built yet: build once more in a moment"); return; }
         foreach (var d in new[] { "Materials", "Meshes" }) if (!AssetDatabase.IsValidFolder(dir + "/" + d)) AssetDatabase.CreateFolder(dir, d);
         built = new Built { dir = dir, man = man }; Step("what was changed by hand"); Kept.Clear(); foreach (var d in new[] { dir }.Concat(AssetDatabase.IsValidFolder(dir + "/spaces") ? AssetDatabase.GetSubFolders(dir + "/spaces") : new string[0])) ByHand(d); var V_ = For(venue); Textures(dir, man); Cube(dir, man); Curves(dir, man);
@@ -719,6 +719,7 @@ public static class TBRBWorldBuilder
     // The game lights a Beatle with a warm light from one side and a cool one from the other. That goes into light probes
     // over the stage, and the crowd's own dim light into the ones over the seats. Baking lays the probes out; the values are ours.
     public static Action<LightingSettings> Quality;                     // for a scene that also holds something with baked light of its own
+    public static bool MovingLight;                                    // set by TBRBExtras
     static void Probes(Manifest man, Transform root)
     {
         var g = new GameObject("Light probes").AddComponent<LightProbeGroup>(); g.transform.SetParent(root, false); var at = new List<Vector3>();
@@ -770,6 +771,9 @@ public static class TBRBWorldBuilder
             if (k != 27) { Log("PROBLEM: light probe data isn't laid out as expected (" + k + ")"); return; }
         }
         data.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(probes); AssetDatabase.SaveAssets();
+        // where the light on people changes, lamps do it instead (TBRBLights), and probes would only add their own to it
+        if (MovingLight && set == vals.arraySize) { Lightmapping.lightingDataAsset = null; Log("no light probes: lamps light the people here"); return; }
+        if (MovingLight) Log("PROBLEM: " + (vals.arraySize - set) + " light probes in this scene are somebody else's, so they stay, and people near them get their light too");
         Step("use the light probes"); Lightmapping.lightingDataAsset = AssetDatabase.LoadAssetAtPath<LightingDataAsset>(kept);
         Log(set + " of " + vals.arraySize + " light probes carry the band's and the crowd's light");
     }

@@ -9,6 +9,7 @@ using VRC.SDKBase;
 public class TBRBGreen : UdonSharpBehaviour
 {
     [UdonSynced] public int up;              // 0 = none
+    [System.NonSerialized] public int shown; // what you see of it right now
     public bool see = true;
     public GameObject[] scenes;
     public Animator[] clips;
@@ -36,7 +37,7 @@ public class TBRBGreen : UdonSharpBehaviour
         {
             sky.SetActive(on); film.SetActive(on); for (int i = 0; i < walls.Length; i++) walls[i].enabled = !on; for (int i = 0; i < floors.Length; i++) floors[i].enabled = !on || _vr;
         }
-        _on = on; _last = up; Box();
+        _on = on; _last = up; shown = on ? up : 0; Box();
         for (int i = 0; i < names.Length; i++) names[i].SetActive(i % (scenes.Length + 1) == up);
         for (int i = 0; i < pick.Length; i++) { bool mine = false; int f = i % first.Length; for (int k = 0; k < count[f]; k++) if (order[first[f] + k] == up) mine = true; pick[i].SetActive(!mine); picked[i].SetActive(mine); }
         for (int i = 0; i < offFaces.Length; i++) { offFaces[i].SetActive(up > 0 == (i % 2 == 0)); seeFaces[i].SetActive(see == (i % 2 == 0)); }

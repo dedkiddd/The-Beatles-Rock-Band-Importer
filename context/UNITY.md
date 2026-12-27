@@ -14,6 +14,7 @@ Unity 2022.3.22f1, built-in pipeline, linear colour, VRChat Worlds SDK with Udon
 |---|---|
 | `unity_world.py` | exporter; `VENUES` holds what's special about each venue |
 | `TBRBSet.shader`, `TBRBCore.cginc` | the game's lighting, one pass, light list in the material |
+| `TBRBLights.cs` | the light on players: the game's own for each green screen and look, from `people.json` |
 | `TBRBWorldBuilder.cs` | builds scenes: set, crowd, colliders, probes, switches |
 | `TBRBShow.cs`, `TBRBButton.cs` | the panel in every world |
 | `TBRBRoom.cs` | Abbey Road's layouts, lamps, mixing desks |

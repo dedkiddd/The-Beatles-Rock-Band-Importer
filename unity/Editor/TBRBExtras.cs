@@ -22,6 +22,8 @@ public static class TBRBExtras
     public static readonly Vector3 Box = new Vector3(0, 100, 0); public const float Half = 8, High = 6.5f;
     const float Wall = -23.17f, Eye = 5.05f, Step = .42f;               // the back room's end wall, and how high the buttons hang
 
+    [Serializable] class LightSet { public string place, look; public float @long; public float[] dirs, keys; }
+    [Serializable] class LightSets { public LightSet[] sets; }
     class Place { public string name, show; public Vector3 at, spawn, low, high; public float board; public int first; public int[] cells; }       // board: where its buttons hang (z). cells: its looks' pictures. first: the look it starts with
     static readonly Place[] Spaces =
     {
@@ -191,6 +193,29 @@ public static class TBRBExtras
         var sky = root.GetComponentsInChildren<MeshRenderer>(true).First(r => r.name == "Green sky"); places.place = roots.ToArray(); places.middle = middles.ToArray(); places.looks = counts.ToArray(); places.look = firsts.ToArray(); places.mics = micSets.ToArray(); places.micsOut = micsOut.ToArray(); places.micsAway = micsAway.ToArray(); places.noMics = new bool[roots.Count]; places.dome = sky.sharedMaterial; places.home = root.Cast<Transform>().Where(t => t.name == "Studio" || t.name == "Back room").Select(t => t.gameObject).ToArray();
         places.things = things.ToArray(); places.thingPlace = thingPlace.ToArray(); places.thingLook = thingLook.ToArray(); places.faces = faces.ToArray(); places.facePlace = facePlace.ToArray(); places.faceLook = faceLook.ToArray(); places.lit = lit.ToArray(); places.litPlace = litPlace.ToArray(); places.litSlot = litSlot.ToArray(); places.lampFrom = lampFrom.ToArray();
         places.lampP = P4.ToArray(); places.lampC = C4.ToArray(); places.lampD = D4.ToArray(); places.lampX = X4.ToArray(); places.lampY = Y4.ToArray(); places.lampTex = T4.ToArray(); places.sided = sided.ToArray(); places.dry = dry.ToArray(); places.dots = dots.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(places); foreach (var g in roots) g.SetActive(false);
+
+        // ---- the light on people: every green screen's and every look's own
+        string lightFile = Path.GetFullPath(dir + "/people.json");
+        if (File.Exists(lightFile))
+        {
+            var sets = JsonUtility.FromJson<LightSets>(File.ReadAllText(lightFile)).sets; var home = new GameObject("Light on people").transform; home.SetParent(root, false); var L = home.gameObject.AddUdonSharpComponent<TBRBLights>(); L.green = green; L.places = places;
+            L.lamps = Enumerable.Range(0, 3).Select(i =>
+            {
+                var l = new GameObject(i == 0 ? "Main" : "Soft " + i).AddComponent<Light>(); l.transform.SetParent(home, false); l.type = LightType.Directional; l.shadows = LightShadows.None; l.intensity = 1; l.bounceIntensity = 0; l.lightmapBakeType = LightmapBakeType.Realtime;
+                l.renderMode = i == 0 ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex; l.cullingMask = 1 << 9 | 1 << 10 | 1 << 18; return l;       // players, you, and you in a mirror
+            }).ToArray();
+            var at_ = new List<float>(); var c4 = Enumerable.Range(0, 4).Select(i => new List<Color>()).ToArray(); var starts = new List<int>(); var many_ = new List<int>(); var turns = new List<Quaternion>();
+            foreach (var s in sets)
+            {
+                starts.Add(at_.Count); many_.Add(s.keys.Length / 13); for (int i = 0; i < 3; i++) turns.Add(Quaternion.LookRotation(new Vector3(s.dirs[i * 3], s.dirs[i * 3 + 1], s.dirs[i * 3 + 2])));
+                for (int k = 0; k < s.keys.Length; k += 13) { at_.Add(s.keys[k]); for (int i = 0; i < 4; i++) c4[i].Add(new Color(s.keys[k + 1 + i * 3], s.keys[k + 2 + i * 3], s.keys[k + 3 + i * 3], 1)); }
+            }
+            L.first = starts.ToArray(); L.rows = many_.ToArray(); L.seconds = sets.Select(s => s.@long).ToArray(); L.turns = turns.ToArray(); L.at = at_.ToArray(); L.around = c4[0].ToArray(); L.one = c4[1].ToArray(); L.two = c4[2].ToArray(); L.three = c4[3].ToArray();
+            L.greenSet = green ? green.scenes.Select(g => Mathf.Max(0, Array.FindIndex(sets, s => s.place == "green" && s.look == g.name))).ToArray() : new int[0]; var names = new List<string> { "" }; names.AddRange(Spaces.Where(v => File.Exists(Path.GetFullPath(dir + "/spaces/" + v.name + "/manifest.json"))).Select(v => v.name));
+            L.placeSet = names.Select(n => n == "" ? -1 : Array.FindIndex(sets, s => s.place == n && s.look == "0")).ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(L); TBRBWorldBuilder.MovingLight = true;
+            for (int i = 1; i < names.Count; i++) if (sets.Count(s => s.place == names[i]) != counts[i]) TBRBWorldBuilder.Log("PROBLEM: " + names[i] + " has " + counts[i] + " looks but lights for " + sets.Count(s => s.place == names[i]));
+            TBRBWorldBuilder.Log("light on people: " + sets.Length + " sets, " + at_.Count + " rows, green screens without their own: " + L.greenSet.Count(i => i == 0));
+        }
 
         // panels and camera boxes are drawn on a layer of their own, which the game's camera leaves out
         foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) { bool panel = false; for (var t = r.transform; t && t != root && !panel; t = t.parent) panel = t.name.IndexOf("buttons", StringComparison.OrdinalIgnoreCase) >= 0 || t.name.StartsWith("Button ") || t.name == "Switches" || t.name.StartsWith("Camera box") || t.name.StartsWith("Back button in"); if (panel) r.gameObject.layer = 17; }
