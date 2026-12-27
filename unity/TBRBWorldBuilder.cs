@@ -33,8 +33,9 @@ public static class TBRBWorldBuilder
     [Serializable] public class Sky { public string name, tex; public bool bird, puff; public float tall; public float[] color2; public int blend; public float[] color, middle, rows; }
     [Serializable] public class SolidBox { public int piece; public string name; public float[] pos, up, side, size; }
     [Serializable] public class MovedLamp { public string name; public float[] pos, range, color; }
+    [Serializable] public class Spot { public string name; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, length; }
     [Serializable] public class FilmLook { public GLight[] sides, points; public string name, scene, lamp; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, lens; }
-    [Serializable] public class Manifest { public string[] lookNames; public FilmLook[] films; public int layouts; public SolidBox[] solids; public MovedLamp[] moved; public Setup[] bands; public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
+    [Serializable] public class Manifest { public string[] lookNames; public FilmLook[] films; public Spot[] spots; public int layouts; public SolidBox[] solids; public MovedLamp[] moved; public Setup[] bands; public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
 
     public const string Home = "Assets/TBRB Worlds";
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
@@ -214,6 +215,9 @@ public static class TBRBWorldBuilder
         AssetDatabase.SaveAssets();
     }
 
+    /// the beam of one Beatle's spotlight, with the bright round it makes in the air at the lamp
+    public static GameObject Beam(Space_ s, Spot l) { var home = new GameObject("Spotlight " + l.name).transform; home.SetParent(s.root, false); Beams(s.dir, s.man, home, For(""), new[] { new Lamp { name = l.name, pos = l.pos, dir = l.dir, length = l.length, top = l.top, bottom = l.bottom, color = new[] { .8f, .8f, .8f } } }, "beam " + l.name); return home.gameObject; }
+
     static void ModelIn(string dir)
     {
         var mi = (ModelImporter)AssetImporter.GetAtPath(dir + "/set.fbx");
@@ -235,8 +239,8 @@ public static class TBRBWorldBuilder
         {
             int cut = r.name.IndexOf(" - "); string room = cut < 0 ? "Stage" : r.name.Substring(0, cut), mn = cut < 0 ? r.name : r.name.Substring(cut + 3); Transform p; if (!rooms.TryGetValue(room, out p)) { p = new GameObject(room).transform; p.SetParent(root, false); rooms[room] = p; }
             r.transform.SetParent(p, true); r.name = mn; Material m; if (!mats.TryGetValue(mn, out m)) { Log("MISSING material " + mn); continue; }
-            r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; bool look = room.StartsWith("Look ");
-            GameObjectUtility.SetStaticEditorFlags(r.gameObject, look ? 0 : StaticEditorFlags.BatchingStatic); if (!look && !new[] { "cables", "shadow", "orig_shadow", "flag_cable", "banner_pole_shadow", "platform_shadow", "curtains_bottom", "curtains_nopix", "studio_ceiling" }.Any(mn.StartsWith)) r.gameObject.AddComponent<MeshCollider>();
+            r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; bool look = room.StartsWith("Look ") || room == "Mics";       // mics have to be walked up to
+            GameObjectUtility.SetStaticEditorFlags(r.gameObject, look ? 0 : StaticEditorFlags.BatchingStatic); if (!look && !new[] { "curtains_", "stage_curtain", "render_curtain", "cables", "shadow", "orig_shadow", "flag_cable", "banner_pole_shadow", "platform_shadow", "curtains_bottom", "curtains_nopix", "studio_ceiling" }.Any(mn.StartsWith)) r.gameObject.AddComponent<MeshCollider>();
         }
         UnityEngine.Object.DestroyImmediate(set); Lamps(dir, man, rooms["Stage"], For("")); Flares(dir, man, rooms["Stage"]); built = keep; var made = new Space_ { dir = dir, man = man, root = root }; spaces.Add(made); return made;
     }
@@ -279,7 +283,7 @@ public static class TBRBWorldBuilder
 
     // columns of haze and film colours, for whatever has a material here
     static bool Graded(Manifest man) { return man.filmed && man.looks != null && man.looks.Length > 0; }
-    static void InAir(Material m, Manifest man, Matrix4x4 at)
+    public static void InAir(Material m, Manifest man, Matrix4x4 at)
     {
         bool on = Graded(man), all = !m.shader.name.EndsWith("/Flare") && !m.shader.name.EndsWith("/Beam"); if (all) On(m, "_Air", "_AIR", on); if (!on) return; float k = at.lossyScale.x;
         for (int i = 0; all && i < 3; i++)
@@ -390,8 +394,12 @@ public static class TBRBWorldBuilder
             var tint = kind.Key == "spot_lens01" ? new Color32(255, 237, 194, 255) : new Color32(255, 255, 255, 255);
             Put(dir, stage, kind.Key, v, uv, t, null, Enumerable.Repeat(tint, v.Count).ToArray(), m);
         }
+        Beams(dir, man, stage, venue, man.lamps, "beams");
+    }
+    static void Beams(string dir, Manifest man, Transform stage, Venue venue, IEnumerable<Lamp> lamps, string called)
+    {
         var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>(); var bn = new List<Vector3>(); var bc = new List<Color32>(); var lamp = new List<Vector4>(); var way = new List<Vector4>(); const int N = 20;
-        foreach (var l in man.lamps.Where(l => l.length > 0))
+        foreach (var l in lamps.Where(l => l.length > 0))
         {
             var q = Quaternion.LookRotation(V(l.dir)); int b = bv.Count; float slope = (l.bottom - l.top) / l.length, fat = venue.smoky ? 2.1f : 1;       // a soft edge needs room
             for (int i = 0; i <= N; i++)
@@ -403,7 +411,7 @@ public static class TBRBWorldBuilder
         }
         if (bv.Count == 0) return; var beam = Asset(dir + "/Materials/beams.mat", "TBRB/Beam"); InAir(beam, man, stage.localToWorldMatrix);
         if (venue.beams > 0) { beam.SetVector("_Tint", new Vector4(1, 1, 1, venue.beams)); beam.SetFloat("_Measured", venue.smoky ? 2 : 1); if (venue.smoky) beam.SetTexture("_Fog", Tex(dir, man.fog)); }
-        var made = Put(dir, stage, "beams", bv, bu, bt, bn, bc.ToArray(), beam).GetComponent<MeshFilter>().sharedMesh; if (venue.smoky) { made.SetUVs(1, lamp); made.SetUVs(2, way); EditorUtility.SetDirty(made); }
+        var made = Put(dir, stage, called, bv, bu, bt, bn, bc.ToArray(), beam).GetComponent<MeshFilter>().sharedMesh; if (venue.smoky) { made.SetUVs(1, lamp); made.SetUVs(2, way); EditorUtility.SetDirty(made); }
     }
 
     // glows that always face you, and the cameras going off in the crowd: see TBRBFlare.shader. One draw call each
@@ -625,7 +633,7 @@ public static class TBRBWorldBuilder
         new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.UNorm8, 4) };
     class Model { public Vtx[] v; public int[] t; }
 
-    static T Save<T>(T a, string path) where T : UnityEngine.Object { AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(a, path); return a; }
+    public static T Save<T>(T a, string path) where T : UnityEngine.Object { AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(a, path); return a; }
     static Vector4 V4(float[] a, float w) { return a == null || a.Length < 3 ? new Vector4(0, 0, 0, w) : new Vector4(a[0], a[1], a[2], w); }
     static Renderer Draw(Transform parent, string name, string dir, Vtx[] v, int[] t, Bounds b, Material m)
     {

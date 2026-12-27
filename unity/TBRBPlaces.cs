@@ -16,6 +16,9 @@ public class TBRBPlaces : UdonSharpBehaviour
     public Material dome;                    // the green screens' dome in a headset stands round the place you're in
     public Vector4 homeDome = new Vector4(-2, 1.6f, -1, 9);
     public int[] looks;                      // how many each place has
+    [UdonSynced] public bool[] noMics;       // the mics put away, for each place
+    public GameObject[] mics;                // empty where there are none
+    public GameObject[] micsOut, micsAway;   // their button's two faces
     public GameObject[] things;  public int[] thingPlace, thingLook;       // what's only there in one look
     public GameObject[] faces;   public int[] facePlace, faceLook;         // the look button's faces
     // the lamp that throws the picture: the materials it shines on, and where among their lamps it is
@@ -55,9 +58,12 @@ public class TBRBPlaces : UdonSharpBehaviour
             m.SetVector("_P4", lampP[k + 2]); m.SetVector("_C4", lampC[k + 2]); m.SetVector("_D4", lampD[k + 2]); m.SetVector("_ProjX3", lampX[k + 2]); m.SetVector("_ProjY3", lampY[k + 2]);
             m.SetVector("_C1", dots[n * 2]); m.SetVector("_K1", dots[n * 2]); m.SetVector("_C2", dots[n * 2 + 1]); m.SetVector("_K2", dots[n * 2 + 1]);
         }
+        for (int i = 0; i < mics.Length; i++) if (mics[i] != null) { mics[i].SetActive(!noMics[i]); micsOut[i].SetActive(!noMics[i]); micsAway[i].SetActive(noMics[i]); }
         for (int i = 0; i < _was.Length; i++) _was[i] = look[i];
     }
     void Turn(int p) { Networking.SetOwner(Networking.LocalPlayer, gameObject); look[p] = look[p] >= looks[p] - 1 ? 0 : look[p] + 1; RequestSerialization(); Look(); }
+
+    void Mics(int p) { Networking.SetOwner(Networking.LocalPlayer, gameObject); noMics[p] = !noMics[p]; RequestSerialization(); Look(); }
 
     public void Look0() { Turn(0); }
     public void Look1() { Turn(1); }
@@ -66,5 +72,12 @@ public class TBRBPlaces : UdonSharpBehaviour
     public void Look4() { Turn(4); }
     public void Look5() { Turn(5); }
     public void Look6() { Turn(6); }
+    public void Mics0() { Mics(0); }
+    public void Mics1() { Mics(1); }
+    public void Mics2() { Mics(2); }
+    public void Mics3() { Mics(3); }
+    public void Mics4() { Mics(4); }
+    public void Mics5() { Mics(5); }
+    public void Mics6() { Mics(6); }
 }
 #endif

@@ -308,7 +308,8 @@ def inner_scenes(b):
 
 
 def scene(c, mi, ti, path, tx, blob, log, within=None):
-    """within: for a little scene that another camera films: (how long, [Play] for all its animations, or None for its own start)"""
+    """within: for a little scene that another camera films: (how long, [Play] for all its animations, or None for its own start, and to take
+    only some things out of a whole set: their names, and the camera that films them or None)"""
     import numpy as np
     from mathutils import Matrix, Vector
     name = os.path.basename(path).split('.')[0]
@@ -386,6 +387,9 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
     for n in sorted((n for n in order if n not in inside), key=lambda n: (order[n], far(n))):        # loose things of one order: the farthest first
         walk(n, [])
 
+    keep = within[2] if within and len(within) > 2 else None
+    if keep:
+        seq = [n for n in seq if n in keep]
     mats, mat_ix = [], {}
 
     def material(n, en, extra=None):
@@ -532,7 +536,7 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         own = list(looks.values()) if len(looks) > 1 else own
         cues = [(12, ['ns_start'])] if not own else [(10, (['ns_start'] if i == 0 else []) + [n]) for i, n in enumerate(own[:8])]
     if within:
-        cues = [(within[0], [] if within[1] else ['ns_start'])]
+        cues = [(within[0], [] if within[1] or keep else ['ns_start'])]
     films = []                                                         # (from when, which little scene, how it plays)
     runs, shows, now = [], {}, 0.0                                     # runs: (when, anim, Play)
 
@@ -626,7 +630,11 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         if e.type == 'TexRenderer' and inner:
             ch = raw(e); cam = next(n for n in info if n.endswith('.cam') and n.encode() in ch); lens = math.degrees(struct.unpack_from('>f', raw(by[cam]), info[cam][1][3] + 8)[0])
             films = films or [(0.0, n, None) for n in inner if n.encode() in ch]
-    return {'films': films, 'inner': inner, 'lens': lens, 'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
+    eye = None
+    if keep and within[3]:
+        W = world(within[3]); lens = math.degrees(struct.unpack_from('>f', raw(by[within[3]]), info[within[3]][1][3] + 8)[0]); R3 = W.to_3x3()
+        eye = {'pos': [round(x * SIZE, 5) for x in swap(W.translation)], 'dir': [round(x, 5) for x in swap(R3 @ Vector((0, 1, 0)))], 'up': [round(x, 5) for x in swap(R3 @ Vector((0, 0, 1)))], 'lens': round(lens, 3)}
+    return {'eye': eye, 'films': [] if keep else films, 'inner': inner, 'lens': lens, 'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
 
 
 def finish(s, log):
@@ -826,8 +834,9 @@ def film(r, k, spans):
     r['tracks'] += tracks
 
 
-def export_green(root, folder, only=None, log=print, inner_of=None):
-    """inner_of: (a set's file, [(little scene inside it, seconds, [Play])]) makes just those, for the pictures its lamps throw"""
+def export_green(root, folder, only=None, log=print, inner_of=None, call='films'):
+    """inner_of: (a set's file, [(little scene inside it, seconds, [Play])]) makes just those, for the pictures its lamps throw. Instead of a
+    little scene's name: (a name to give it, the things to take out of the set, the camera that films them or None)"""
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
     tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; import tempfile
@@ -858,6 +867,9 @@ def export_green(root, folder, only=None, log=print, inner_of=None):
     if inner_of:
         inside = inner_scenes(bytes(c._SetMilo(c.milo_unpack(open(inner_of[0], 'rb').read())).b))
         for n, long, plays in inner_of[1]:
+            if isinstance(n, tuple):
+                r, s, unknown = whole(inner_of[0], (long, None, n[1], n[2])); r['name'] = n[0]; r['eye'] = s['eye'] or {}; out.append(r); log('  %s: %d draws, %d bits%s' % (n[0], len(r['draws']), sum(d.get('count', 0) for d in r['draws']), '. Not read: ' + ', '.join(s['left']) if s['left'] else ''))
+                continue
             with tempfile.TemporaryDirectory() as tmp:
                 f = os.path.join(tmp, n + '.milo_xbox'); body = inside[n]; open(f, 'wb').write((struct.pack('<5I', 0xCABEDEAF, 2064, 1, len(body), len(body))).ljust(2064, b'\0') + body)
                 r, s, unknown = whole(f, (long, plays)); out.append(r)
@@ -868,5 +880,5 @@ def export_green(root, folder, only=None, log=print, inner_of=None):
             continue
         r, s, unknown = whole(os.path.join(at, f)); out.append(r)
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
-    nm = 'films' if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
+    nm = call if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
     return out

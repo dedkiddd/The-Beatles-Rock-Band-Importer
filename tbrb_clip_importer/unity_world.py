@@ -81,16 +81,22 @@ TURNING = tuple((n, s, 60, (0, 3600, 2.0)) for n, s in (('Stripes', 'gobo_bw_str
 # the last two: the frames of light_trans01.anim and of pointlight_color.anim that the look's own trigger (gobo_earth.trig...) plays
 REVOLT = (('Earth', 'rev_earth', 20, (0, 300, .5), 1, 0), ('Peace', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Soldiers', 'rev_soldier', 3.333, (0, 10, .1), 11, 1), ('Flowers', 'rev_flower', 6.667, (0, 200, 1.0), 7, 2), ('Fists', 'rev_fist', 28.571, (0, 600, .7), 3, 1),
           ('All right', 'rev_text', 10, (0, 300, 1.0), 9, 3), ('Bombs', 'rev_bomb', 9.333, (0, 280, 1.0), 7, 3))
-for _n, _v in {'01': {'films': tuple(x + ('floor_spot_drum.lit', 1, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING), 'throws': {'floor_spot_drum.lit': 'floor_spot.tex'}, 'drop': GOBO}, '02': {'drop': GOBO}, '04': {'drop': GOBO, 'films': tuple(x + ('union_jack_gobo.lit', 2.5, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING)},
-               '02rev': {'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) for x in REVOLT), 'shown': {'stage_curtain_render.mat': .4},
+FOG = (('fog', ('fog_left.part', 'fog_middle.part', 'fog_right.part'), 30),)      # 'bits': what floats in the air, for TBRBBits.shader
+for _n, _v in {'01': {'bits': (('sparkles', ('sparkles.part',), 4),), 'films': tuple(x + ('floor_spot_drum.lit', 1, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING), 'throws': {'floor_spot_drum.lit': 'floor_spot.tex'}, 'drop': GOBO}, '02': {'bits': FOG, 'spots': True, 'drop': GOBO}, '04': {'drop': GOBO, 'films': tuple(x + ('union_jack_gobo.lit', 2.5, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING)},
+               '02rev': {'bits': FOG, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
+                         # wall.anim: other pictures straight on the curtain. The game flickers them between .58 and 1
+                         'like': {'wall_factory.mat': ('stage_curtain01.mat', 'factory.tex', (.55, .89, .39)), 'wall_soldiers.mat': ('stage_curtain01.mat', 'soldier_wall.tex', (1, 1, 1))}, 'drifts': {'wall_factory.mat': [.6, 0]}, 'cues': (('Factory', 1), ('Marching', 0)),
+                         # its second mic was left at the side of the stage. It goes in front of Paul, as far from him as John's is from John, where they stand for a song John sings
+                         'beside': ('mic_budokan01', 'mic_budokan', 'paul', 'john', 4),
+                         'shown': {'stage_curtain_render.mat': .4, 'wall_factory.mat': .8, 'wall_soldiers.mat': .8},
                          'drop': GOBO + ('all.mat', 'earth.mat', 'explosion_anim.mat', 'fist01.mat', 'fist02.mat', 'flower.mat', 'light.mat', 'peace.mat', 'right.mat', 'soldier01.mat', 'stars.mat')},
-               '03': {'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
+               '03': {'films': (('Flowers', ('flowers', ('flower02.part', 'flower01.part', 'light_projector.mesh'), 'render_cam.cam'), 40, None, 'flower_projection01.lit', 1, None),), 'swap': (('Plain', {}), ('Flowers', {})), 'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
                       'drop': ('dancer.mat', 'light_projector.mat', 'rainbow.mat', 'renderlady.mat', 'renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat', 'stage_curtain_nopix.mat', 'render_curtain_nopix.mat')},
                '06': {'shown': {'clouds.mat': 1.0, 'zig_zags.mat': 1.0}, 'hide': ('curtain_render.mesh', 'curtain_mask.mesh'), 'pics': {'point_lines.mat': 'point_lines_spin.tex', 'dots.mat': 'dots_spin.tex', 'blocks.mat': 'blocks_spin.tex'},
                       'scroll': ('point_lines.mat', 'dots.mat', 'blocks.mat', 'clouds.mat', 'cloud_mask.mat', 'zig_zags.mat', 'zig_zag_mask.mat'), 'scroll_in': 'curtain_mat_spins.anim',
                       'swap': (('Plain', {}), ('Lines', {'curtain_render.mesh': 'point_lines.mat'}), ('Dots', {'curtain_render.mesh': 'dots.mat'}), ('Blocks', {'curtain_render.mesh': 'blocks.mat'}),
                                ('Clouds', {'curtain_render.mesh': 'clouds.mat', 'curtain_mask.mesh': 'cloud_mask.mat'}), ('Zig zags', {'curtain_render.mesh': 'zig_zags.mat', 'curtain_mask.mesh': 'zig_zag_mask.mat'}))}}.items():
-    VENUES['performancespace' + _n] = dict({'room': lambda chain, x: 'Stage', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True, 'still': True}, **_v)
+    VENUES['performancespace' + _n] = dict({'room': lambda chain, x: 'Mics' if any(c.startswith('mic_') for c in chain) else 'Stage', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True, 'still': True}, **_v)
 BAND = ('george', 'john', 'paul', 'ringo')
 
 
@@ -289,6 +295,8 @@ def export_world(root, venue, folder, log=print):
         material(n, ch)
     for n, t in V.get('pics', {}).items():
         mats[n]['diffuse'] = t
+    for n, (src, t, col) in V.get('like', {}).items():
+        mats[n] = dict(mats[src], diffuse=t, color=(*col, 1.0), lk=dict(mats[src]['lk'], color=(*col, 1.0), env=False))
     # Props come from different files that may use one name for different materials: most of the rooftop's are called '01 - Default'
     own = {}; from_file = {getattr(e.obj, 'file_path', ''): e.dir for e in top.entries if e.type == 'WorldInstance' and getattr(e, 'dir', None)}
     for e in top.entries:
@@ -318,7 +326,7 @@ def export_world(root, venue, folder, log=print):
         objs.append(o)
 
     # ---- what moves: pictures that slide (Shea's crowd) and pieces that shake (its banners)
-    scroll = {}; slides, moves, hidden = {}, {}, {n for n, v in hx['showing'].items() if not v} - set(V.get('show', ())) | set(V.get('hide', ()))
+    scroll = dict(V.get('drifts', {})); slides, moves, hidden = {}, {}, {n for n, v in hx['showing'].items() if not v} - set(V.get('show', ())) | set(V.get('hide', ()))
     for an, ks in hx['propanims'].items():
         for what, prop, _, keys, *_ in ks:
             if V.get('scroll_in', an) == an and what in V.get('scroll', ()) and prop in ('tex_xfm x', 'tex_xfm y'):
@@ -349,6 +357,9 @@ def export_world(root, venue, folder, log=print):
     lay = lay[0] if isinstance(lay, tuple) else lay
     # a song starts by putting the mics in front of the band. In the file they're parked wherever they were last left
     stands = {n: lay[n][0][0] @ W.inverted() for n, W, *_ in hx['insts'] if lay.get(n) and ('mic' in n or 'km54' in n) and lay[n][0][0].translation.length > 0}
+    if V.get('beside'):
+        stray, like, who, him, i = V['beside']; at = {n: W for n, W, *_ in hx['insts']}
+        stands[stray] = Matrix.Translation(lay[who][i][0].translation - lay[him][i][0].translation) @ at[like] @ at[stray].inverted()
     for o in objs:
         n = next((x for x in list(o.get('tbrb_chain') or []) if x in stands), None)
         if n:
@@ -589,6 +600,13 @@ def export_world(root, venue, folder, log=print):
                                   'lights': [{'color': [round(x, 4) for x in lit[n]['color']],
                                               'dir': D((lit[n]['world'].to_3x3() @ Vector((0, 1, 0))).normalized())}
                                              for n in e['lights'] if n in lit and max(lit[n]['color']) > 0]})
+    if V.get('spots'):
+        # a spotlight for each Beatle, off until somebody asks for one. The game's follow them about, so here they hang over their places the way Ringo's hangs over his
+        r = next(l for l in man['lamps'] if l['name'] == 'ringo'); man['lamps'] = [l for l in man['lamps'] if l['name'] not in BAND]; man['spots'] = []
+        place = {n: Vector(U(lay[n][0][0].translation)) for n in BAND}
+        for n in BAND:
+            feet = place[n]; up = Vector((feet.x, r['pos'][1], feet.z + (r['pos'][2] - place['ringo'].z))); way = (feet - up).normalized(); side = Vector((1, 0, 0)); side = (side - way * side.dot(way)).normalized()
+            man['spots'].append({'name': n, 'type': 3, 'pos': [round(x, 4) for x in up], 'dir': [round(x, 4) for x in way], 'right': [round(x, 4) for x in side], 'up': [round(x, 4) for x in way.cross(side)], 'color': [2.6, 2.6, 2.6], 'range': r['length'], 'fall': r['length'], 'top': r['top'], 'bottom': r['bottom'], 'length': r['length']})
     man['setups'] = []
     for i in range(max((len(v) for v in lay.values()), default=0)):
         spots_ = []
@@ -635,8 +653,11 @@ def export_world(root, venue, folder, log=print):
         _smoke(c, walk, top, mats, tex, U, D, man)
     if V.get('layouts') or V.get('still'):
         _shots(path, U, D, folder, log)
+    if V.get('bits'):
+        from . import unity_green as ug
+        ug.export_green(root, folder, None, log, (path, [((n, things, None), long, None) for n, things, long in V['bits']]), 'bits')
     if V.get('films'):
-        _films(hx, V['films'], lit, U, D, path, folder, root, man, log)
+        _films(hx, V['films'], V.get('cues', ()), lit, U, D, path, folder, root, man, log)
     man['slideFrames'], man['slideSeconds'] = 20, 2.0; man['lookNames'] = [n for n, _ in V.get('swap', ())]
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
@@ -831,7 +852,7 @@ def _shots(path, U, D, folder, log):
     json.dump({'layouts': out}, open(os.path.join(folder, 'shots.json'), 'w')); log('  camera shots: %d in the file, %s kept' % (len(every), [len(x['shots']) for x in out]))
 
 
-def _films(hx, films, lit, U, D, path, folder, root, man, log):
+def _films(hx, films, cues, lit, U, D, path, folder, root, man, log):
     """the little pictures that some lamps throw, each a scene of its own like a green screen, and the lamp as it hangs for each"""
     from mathutils import Quaternion
     from . import unity_green as ug
@@ -853,16 +874,24 @@ def _films(hx, films, lit, U, D, path, folder, root, man, log):
         T = W.to_3x3()
         return {'type': 3, 'pos': U(W.translation), 'color': [round(x, 4) for x in col], 'dir': D((T @ Vector((0, 1, 0))).normalized()), 'right': D((T @ Vector((1, 0, 0))).normalized()), 'up': D((T @ Vector((0, 0, 1))).normalized()),
                              'range': round(L['range'] * INCH * size, 4), 'fall': round(L['fall'] * INCH * size, 4), 'top': round(L['top'] * INCH * size, 4), 'bottom': round(L['bottom'] * INCH * size, 4)}
-    for name, scene, long, (a, b, speed), lamp, gain, frame, *cue in films:
-        F = dict(hang(lamp, gain, frame), name=name, scene=scene, lamp=lamp[:-4], lens=round(lens, 3), sides=[], points=[])
+    def colours(f):
+        out = []
+        for n in ('performance_space_01.lit', 'performance_space_02.lit'):
+            c = ug.value(keys[(n, 'color')], f, False, ug.lerp); k = ug.value(keys[(n, 'intensity')], f, False, ug.lerp)[0]; far = ug.value(keys[(n, 'range')], f, False, ug.lerp)[0] if (n, 'range') in keys else lit[n]['range']
+            out.append({'name': n[:-4], 'color': [round(x * k, 4) for x in c[:3]], 'range': round(far * INCH, 4)})
+        return out
+    for name, scene, long, play, lamp, gain, frame, *cue in films:
+        F = dict(hang(lamp, gain, frame), name=name, scene=scene if isinstance(scene, str) else scene[0], lamp=lamp[:-4], lens=round(lens, 3), sides=[], points=[])
         if cue:
             # the same picture is thrown to both sides as well, and the ordinary lamps change their colours with it
             F['sides'] = [hang(n, gain, frame) for n in ('projection02.lit', 'projection03.lit')]
-            for n in ('performance_space_01.lit', 'performance_space_02.lit'):
-                c = ug.value(keys[(n, 'color')], cue[0], False, ug.lerp); k = ug.value(keys[(n, 'intensity')], cue[0], False, ug.lerp)[0]; far = ug.value(keys[(n, 'range')], cue[0], False, ug.lerp)[0] if (n, 'range') in keys else lit[n]['range']
-                F['points'].append({'name': n[:-4], 'color': [round(x * k, 4) for x in c[:3]], 'range': round(far * INCH, 4)})
+            F['points'] = colours(cue[0])
         man['films'].append(F)
-        todo.append((scene, long, [ug.Play(0.0, 0, a, b, 0.0, 'loop', speed)]))
+        todo.append((scene, long, [ug.Play(0.0, 0, play[0], play[1], 0.0, 'loop', play[2])] if play else None))
+    for name, cue in cues:
+        # looks without a thrown picture: only the lamps' colours change
+        F = {'name': name, 'scene': '', 'lamp': '', 'lens': 0, 'pos': [0, 0, 0], 'color': [0, 0, 0], 'dir': [0, -1, 0], 'right': [1, 0, 0], 'up': [0, 0, 1], 'range': 1, 'fall': 0, 'top': 1, 'bottom': 1, 'sides': [], 'points': []}
+        F['points'] = colours(cue); man['films'].append(F)
     ug.export_green(root, folder, None, log, (path, todo))
 
 

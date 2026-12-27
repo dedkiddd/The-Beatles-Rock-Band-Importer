@@ -6,7 +6,8 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 public static class TBRBGreenBuilder
 {
     [Serializable] public class File_ { public Scene_[] scenes; }
-    [Serializable] public class Scene_ { public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; public float filmLens, partLong; public int filmNode; }
+    [Serializable] public class Eye_ { public float[] pos, dir, up; public float lens; }
+    [Serializable] public class Scene_ { public Eye_ eye; public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; public float filmLens, partLong; public int filmNode; }
     [Serializable] public class Node { public string name; public int parent; public float[] pos, rot, size; }
     [Serializable] public class Lamp { public int type; public float[] pos, dir, color; public float range, fall; }
     [Serializable] public class Mat { public string name, tex; public int blend, z; public bool prelit, repeat; public float cut; public float[] color, uv, move, tint, ambient, adjust; public Lamp[] lights; }
@@ -111,7 +112,31 @@ public static class TBRBGreenBuilder
         {
             var g = (GameObject)PrefabUtility.InstantiatePrefab(Make(dir, s, b, f => (Texture)AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f))); g.transform.SetParent(home, false); g.transform.position = new Vector3(home.position.x + x, Down - 1000, home.position.z); x += 60;
             var eye = new GameObject("Eye"); eye.transform.SetParent(g.transform, false); eye.transform.localPosition = (Vector3)V(s.nodes[0].pos, 0, 3) + Vector3.up * 1.2f; eye.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);      // they lie flat, and are filmed from above
+            if (s.eye != null && s.eye.lens > 0)
+            {
+                // taken out of a whole set, with the camera the game films it with: its bits have to face that camera, wherever it looks
+                eye.transform.localPosition = V(s.eye.pos, 0, 3); eye.transform.localRotation = Quaternion.LookRotation(V(s.eye.dir, 0, 3), V(s.eye.up, 0, 3)); lens = s.eye.lens;
+                foreach (var r in g.GetComponentsInChildren<MeshRenderer>(true)) if (r.sharedMaterial.GetVector("_Part").x > .5f) r.sharedMaterial = Bit(dir + "/Built/" + s.name + " " + r.sharedMaterial.name + ".mat", r.sharedMaterial);
+            }
             Eye(eye, to, lens, 40, Color.black, -22); g.SetActive(false); made[s.name] = g;
+        }
+        return made;
+    }
+    static Material Bit(string path, Material like)
+    {
+        var m = TBRBWorldBuilder.Asset(path, "TBRB/Bits"); m.SetTexture("_MainTex", like.GetTexture("_MainTex")); foreach (var x in new[] { "_Color", "_Ambient", "_Force" }) m.SetVector(x, like.GetVector(x)); foreach (var x in new[] { "_Long", "_Src", "_Dst" }) m.SetFloat(x, like.GetFloat(x));
+        m.SetFloat("_Add", like.GetFloat("_Dst") == 1 ? 1 : 0); m.renderQueue = 3000; return m;
+    }
+    /// what floats in the air of a performance space (dir/bits.json): sparkles, fog. In its own metres, under home
+    public static int Bits(string dir, Transform home, TBRBWorldBuilder.Manifest man)
+    {
+        string json = Path.GetFullPath(dir + "/bits.json"); if (!File.Exists(json)) return 0; if (!AssetDatabase.IsValidFolder(dir + "/Built")) AssetDatabase.CreateFolder(dir, "Built");
+        var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); var b = File.ReadAllBytes(Path.GetFullPath(dir + "/bits.bytes")); int made = 0;
+        foreach (var s in file.scenes) foreach (var d in s.draws)
+        {
+            if (d.kind != "part" || d.count == 0) continue; var g = new GameObject(s.name + " " + d.name.Replace(".part", "")); g.transform.SetParent(home, false); g.transform.localRotation = Quaternion.Euler(0, 180, 0); g.transform.localScale = Vector3.one * 2.54f;       // from hundredths of an inch, facing the other way
+            var mesh = TBRBWorldBuilder.Save(Shape(s, d, b), dir + "/Built/" + g.name + ".asset"); mesh.bounds = new Bounds(new Vector3(0, .7f, 0), Vector3.one * 8); EditorUtility.SetDirty(mesh); g.AddComponent<MeshFilter>().sharedMesh = mesh; var look = Look(s.mats[d.mat], d, s.partLong > 0 ? s.partLong : s.@long, f => (Texture)AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f));
+            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = Bit(dir + "/Built/" + g.name + ".mat", look); TBRBWorldBuilder.InAir(r.sharedMaterial, man, home.localToWorldMatrix); r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; made++;
         }
         return made;
     }
