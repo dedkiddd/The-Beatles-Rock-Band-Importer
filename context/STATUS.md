@@ -40,11 +40,14 @@ Free to take. Put your name in the table above first.
 - **Color filters:** 31 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Left out: gradient maps, bloom, trails and ripples.
 - **Empty box:** no props, green when no green screen is up, with its own panels. It stands above the studio, at y 100.
 - **Performance spaces:** 01, 02, 02rev (Revolution), 03, 04 and 06, stacked above the studio (y 200 to 700). There is no 05. Their looks change with a button for everyone. `TBRBPlaces` shows only the one you're in.
-- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B goes back to your own view.
+- **What's in the performance spaces:** sparkles on 01's curtain, fog in 02 and 02rev, moving flowers in 03 (from Hello Goodbye), a spotlight for each Beatle in 02, nine pictures in Revolution's, and a button that puts the mics away. Curtains, mics and stands have no colliders, so every button can be reached. 03's main floor is .6 m under its stage, with two ramps up.
+- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B or jump goes back to your own view.
+- **Camera boxes:** put your own VRChat camera in one and it gets the game's camera, while you keep your own eyes. Can't be tested in the simulator, so it needs a real try in VRChat.
+- **The scene:** the owner saved the remake over his old `Assets/dreamscapes.unity`, with its world ID. That is the real scene now. The builder works in whatever open scene holds the set.
 - **Mirror:** the owner's own mirror (`3.0 Mirror.prefab`), with new buttons on the wall beside it (`TBRBMirror`).
 
 ### Abbey Road, what's left, in order
-1. Performance spaces: the flower stage's flowers and hula girls, and lights that follow each Beatle.
+1. Performance spaces: the flower stage's hula girls (they need a filmed dancer), and lights that follow a Beatle about.
 2. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
 3. Left out of the green screens: the dancing woman in Something and the band's spotlight in Lights.
 

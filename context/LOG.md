@@ -2,6 +2,9 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, dedkiddd's Claude
+- **Performance spaces, the owner's list:** effects, spotlights, mics on a button, reachable buttons, 03's main floor, a way out of the camera, camera boxes. Built in `dreamscapes.unity`. Tested in Play mode: every place and look, 87 to 94 fps. Not tested: VR, a second player, the camera boxes with a real VRChat camera.
+
 ## 2026-12-26, dedkiddd's Claude
 - **Performance spaces:** all six, stacked above the studio, with a panel in the back room and a look button for everyone. `TBRBPlaces` shows only the one you're in. Tested in Play mode: every teleport and look, about 90 fps. Not tested: VR, a second player.
 - **Drift fixed:** people slid sideways in the empty box because it stood at x 1500. See GOTCHAS.

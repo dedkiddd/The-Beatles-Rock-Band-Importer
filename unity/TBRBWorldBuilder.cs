@@ -33,9 +33,9 @@ public static class TBRBWorldBuilder
     [Serializable] public class Sky { public string name, tex; public bool bird, puff; public float tall; public float[] color2; public int blend; public float[] color, middle, rows; }
     [Serializable] public class SolidBox { public int piece; public string name; public float[] pos, up, side, size; }
     [Serializable] public class MovedLamp { public string name; public float[] pos, range, color; }
-    [Serializable] public class Spot { public string name; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, length; }
+    [Serializable] public class BandLamp { public string name; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, length; }
     [Serializable] public class FilmLook { public GLight[] sides, points; public string name, scene, lamp; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, lens; }
-    [Serializable] public class Manifest { public string[] lookNames; public FilmLook[] films; public Spot[] spots; public int layouts; public SolidBox[] solids; public MovedLamp[] moved; public Setup[] bands; public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
+    [Serializable] public class Manifest { public string[] lookNames; public FilmLook[] films; public BandLamp[] spots; public int layouts; public SolidBox[] solids; public MovedLamp[] moved; public Setup[] bands; public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
 
     public const string Home = "Assets/TBRB Worlds";
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
@@ -109,7 +109,8 @@ public static class TBRBWorldBuilder
         ModelIn(dir);
 
         // Building again swaps only the set. The rest of the scene stays: the VRCWorld with its world ID, the camera, anything added by hand
-        string path = dir + "/" + venue + "_test.unity"; Pose? put = null; Scene scene; Transform root = null; bool again = File.Exists(Path.GetFullPath(path));
+        // the open scene, if the set is in it (the owner may have saved it under another name, with its world ID). If not, one of its own
+        var here = SceneManager.GetActiveScene(); string path = !string.IsNullOrEmpty(here.path) && here.GetRootGameObjects().Any(g => g.name == venue + " set") ? here.path : dir + "/" + venue + "_test.unity"; Pose? put = null; Scene scene; Transform root = null; bool again = File.Exists(Path.GetFullPath(path));
         if (again)
         {
             Step("open the scene"); scene = SceneManager.GetActiveScene().path == path ? SceneManager.GetActiveScene() : EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -216,7 +217,7 @@ public static class TBRBWorldBuilder
     }
 
     /// the beam of one Beatle's spotlight, with the bright round it makes in the air at the lamp
-    public static GameObject Beam(Space_ s, Spot l) { var home = new GameObject("Spotlight " + l.name).transform; home.SetParent(s.root, false); Beams(s.dir, s.man, home, For(""), new[] { new Lamp { name = l.name, pos = l.pos, dir = l.dir, length = l.length, top = l.top, bottom = l.bottom, color = new[] { .8f, .8f, .8f } } }, "beam " + l.name); return home.gameObject; }
+    public static GameObject Beam(Space_ s, BandLamp l) { var home = new GameObject("Spotlight " + l.name).transform; home.SetParent(s.root, false); Beams(s.dir, s.man, home, For(""), new[] { new Lamp { name = l.name, pos = l.pos, dir = l.dir, length = l.length, top = l.top, bottom = l.bottom, color = new[] { .8f, .8f, .8f } } }, "beam " + l.name); return home.gameObject; }
 
     static void ModelIn(string dir)
     {
