@@ -30,7 +30,7 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
-| Budokan | stage measured against the game, see below |
+| Budokan | stage measured against the game, see below. Uploaded for Quest too, and the user says it works there (2026-12-27) |
 | the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
