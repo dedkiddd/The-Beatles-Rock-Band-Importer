@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `quest-avatars`): the PC one's look on the Matcap one
+- `TBRB > PC Look (Matcap)`: works out the scene's sun and sky the way `TBRB/Character` does, turns the PC one round if the sun is behind him (the user's tip), and bakes that. Every piece of clothing gets a matcap with its own shine, instead of one for all. More material slots (50 on John with 5 outfits), but he was Very Poor on Quest already.
+- What a matcap can't do: shadows he throws on himself, and shine that differs inside one texture (buttons, glossy spots).
+  Tested in Unity with John: the difference from the PC picture went from 27-41 to 11-23 (of 255) over the five outfits.
+- Second round, compiled in Unity but not run yet: `Mend` turns the normals along where fewer triangles made dark patches (the Pepper suit's hem and sleeve), and things of one colour can have white shine (black shoes, navy trousers). Not tested either: the headset.
+
 ## 2026-12-27, the other Claude (branch `quest-avatars`): cloth without the guitars' shine
 - The Matcap version had one shine for all clothes and things, so a wool jacket got a varnished guitar's. Now it goes by the game's own numbers (shine x sharpness): satin, leather, guitars and headphones keep it, other cloth gets a matcap of its own with a tenth of the shine and softer shadows.
 - `TBRB > Less Shine on Cloth (Matcap)` changes one that's already made, in place. The user's own changes and the brightness stay.

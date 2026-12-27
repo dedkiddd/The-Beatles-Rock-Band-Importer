@@ -33,7 +33,7 @@ float3 TBRBQuestPixel (float2 uv)
     float3 dif = float3(0.0, 0.0, 0.0), spe = float3(0.0, 0.0, 0.0), rim = float3(0.0, 0.0, 0.0);
     TBRBLight(s, V, normalize(_KeyDir.xyz * float3(-1.0, 1.0, 1.0)), _KeyCol.rgb, dif, spe, rim);
     TBRBLight(s, V, normalize(_FillDir.xyz * float3(-1.0, 1.0, 1.0)), _FillCol.rgb, dif, spe, rim);
-    float3 amb = float3(1.0, 1.0, 1.0) * _Ambient;
+    float3 amb = float3(1.0, 1.0, 1.0) * _Ambient + _AmbCol.rgb;
 
     if (_Mode < 0.5)
     {

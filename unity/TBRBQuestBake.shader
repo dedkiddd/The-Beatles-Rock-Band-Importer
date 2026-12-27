@@ -24,7 +24,7 @@ Shader "Hidden/TBRB/QuestBake"
             sampler2D _MainTex, _EyeTex, _BumpMap;
             samplerCUBE _Cube;
             // All colours come in as display (gamma) values, so they're plain vectors: a Color would be turned to linear
-            float4 _Spec, _Spec2, _Rim, _Tint, _KeyCol, _FillCol, _KeyDir, _FillDir, _CubeAmbient, _Albedo, _Rect;
+            float4 _Spec, _Spec2, _Rim, _Tint, _KeyCol, _FillCol, _KeyDir, _FillDir, _CubeAmbient, _Albedo, _Rect, _AmbCol;
             float _Mode, _Variation, _Power, _RimPower, _RimAlways, _Ambient, _Gain, _CubeAmount, _EyeAmount, _BumpScale;
 
             float3 ToGame (float3 c)   { return LinearToGammaSpace(max(c, 0.0)); }
