@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `quest-avatars`): Painted, a fourth Quest version. PAUSED, not finished
+- `TBRB > Quick Quest Version > Painted`: made the way the user's own Paul is. A nearly white ramp, and a multiply matcap per piece of clothing that holds the light, so it doesn't matter where the sun is. The baker picks each texture spot's colour and matcap mask so it comes closest to the game's light.
+- First build: face, hair and lenses look good. Bright clothes came out flat or dull, because the matcap had the shine's hue (cyan on the red trousers, and cyan x red is black) and the texture couldn't be bright enough.
+- Written since, compiles in Unity, **never built or looked at**: grey matcaps (`_Grey`), and textures stored 4 times darker with the material's colour making up for it (`Room`, `_Room`).
+- Next: run Painted again, look at `Compared.png` (rows: PC, Game Shine, Painted), mostly the red trousers and the Pepper suit. Then docs. Not tested: the headset.
+
 ## 2026-12-27, the other Claude (branch `quest-avatars`): Game Shine, a third Quest version (the user's idea)
 - `TBRB > Quick Quest Version > Game Shine`: the game's shine maps go on a sheet of their own, as the mask of a matcap that holds only the shine. The world lights the rest through a ramp worked out from the PC shader's sums.
 - Eyes aren't shaded any more and lenses hardly darken (all three versions). They made his eyes much too dark.
