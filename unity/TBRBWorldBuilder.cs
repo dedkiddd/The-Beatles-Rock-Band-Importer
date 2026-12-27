@@ -246,7 +246,7 @@ public static class TBRBWorldBuilder
     static void Air(string dir, Sky s, Transform parent)
     {
         var m = Asset(dir + "/Materials/" + s.name + ".mat", "TBRB/Sky"); m.SetTexture("_MainTex", Tex(dir, s.tex)); m.SetVector("_Tint", new Vector4(s.color[0], s.color[1], s.color[2], s.color[3])); m.SetVector("_Middle", V(s.middle));
-        On(m, "_Bird", "_BIRD", s.bird); On(m, "_Puff", "_PUFF", s.puff); if (s.puff) { m.SetVector("_Tint2", V(s.color2)); m.SetFloat("_Tall", s.tall); } m.SetFloat("_Dst", (float)(s.blend == 4 ? BlendMode.One : BlendMode.OneMinusSrcAlpha)); m.renderQueue = s.bird || s.puff ? (int)RenderQueue.Transparent : (int)RenderQueue.Background + 9; InAir(m, built.man, parent.localToWorldMatrix);
+        On(m, "_Bird", "_BIRD", s.bird); On(m, "_Puff", "_PUFF", s.puff); if (s.puff) { m.SetVector("_Tint2", V(s.color2)); m.SetFloat("_Tall", s.tall); m.SetFloat("_Wander", s.name == "Dust" ? .16f : .12f); } m.SetFloat("_Dst", (float)(s.blend == 4 ? BlendMode.One : BlendMode.OneMinusSrcAlpha)); m.renderQueue = s.bird || s.puff ? (int)RenderQueue.Transparent : (int)RenderQueue.Background + 9; InAir(m, built.man, parent.localToWorldMatrix);
         var v = new List<Vector3>(); var w = new List<Vector3>(); var u = new List<Vector2>(); var l = new List<Vector4>(); var t = new List<int>();
         for (int i = 0; i + 9 < s.rows.Length; i += 10) for (int k = 0; k < 4; k++)
         {
