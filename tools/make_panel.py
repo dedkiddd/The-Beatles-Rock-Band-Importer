@@ -2,7 +2,7 @@
 4 columns x 8 rows of 512 x 256. The order here is the order TBRBWorldShow.cs counts in.
 
   python make_panel.py                            the plain one in this repo (needs Pillow and the DejaVu fonts)
-  python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png
+  python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png ('green': its green screens', TBRBPanelGreen.png and 2)
   python make_panel.py <the game's ui folder> <picture> [room]    the game's own menu look: its letters and its scalloped frames. Needs the
                                                   .png files from that folder. They're the game's, so that picture isn't in the repo
 """
@@ -17,6 +17,13 @@ BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 
 # Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
 ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
        [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
+# the green screens' two pictures, TBRBPanelGreen.png and TBRBPanelGreen2.png, counted straight on from one to the other
+FAVOURITES = (('CLOUDS', 1), ('VINES', 1), ('USSR', 1), ('HELTER', 1), ('KALEIDO', 5), ('FIREWORKS', 2))
+SCREENS = ('Birds', 'Bird Wallpaper', 'Clouds', 'Dots', 'Film Grain', 'Fireworks 1', 'Fireworks 2', 'Flowers', 'Here Comes The Sun', 'Indian 1', 'Indian 2', 'Indian 3', 'Kaleido 1', 'Kaleido 2', 'Lights', 'Lucy Kaleido', 'Moire 1',
+           'Moire 2', 'Moire 3', 'Projection', 'Projected Bird', 'Eleanor Rigby', 'Helter', 'Kaleido 3', 'Something', 'Sun Rays', 'USSR', 'Silhouette', 'Stars', 'Stripes 1', 'Stripes 2', 'Stripes 3', 'Stripes 4', 'Stripes 5', 'Stripes 6', 'Vines',
+           'White', 'Within', 'Within Kaleido')
+GREEN = [('PREVIOUS', ('green screen',), -1, SHARED), ('NEXT', ('green screen',), -1, SHARED), ('OFF', ('back to the studio',), -1, SHARED), ('OFF', ('back to the studio',), 0, SHARED), ('SEE IT', ('shown', 'hidden'), 0, MINE), ('SEE IT', ('shown', 'hidden'), 1, MINE)] + \
+        [(n, ('press again for more' if k > 1 else 'green screen',), on, SHARED) for n, k in FAVOURITES for on in (-1, 0)] + [('NONE', ('green screen',), -1, SHARED)] + [(n.upper(), ('%d of 39' % (i + 1),), 0, SHARED) for i, n in enumerate(SCREENS)]
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
@@ -147,17 +154,25 @@ class Game:
         return Image.new('RGB', (1024, 512), self.BOARD)
 
 
-if __name__ == '__main__':
-    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
-    room = sys.argv[-1] == 'room'; sys.argv = sys.argv[:-1] if room else sys.argv
-    if room:
-        to = to.replace('TBRBPanel', 'TBRBPanelRoom')
-    if len(sys.argv) > 2:
-        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board = g.button, g.head, g.board
-    cells = [button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()]
-    if room:
-        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; cells += [board()] * (32 - len(cells))
-    out = Image.new('RGB', (2048, 2048), Game.BOARD if len(sys.argv) > 2 else BOARD)
+def save(cells, to, game):
+    out = Image.new('RGB', (2048, 2048), Game.BOARD if game else BOARD)
     for n, c in enumerate(cells):
         out.paste(c.resize((512, 256), Image.LANCZOS), (n % 4 * 512, n // 4 * 256))
     out.save(to); print(len(cells), 'cells ->', to)
+
+
+if __name__ == '__main__':
+    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
+    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
+    if kind:
+        to = to.replace('TBRBPanel', 'TBRBPanel' + kind.capitalize())
+    game = len(sys.argv) > 2
+    if game:
+        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board = g.button, g.head, g.board
+    if kind == 'green':
+        cells = [button(*x) for x in GREEN] + [head('GREEN SCREENS')]; cells += [board()] * (64 - len(cells))
+        save(cells[:32], to, game); save(cells[32:], to.replace('.png', '2.png'), game)
+    elif kind == 'room':
+        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
+    else:
+        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()], to, game)

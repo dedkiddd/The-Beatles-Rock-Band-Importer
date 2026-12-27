@@ -600,8 +600,8 @@ def finish(s, log):
             done = False
         if not done and not re.match(r'(george|john|paul|ringo|char|band)', what) and 'tex_xfm' not in prop:
             unknown.add('%s: %s' % (what, prop))
-    for d in draws:
-        d['groups'] = []
+    for i, d in enumerate(draws):
+        d['groups'] = []; d['order'] = d.get('twin', i) if d.get('twin') is not None else i; d.pop('twin', None)
     return {'name': s['name'], 'long': s['long'], 'nodes': s['nodes'], 'mats': mats, 'draws': draws, 'tracks': out}, unknown
 
 

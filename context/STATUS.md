@@ -40,12 +40,18 @@ Free to take. Put your name in the table above first.
 4. **Green screens**, all 39, favourites first: clouds, vines, USSR, Helter, kaleidos, fireworks. See [GREEN-SCREENS.md](GREEN-SCREENS.md). Can go before 3.
 5. A recording box: put your VRChat camera in it and it shows a director's camera running the game's real shots.
 
-All buttons go in the back room behind the control room. The owner adds a mirror there himself.
+All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.
 
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
 - Only John has been redone with the newest "Get everything" export.
+- Later: **switch the guitars' PhysBones off while a playing animation runs** (Play For Me), if that can be done. Otherwise the guitar starts going up and down and out of his hand. Asked for by the owner.
 - Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).
+
+## Way later: Quest
+The owner's plan, not started. PC stays the priority.
+- Two shaders: one that matches the game, and one like VRChat's Toon Standard that's just bright.
+- Everything for Quest goes on a texture atlas and uses shared textures.
 
 ## Blender importer
 - Works: band, sets, cameras, lighting, post effects (`README.md`).

@@ -12,7 +12,7 @@ From the owner (dedkiddd).
 **Lag is the biggest worry**
 - The test card is an RX 550 with 2 GB.
 - No realtime Unity lights, no HDR, no Unity post-processing. Time every change.
-- PC only for now, no Quest.
+- PC only for now. Quest comes way later, see `STATUS.md`.
 
 **Working**
 - Be honest. If an idea is bad, say so and say why. Ask when something is unclear.
