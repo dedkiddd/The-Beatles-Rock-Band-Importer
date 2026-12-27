@@ -32,8 +32,8 @@ CUES = {
     'rkaleido03': [(10, [x]) for x in ('red', 'yellow', 'teal', 'purple')],
     'lucykaleido': [(12, ['ns_start', 'lucy_cut_01', 'stars']), (12, ['lucy_cut_02', 'rainbow']), (12, ['lucy_cut_03', 'madness'])],
     'withinkaleido': [(8, ['ns_start', 'kaleid_mandala_blue']), (8, ['kaleid_mandala_orange']), (8, ['kaleid_nebula_blue']), (8, ['kaleid_nebula_red']), (8, ['kaleid_nebula_soundwave']), (8, ['kaleid_nebula_rift'])],
-    'fireworks01': [(30, ['fireworks'])],
-    'fireworks02': [(15, ['ns_start', 'fireworks', 'fireworks_black']), (10, ['fireworks_blue']), (10, ['fireworks_pink']), (10, ['fireworks_yellow'])],
+    'fireworks01': [(20, ['fireworks'])],
+    'fireworks02': [(10, ['ns_start', 'fireworks', 'fireworks_black']), (6, ['fireworks_blue']), (6, ['fireworks_pink']), (6, ['fireworks_yellow'])],
 }
 
 
@@ -605,6 +605,67 @@ def finish(s, log):
     return {'name': s['name'], 'long': s['long'], 'nodes': s['nodes'], 'mats': mats, 'draws': draws, 'tracks': out}, unknown
 
 
+ROW = 28                                                               # numbers a particle, see particles_over
+
+
+def at_time(keys, n, t, step=False):
+    """a track's value at a time. keys: t, n values, t, n values..."""
+    k = n + 1; lo, hi = 0, len(keys) // k - 1
+    while lo < hi:
+        m = (lo + hi + 1) // 2; lo, hi = (m, hi) if keys[m * k] <= t + 1e-6 else (lo, m - 1)
+    a = keys[lo * k + 1:lo * k + k]
+    if step or lo == len(keys) // k - 1 or t < keys[lo * k]:
+        return a
+    b = keys[(lo + 1) * k + 1:(lo + 1) * k + k]; u = (t - keys[lo * k]) / max(keys[(lo + 1) * k] - keys[lo * k], 1e-6)
+    return [x + (y - x) * u for x, y in zip(a, b)]
+
+
+def particles_over(s, tracks, d, ix, shapes):
+    """every particle a system lets go of in one loop, by the game's rules. A row: born (seconds), lives (frames), place, speed (a frame),
+    size, how much it grows, angle, turn a frame, grows until, shrinks from, middle colour at, 0, then its three colours"""
+    import random
+    from mathutils import Matrix, Quaternion, Vector
+    p = d['part']; rnd = random.Random(ix * 7 + 1); long = s['long']; rows = []; R = lambda v: rnd.uniform(v[0], v[1])
+    moving = {(t['ix'], t['what']): t for t in tracks if t['on'] == 'node'}; rate = {t['what']: t for t in tracks if t['on'] == 'draw' and t['ix'] == ix and 'rate' in t['what']}
+
+    def world(i, t):
+        n = s['nodes'][i]; g = lambda w, k, z: at_time(moving[(i, w)]['keys'], z, t) if (i, w) in moving else n[k]
+        q = g('rotation', 'rot', 4); m = Matrix.LocRotScale(Vector(g('position', 'pos', 3)), Quaternion((q[3], *q[:3])).normalized(), Vector(g('scale', 'size', 3)))
+        return world(n['parent'], t) @ m if n['parent'] >= 0 else m
+    still = not any((i, w) in moving for i in range(len(s['nodes'])) for w in ('position', 'rotation', 'scale')); W = world(d['node'], 0)
+    shape = shapes.get(p['from']); count = 0.0; alive = []; warm = min(long, max(p['life']) / 30)
+    per = p['rate']
+    for f in range(int((long + warm) * 30)):
+        t = f / 30 - warm; tt = t % long; r = list(per)
+        if 'emit_rate' in rate:
+            r = at_time(rate['emit_rate']['keys'], rate['emit_rate']['size'], tt); r = r * 2 if len(r) == 1 else r
+        for j, w in enumerate(('emit_ratex', 'emit_ratey')):
+            if w in rate:
+                r[j] = at_time(rate[w]['keys'], 1, tt)[0]
+        count += max(0.0, R(r)); alive = [x for x in alive if x > f]
+        if count >= 1 and not still:
+            W = world(d['node'], tt)
+        while count >= 1:
+            count -= 1
+            if len(alive) >= p['max'] or len(rows) > 24000 * ROW:
+                count = 0; break
+            life = max(1.0, R(p['life'])); alive.append(f + life); v = Vector((0, 0, 0))
+            if shape:
+                M = world(p['fromNode'], tt); a, b, c = (Vector(x) for x in shape[rnd.randrange(len(shape))]); u, w_ = rnd.random(), rnd.random(); u, w_ = (1 - u, 1 - w_) if u + w_ > 1 else (u, w_); pos = M @ (a + (b - a) * u + (c - a) * w_)
+                v = (M.to_3x3() @ (b - a).cross(c - a)).normalized() * SIZE
+            else:
+                pos = W @ (Vector(swap([rnd.uniform(*sorted(x)) for x in zip(p['low'], p['high'])])) * SIZE); a, b = R(p['pitch']), R(p['yaw'])
+                v = W.to_3x3() @ (Vector(swap((-math.cos(a) * math.sin(b), math.cos(a) * math.cos(b), math.sin(a)))) * SIZE)
+            v = v * R(p['speed']); size = R(p['size']); grow = max(R(p['grow']), -size); spin = R(p['spin']) * .0034906587 * (rnd.choice((-1, 1)) if p['spinBoth'] else 1) if p['turns'] else 0
+            mix = lambda x, y: [a_ + (b_ - a_) * k for (a_, b_), k in zip(zip(x, y), [rnd.random()] * 3 + [rnd.random()])]
+            c0, c1, e = mix(p['c0'], p['c1']), mix(p['m0'], p['m1']), mix(p['e0'], p['e1']); fancy = p['type'] == 1
+            if not fancy:
+                c1 = [(x + y) / 2 for x, y in zip(c0, e)]
+            rows += [t, life, *pos, *v, size * SIZE, grow * SIZE, rnd.uniform(0, 2 * math.pi) if p['turns'] else 0, spin, p['growRatio'] if fancy else 0, p['shrinkRatio'] if fancy else 1, p['midRatio'] if fancy else .5, 0, *c0, *c1, *e]
+    M3 = world(d['node'], 0).to_3x3(); d['force'] = [round(x, 6) for x in M3 @ (Vector(swap(p['force'])) * SIZE)]
+    return rows
+
+
 def export_green(root, folder, only=None, log=print):
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
@@ -617,7 +678,15 @@ def export_green(root, folder, only=None, log=print):
         s = scene(c, mi, ti, os.path.join(at, f), tx, blob, log)
         s['shown0'] = {d['name']: d['shown'] for d in s['draws']}
         s['shown0'].update({k: v for k, v in (c.read_milo_set(os.path.join(at, f)).get('showing') or {}).items()})
-        r, unknown = finish(s, log); out.append(r)
+        r, unknown = finish(s, log); out.append(r); import numpy as np
+        shapes = {}; at_node = {q['name']: i for i, q in enumerate(r['nodes'])}
+        for d in s['draws']:
+            if d['kind'] == 'mesh' and d['tris'] and any(x['kind'] == 'part' and x['part']['from'] == d['name'] for x in s['draws']):
+                V = np.frombuffer(bytes(blob[d['at']:d['at'] + 60 * d['verts']]), '<f4').reshape(-1, 15)[:, :3]; F = np.frombuffer(bytes(blob[d['at'] + 60 * d['verts']:d['at'] + 60 * d['verts'] + 6 * d['tris']]), '<u2').reshape(-1, 3); shapes[d['name']] = V[F].tolist()
+        for i, d in enumerate(r['draws']):
+            if d['kind'] == 'part':
+                d['part']['fromNode'] = at_node.get(d['part']['from'], -1); rows = particles_over(r, r['tracks'], d, i, shapes if d['part']['fromNode'] >= 0 else {}); d['at'] = len(blob); d['count'] = len(rows) // ROW; blob += np.array(rows, '<f4').tobytes()
+        r['tracks'] = [t for t in r['tracks'] if 'rate' not in t['what']]
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
     json.dump({'scenes': out}, open(os.path.join(folder, 'green.json'), 'w')); open(os.path.join(folder, 'green.bytes'), 'wb').write(blob)
     return out

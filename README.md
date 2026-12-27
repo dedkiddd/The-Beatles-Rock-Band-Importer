@@ -56,6 +56,7 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 - Hair, facial hair, glasses, hats and headphones as toggles, faces, the 15 visemes and blinking
 - Drums you can play with contacts, feet pinned to the pedals, guitars you can grab, and the game's chord shapes
 - The game's own character shader rebuilt for Unity, with an Xbox 360 look and a PS3 look
+- Download: [Beatle Maker for Unity](downloads/TBRB_Beatle_Maker.unitypackage) and [the Blender add-on it needs](downloads/tbrb_clip_importer.zip)
 - How to use it: [Unity and VRChat avatars](docs/unity-avatars.md)
 
 ![The band in Unity, and John's visemes](images/unity_avatars.jpg)

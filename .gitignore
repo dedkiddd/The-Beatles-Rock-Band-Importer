@@ -9,3 +9,4 @@
 *.blend1
 *.zip
 __pycache__/
+!downloads/tbrb_clip_importer.zip

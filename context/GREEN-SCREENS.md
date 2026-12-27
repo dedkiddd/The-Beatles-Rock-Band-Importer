@@ -36,7 +36,7 @@ Some meshes are plain floats, 80 bytes a corner: place (0-2), normal (4-6), colo
 `MeshAnim` = a corner list per key frame. The vines' leaves have two, so they blend between them.
 
 ## Still wrong or missing
-- Particles are read but not drawn in the test pictures, so `birds`, `fireworks01` and `within` look empty there.
+- Particles are worked out ahead of time, by the game's rules, into rows (`ROW` in the exporter). `rhelter`'s ink blots are far too faint, and `fireworks01` is empty.
 - `birdwallpaper`, `moire01`, `moire03`, `whitebackground`: not right yet.
 - `lightboke`, `projection`, `projectionbird`, `rsomething` need a second camera (`TexRenderer`).
 - `rkaleido03`: the lower half is flat. Not known whether the game does that.

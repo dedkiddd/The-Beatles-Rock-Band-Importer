@@ -4,8 +4,8 @@ Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been chec
 
 ## Using it
 
-1. Install the add-on in Blender (2.6 or newer).
-2. Copy the files in [`unity/`](../unity) into one folder in your project's `Assets`. You need the VRChat avatar SDK. The mics and amps also need [VRCFury](https://vrcfury.com).
+1. Install [`tbrb_clip_importer.zip`](../downloads/tbrb_clip_importer.zip) in Blender: *Edit > Preferences > Add-ons > Install from Disk*. It has to be 2.6 or newer. Then press **Get Milo Toolset** in the TBRB panel (*N* in the 3D view).
+2. In Unity, open a project with the VRChat avatar SDK and double-click [`TBRB_Beatle_Maker.unitypackage`](../downloads/TBRB_Beatle_Maker.unitypackage). It holds the scripts and the shader, and nothing from the game: the Beatles come from your own copy. The mics and amps also need [VRCFury](https://vrcfury.com).
 3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's Premier kit (see below).
 4. Pick a Beatle and press **Get everything**. Blender reads all his outfits, hair, instruments, mics and amps, and Unity makes one big prefab with all of it. You do this once.
 5. Tick what this avatar should have, for example two outfits and one guitar.
