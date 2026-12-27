@@ -31,8 +31,11 @@ Things that cost time once already.
 - The syntax check in the sandbox doesn't know types. After sending scripts, check `Library/ScriptAssemblies/Assembly-CSharp-Editor.dll` is newer than your files. If not, look for `error CS` in Editor.log. Otherwise the build quietly runs the old scripts.
 - The game lights a thing at its corners unless it has a normal map. Only lamps that **throw a picture** are per pixel on it (`mixed` in the manifest, `_MIXED` in `TBRBSet`). Doing everything per pixel puts round spots on big curtains.
 - A performance space's looks are more than a picture. Their triggers (`gobo_earth.trig`...) also swap the lights (`environment.anim`), recolour the ordinary lamps (`pointlight_color.anim`) and aim **three** projectors (`light_trans01.anim`). A lamp can take its colour from another one (`owner`).
-- Some turned meshes store their normals **already turned** (Revolution's back curtain, 03's stage). Turning them again left the curtain nearly dark under its projector. The performance spaces check for it. The finished worlds don't, and were tuned to look right without: leave them.
+- **Revolution's pictures are painted flat on the curtain** (`stage_curtain_render.mat`, seen again and again along it). The three projectors light only the floor and the riser, not the curtain or the amps (`dry`). Found by solving the camera of the owner's video from the amps and the riser, then reading where each fist sits.
+- A material's stretch and turn go round the **middle** of the picture (.5, .5), not its corner. Only the performance spaces do this so far. Everywhere else a repeating texture may sit a little off, which nobody can see.
+- What a video shows has the song's colour filter in it. Revolution's fists are white and pink in the files, yellow and red on screen (`tint`, `hue`, `inside`).
 - What only adds light on top: the game fades display colours first, then adds. Fading with alpha in linear light comes out far too strong (fog looked like grey balls). `intensify` on a material doubles its colour.
+- The colours of floating bits are baked into their corners (`bits.bytes`). To make fog weaker, change its material's colour, not the numbers in `bits.json`.
 - A tiny camera that films a flat scene has to look down on it (`LookRotation(down, forward)`). The game's film scenes lie flat.
 - A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
 

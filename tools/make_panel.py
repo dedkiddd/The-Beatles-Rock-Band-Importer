@@ -37,10 +37,13 @@ PLACES = [(n, (w,), -1, MINE) for n, w in (('EMPTY BOX', 'for recording'), ('SPA
 # TBRBPanelPlaces2.png, counted on from there (32 and up)
 PLACES2 = [('MICS', ('shown', 'put away'), i, SHARED) for i in (0, 1)] + [('FLOWERS', ('moving', 'still'), i, SHARED) for i in (1, 0)] + [('SPOTLIGHT', (w,), 0, SHARED) for w in ('off', 'George', 'John', 'Paul', 'Ringo')] + \
           [('PICTURE', (w,), 0, SHARED) for w in ('factory', 'marching')] + [('YOUR CAMERA', ('put it in here', 'filming'), i, MINE) for i in (0, 1)]
+# and the camera's own buttons, behind the two headings
+SHOTS = [('CAMERA', ('last shot',), -1, MINE)] + [('HOLD', ('on', 'off'), i, MINE) for i in (0, 1)] + [('SHOTS', ('all', 'wide', 'close'), i, MINE) for i in range(3)] + [('ZOOM', ('off', 'in', 'closer'), i, MINE) for i in range(3)] + [('AIM', ('stage', 'at you'), i, MINE) for i in (0, 1)]
+KEYS = ((('N', 'next'), ('M', 'last'), ('H', 'hold'), ('X', 'zoom')), (('G', 'shots'), ('T', 'aim at you'), ('B', 'leave')))
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
-LIT = {'CLAP', 'MOOD', 'MIXER', 'YOUR CAMERA'}                                                 # their last word doesn't mean off, so they never go dark
+LIT = {'CLAP', 'MOOD', 'MIXER', 'YOUR CAMERA', 'SHOTS', 'ZOOM', 'AIM'}                                                 # their last word doesn't mean off, so they never go dark
 
 
 def is_off(name, words, on):
@@ -72,6 +75,15 @@ def plain_button(name, words, on, row):
 
 def plain_head(h):
     im = Image.new('RGB', (1024, 512), BOARD); d = ImageDraw.Draw(im); d.text((512, 256), h, font=font(h, 96, 960), fill=GOLD, anchor='mm'); return im
+
+
+def plain_keys():
+    im = Image.new('RGB', (1024, 512), BOARD); d = ImageDraw.Draw(im); f = ImageFont.truetype(F, 50)
+    for y, row in zip((205, 307), KEYS):
+        x = 512 - (sum(f.getlength(k + ' ' + w) for k, w in row) + 56 * (len(row) - 1)) / 2
+        for k, w in row:
+            d.text((x, y), k, font=f, fill=GOLD, anchor='lm'); x += f.getlength(k + ' '); d.text((x, y), w, font=f, fill=CREAM, anchor='lm'); x += f.getlength(w) + 56
+    return im
 
 
 def plain_board():
@@ -168,6 +180,14 @@ class Game:
     def head(self, h):
         im = Image.new('RGB', (1024, 512), self.BOARD); size = 62; self.big.draw(im, 512, 256 + size / 2, h, size, (170, 166, 158)); return im
 
+    def keys(self):
+        im = Image.new('RGB', (1024, 512), self.BOARD); size = 42; l = self.small
+        for y, row in zip((205, 307), KEYS):
+            x = 512 - (sum(l.width(k, size) + l.width(w, size) + 24 for k, w in row) + 60 * (len(row) - 1)) / 2
+            for k, w in row:
+                a = l.width(k, size); l.draw(im, x + a / 2, y + size / 2, k, size, self.GOLD); x += a + 24; a = l.width(w, size); l.draw(im, x + a / 2, y + size / 2, w, size, self.CREAM); x += a + 60
+        return im
+
     def board(self):
         return Image.new('RGB', (1024, 512), self.BOARD)
 
@@ -180,13 +200,13 @@ def save(cells, to, game):
 
 
 if __name__ == '__main__':
-    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
+    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board, keys = plain_button, plain_head, plain_board, plain_keys
     kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'more', 'places', 'places2') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
     if kind:
         to = to.replace('TBRBPanel', 'TBRBPanel' + kind.capitalize())
     game = len(sys.argv) > 2
     if game:
-        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board = g.button, g.head, g.board
+        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board, keys = g.button, g.head, g.board, g.keys
     if kind == 'green':
         cells = [button(*x) for x in GREEN] + [head('GREEN SCREENS')]; cells += [board()] * (64 - len(cells))
         save(cells[:32], to, game); save(cells[32:], to.replace('.png', '2.png'), game)
@@ -195,7 +215,7 @@ if __name__ == '__main__':
     elif kind == 'places':
         cells = [button(*x) for x in PLACES]; save(cells + [button('CAMERA', ('on', 'off'), i, MINE) for i in (0, 1)] + [button('CAMERA', ('next shot',), -1, MINE), head('CAMERA'), head('PLACES'), board()], to, game)
     elif kind == 'places2':
-        cells = [button(*x) for x in PLACES2] + [head('B TO LEAVE'), head('CAMERA')]; save(cells + [board()] * (32 - len(cells)), to, game)
+        cells = [button(*x) for x in PLACES2] + [head('B TO LEAVE'), head('CAMERA')] + [button(*x) for x in SHOTS] + [keys()]; save(cells + [board()] * (32 - len(cells)), to, game)
     elif kind == 'more':
         save([button(*x) for x in MORE] + [head('COLOR FILTERS'), head('MIRROR'), head('PLACES'), board()], to, game)
     elif kind == 'room':

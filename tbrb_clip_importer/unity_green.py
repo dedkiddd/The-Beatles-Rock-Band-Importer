@@ -890,5 +890,8 @@ def export_green(root, folder, only=None, log=print, inner_of=None, call='films'
                 for t in r['tracks']:
                     if t['on'] == 'mat' and t['ix'] == i and t['what'] == 'color':
                         t['keys'] = [x if j % 4 == 0 else x * 2 for j, x in enumerate(t['keys'])]
+    if inner_of and call == 'bits':                                    # the fog hardly shows in the owner's videos of the game; as the file has it, it stands there in grey balls
+        for m in (m for r in out for m in r['mats'] if m['name'].startswith('fog_')):
+            m['color'] = [1, 1, 1, .35]
     nm = call if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
     return out

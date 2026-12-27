@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 public static class TBRBWorldBuilder
 {
     [Serializable] public class GLight { public string name, tex; public int type; public float[] pos, color, dark, dir, right, up; public float range, fall, top, bottom; }
-    [Serializable] public class GMat { public string name, env, diffuse, normal, specularMap, emissive; public string[] game; public bool reflects, lit, cull, rimAlways, perPixel, mixed, repeat, slides, moves, back, propCube; public int order; public float drift, driftY, dim = 1; public float[] ambient, ambientDark, specular, rim, tiling, glowColor; public GLight[] lights; public int blend; public float power, rimPower, deNormal, cut; }
+    [Serializable] public class GMat { public string name, env, diffuse, normal, specularMap, emissive; public string[] game; public bool reflects, lit, cull, rimAlways, perPixel, mixed, dry, repeat, slides, moves, back, propCube; public int order; public float drift, driftY, bright, dim = 1; public float[] ambient, ambientDark, specular, rim, tiling, glowColor; public GLight[] lights; public int blend; public float power, rimPower, deNormal, cut; }
     [Serializable] public class Part { public string name, room; public int tris; }
     [Serializable] public class Lamp { public string name, lens; public float[] pos, dir, color, dark; public float length, top, bottom, size, offset; }
     [Serializable] public class PLight { public float[] color, dir; }
@@ -34,7 +34,7 @@ public static class TBRBWorldBuilder
     [Serializable] public class SolidBox { public int piece; public string name; public float[] pos, up, side, size; }
     [Serializable] public class MovedLamp { public string name; public float[] pos, range, color; }
     [Serializable] public class BandLamp { public string name; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, length; }
-    [Serializable] public class FilmLook { public GLight[] sides, points; public string name, scene, lamp; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, lens; }
+    [Serializable] public class FilmLook { public GLight[] sides, points; public string name, scene, lamp; public float[] pos, color, dir, right, up; public float range, fall, top, bottom, lens, away; }
     [Serializable] public class Manifest { public string[] lookNames; public FilmLook[] films; public BandLamp[] spots; public int layouts; public SolidBox[] solids; public MovedLamp[] moved; public Setup[] bands; public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
 
     public const string Home = "Assets/TBRB Worlds";
@@ -332,7 +332,7 @@ public static class TBRBWorldBuilder
         bool true_ = Exact(built.man); Func<float[], Vector4> D3 = c => true_ ? (Vector4)((Color)C(c)).gamma : (Vector4)C(c);
         m.SetVector("_AmbientDark", C(g.ambientDark)); m.SetVector("_Shine", D3(g.specular)); m.SetVector("_Rim", D3(g.rim)); m.SetVector("_Ambient", D3(g.ambient));
         m.SetFloat("_Power", g.power); m.SetFloat("_RimPower", g.rimPower); m.SetFloat("_RimAlways", g.rimAlways ? 1 : 0); m.SetFloat("_DeNormal", g.deNormal);
-        On(m, "_Lit", "_LIT", g.lit); On(m, "_Pixel", "_PIXEL", g.perPixel); On(m, "_Mixed", "_MIXED", g.lit && g.mixed); On(m, "_Third", "_THIRD", false); On(m, "_Bump", "_BUMP", !string.IsNullOrEmpty(g.normal));
+        if (g.bright > 0) m.SetFloat("_Bright", g.bright); On(m, "_Lit", "_LIT", g.lit); On(m, "_Pixel", "_PIXEL", g.perPixel); On(m, "_Mixed", "_MIXED", g.lit && g.mixed); On(m, "_Third", "_THIRD", false); On(m, "_Bump", "_BUMP", !string.IsNullOrEmpty(g.normal));
         var glow = g.glowColor != null && g.glowColor.Length == 4 ? g.glowColor : new float[] { 1, 1, 1, 0 }; m.SetVector("_GlowTint", new Vector4(glow[0], glow[1], glow[2], glow[3]));
         On(m, "_Cut", "_CUT", g.cut > 0); m.SetFloat("_CutAt", g.cut); m.SetFloat("_A2C", g.cut > 0 ? 1 : 0);
         On(m, "_Slide", "_SLIDE", g.slides); if (g.slides) { m.SetTexture("_SlideTex", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Meshes/slides.asset")); m.SetVector("_SlideTime", new Vector4(built.man.slideFrames, built.man.slideSeconds, 1f / built.man.slides.Length)); }

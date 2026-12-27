@@ -41,7 +41,7 @@ Free to take. Put your name in the table above first.
 - **Empty box:** no props, green when no green screen is up, with its own panels. It stands above the studio, at y 100.
 - **Performance spaces:** 01, 02, 02rev (Revolution), 03, 04 and 06, stacked above the studio (y 200 to 700). There is no 05. Their looks change with a button for everyone. `TBRBPlaces` shows only the one you're in.
 - **What's in the performance spaces:** sparkles on 01's curtain, fog in 02 and 02rev, moving flowers in 03 (from Hello Goodbye), a spotlight for each Beatle in 02, nine pictures in Revolution's, and a button that puts the mics away. Curtains, mics and stands have no colliders, so every button can be reached. 03's main floor is .6 m under its stage, with two ramps up.
-- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B or jump goes back to your own view.
+- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B or jump goes back to your own view. Next, last, hold, wide or close, zoom, and aim at you: as buttons in the back room and every space, and on a screen as keys (N M H G X T).
 - **Camera boxes:** put your own VRChat camera in one and it gets the game's camera, while you keep your own eyes. Can't be tested in the simulator, so it needs a real try in VRChat.
 - **The scene:** the owner saved the remake over his old `Assets/dreamscapes.unity`, with its world ID. That is the real scene now. The builder works in whatever open scene holds the set.
 - **Mirror:** the owner's own mirror (`3.0 Mirror.prefab`), with new buttons on the wall beside it (`TBRBMirror`).

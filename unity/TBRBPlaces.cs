@@ -25,6 +25,7 @@ public class TBRBPlaces : UdonSharpBehaviour
     public Material[] lit;       public int[] litPlace, litSlot;
     public int[] lampFrom;                   // where each place's lamps start below, -1 = none
     public bool[] sided;                     // these get the picture from three lamps, and other colours on their two ordinary ones
+    public bool[] dry;                       // these get no picture from the lamps: the game paints it on them, or leaves them dark
     public Vector4[] dots;                   // those colours and ranges, two for each look
     public Vector4[] lampP, lampC, lampD, lampX, lampY; public Texture[] lampTex;
     public int now = -1;
@@ -51,12 +52,13 @@ public class TBRBPlaces : UdonSharpBehaviour
         for (int i = 0; i < faces.Length; i++) faces[i].SetActive(look[facePlace[i]] == faceLook[i]);
         for (int i = 0; i < lit.Length; i++)
         {
-            int p = litPlace[i], n = lampFrom[p] + look[p], k = n * 3; if (_was[p] == look[p]) continue; string s = litSlot[i].ToString(); Material m = lit[i];
-            m.SetVector("_P" + s, lampP[k]); m.SetVector("_C" + s, lampC[k]); m.SetVector("_K" + s, lampC[k]); m.SetVector("_D" + s, lampD[k]); m.SetVector("_ProjX", lampX[k]); m.SetVector("_ProjY", lampY[k]); m.SetTexture("_ProjTex", lampTex[k]);
+            int p = litPlace[i], n = lampFrom[p] + look[p], k = n * 3; if (_was[p] == look[p]) continue; string s = litSlot[i].ToString(); Material m = lit[i]; bool no = dry[i] && look[p] > 0; Vector4 off = new Vector4(0, 0, 0, -1);
+            m.SetVector("_P" + s, no ? off : lampP[k]); m.SetVector("_C" + s, lampC[k]); m.SetVector("_K" + s, lampC[k]); m.SetVector("_D" + s, lampD[k]); m.SetVector("_ProjX", lampX[k]); m.SetVector("_ProjY", lampY[k]); m.SetTexture("_ProjTex", lampTex[k]);
             if (!sided[i]) continue;
-            m.SetVector("_P3", lampP[k + 1]); m.SetVector("_C3", lampC[k + 1]); m.SetVector("_K3", lampC[k + 1]); m.SetVector("_D3", lampD[k + 1]); m.SetVector("_ProjX2", lampX[k + 1]); m.SetVector("_ProjY2", lampY[k + 1]);
-            m.SetVector("_P4", lampP[k + 2]); m.SetVector("_C4", lampC[k + 2]); m.SetVector("_D4", lampD[k + 2]); m.SetVector("_ProjX3", lampX[k + 2]); m.SetVector("_ProjY3", lampY[k + 2]);
-            m.SetVector("_C1", dots[n * 2]); m.SetVector("_K1", dots[n * 2]); m.SetVector("_C2", dots[n * 2 + 1]); m.SetVector("_K2", dots[n * 2 + 1]);
+            m.SetVector("_P3", no ? off : lampP[k + 1]); m.SetVector("_C3", lampC[k + 1]); m.SetVector("_K3", lampC[k + 1]); m.SetVector("_D3", lampD[k + 1]); m.SetVector("_ProjX2", lampX[k + 1]); m.SetVector("_ProjY2", lampY[k + 1]);
+            m.SetVector("_P4", no ? off : lampP[k + 2]); m.SetVector("_C4", lampC[k + 2]); m.SetVector("_D4", lampD[k + 2]); m.SetVector("_ProjX3", lampX[k + 2]); m.SetVector("_ProjY3", lampY[k + 2]);
+            Vector4 a = dots[n * 2], b = dots[n * 2 + 1]; if (no) { a = new Vector4(a.x * .5f, a.y * .5f, a.z * .5f, a.w); b = new Vector4(b.x * .5f, b.y * .5f, b.z * .5f, b.w); }      // measured in a video: they stay darker than the band's own things
+            m.SetVector("_C1", a); m.SetVector("_K1", a); m.SetVector("_C2", b); m.SetVector("_K2", b);
         }
         for (int i = 0; i < mics.Length; i++) if (mics[i] != null) { mics[i].SetActive(!noMics[i]); micsOut[i].SetActive(!noMics[i]); micsAway[i].SetActive(noMics[i]); }
         for (int i = 0; i < _was.Length; i++) _was[i] = look[i];

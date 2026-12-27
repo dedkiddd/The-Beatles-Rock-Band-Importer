@@ -104,14 +104,14 @@ public static class TBRBGreenBuilder
     }
 
     /// the pictures a performance space's lamps throw: each a little scene with a small camera of its own (dir/films.json)
-    public static Dictionary<string, GameObject> Films(string dir, Transform home, RenderTexture to, float lens)
+    public static Dictionary<string, GameObject> Films(string dir, Transform home, RenderTexture to, float lens, float away = 1.2f)
     {
         var made = new Dictionary<string, GameObject>(); string json = Path.GetFullPath(dir + "/films.json"); if (!File.Exists(json)) return made; if (!AssetDatabase.IsValidFolder(dir + "/Built")) AssetDatabase.CreateFolder(dir, "Built");
         var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); var b = File.ReadAllBytes(Path.GetFullPath(dir + "/films.bytes")); float x = 0;
         foreach (var s in file.scenes)
         {
             var g = (GameObject)PrefabUtility.InstantiatePrefab(Make(dir, s, b, f => (Texture)AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f))); g.transform.SetParent(home, false); g.transform.position = new Vector3(home.position.x + x, Down - 1000, home.position.z); x += 60;
-            var eye = new GameObject("Eye"); eye.transform.SetParent(g.transform, false); eye.transform.localPosition = (Vector3)V(s.nodes[0].pos, 0, 3) + Vector3.up * 1.2f; eye.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);      // they lie flat, and are filmed from above
+            var eye = new GameObject("Eye"); eye.transform.SetParent(g.transform, false); eye.transform.localPosition = (Vector3)V(s.nodes[0].pos, 0, 3) + Vector3.up * away; eye.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);      // they lie flat, and are filmed from above
             if (s.eye != null && s.eye.lens > 0)
             {
                 // taken out of a whole set, with the camera the game films it with: its bits have to face that camera, wherever it looks
@@ -140,7 +140,12 @@ public static class TBRBGreenBuilder
         }
         return made;
     }
-    public static RenderTexture Small(string p) { return Screen_(p, 256, 256); }
+    // the curtains show it again and again, side by side
+    public static RenderTexture Small(string p)
+    {
+        var rt = Screen_(p, 512, 512); if (rt.width != 512 || rt.wrapMode != TextureWrapMode.Repeat) { rt.Release(); rt.width = rt.height = 512; rt.wrapMode = TextureWrapMode.Repeat; EditorUtility.SetDirty(rt); }
+        return rt;
+    }
 
     static GameObject Make(string dir, Scene_ s, byte[] b, Func<string, Texture> tex)
     {

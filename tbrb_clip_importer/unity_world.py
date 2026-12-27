@@ -83,7 +83,8 @@ REVOLT = (('Earth', 'rev_earth', 20, (0, 300, .5), 1, 0), ('Peace', 'rev_peace',
           ('All right', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Bombs', 'rev_bomb', 9.333, (0, 280, 1.0), 7, 3))
 FOG = (('fog', ('fog_left.part', 'fog_middle.part', 'fog_right.part'), 30),)      # 'bits': what floats in the air, for TBRBBits.shader
 for _n, _v in {'01': {'bits': (('sparkles', ('sparkles.part',), 4),), 'films': tuple(x + ('floor_spot_drum.lit', 1, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING), 'throws': {'floor_spot_drum.lit': 'floor_spot.tex'}, 'drop': GOBO}, '02': {'bits': FOG, 'spots': True, 'drop': GOBO}, '04': {'drop': GOBO, 'films': tuple(x + ('union_jack_gobo.lit', 2.5, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING)},
-               '02rev': {'bits': FOG, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) if x[0] != 'All right' else ('All right', {'stage_curtain.mesh': 'wall_text.mat'}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
+               '02rev': {'bits': FOG, 'away': 1.3057, 'dry': ('stage_curtain', 'super_beatle'), 'hue': {'fist01.mat': (1.0, .315, .4), 'fist02.mat': (1.0, 1.0, 1.0)}, 'inside': {'fist01.mat': (1, 1, 1), 'fist02.mat': (1, .51, .58)},
+                         'tint': {'Fists': (3.2, 2.3, 1.0), 'Peace': (2.0, 1.2, .55), 'All right': (2.0, 1.2, .55), 'Flowers': (2.0, 1.4, .55), 'Bombs': (1.7, 1.5, .65)}, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) if x[0] != 'All right' else ('All right', {'stage_curtain.mesh': ('wall_text.mat', 'stage_curtain_render.mat')}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
                          # wall.anim: other pictures straight on the curtain. How bright: measured in a video of the song, they are much fainter than the file says
                          'like': {'wall_factory.mat': ('stage_curtain01.mat', 'factory.tex', (.55, .89, .39)), 'wall_soldiers.mat': ('stage_curtain01.mat', 'soldier_wall.tex', (1, 1, 1)), 'wall_text.mat': ('stage_curtain01.mat', 'allright.tex', (1, 1, 1))}, 'drifts': {'wall_factory.mat': [.6, 0]}, 'cues': (('Factory', 1), ('Marching', 0)),
                          # its second mic was left at the side of the stage. It goes in front of Paul, as far from him as John's is from John, where they stand for a song John sings
@@ -376,7 +377,8 @@ def export_world(root, venue, folder, log=print):
     # the looks: copies of a few meshes, each wearing that look's material
     for i, (nm, wear) in enumerate(V.get('swap', ())):
         for o in [o for o in objs if o.get('tbrb_milo') in wear and 'tbrb_room' not in o]:
-            q = o.copy(); coll.objects.link(q); q['milo_material'] = wear[o['tbrb_milo']]; q['tbrb_room'] = 'Look %d %s' % (i, nm); objs.append(q)
+            for m_ in (lambda x: x if isinstance(x, tuple) else (x,))(wear[o['tbrb_milo']]):      # one picture, or some on top of each other
+                q = o.copy(); coll.objects.link(q); q['milo_material'] = m_; q['tbrb_room'] = 'Look %d %s' % (i, nm); objs.append(q)
     twin_env = {}
     for o in objs:
         chain = list(o.get('tbrb_chain') or []); e_ = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
@@ -415,10 +417,6 @@ def export_world(root, venue, folder, log=print):
             key = key[:6] + (1,) + key[7:]
         # a clean copy in metres, with material colour x the mesh's own vertex colour baked into the vertices
         me = o.data.copy(); W3 = o.matrix_world.to_3x3(); raw = [tuple((W3 @ x.vector).normalized()) for x in me.corner_normals] if V.get('measured') else None
-        if raw and V.get('still'):                                      # some turned pieces of the performance spaces store their normals already turned: Revolution's back curtain would hardly get its picture
-            agree = lambda way: sum((W3 @ p.normal).normalized().dot(way(i)) for p in me.polygons for i in p.loop_indices) / max(1, len(me.loops))
-            if agree(lambda i: me.corner_normals[i].vector) > max(.9, agree(lambda i: Vector(raw[i])) + .2):
-                raw = [tuple(x.vector) for x in me.corner_normals]
         me.transform(o.matrix_world)
         if raw:                                                        # normals go through the same matrix as the corners, stretched and mirrored as it may be: Blender would put that right, the game doesn't
             me.normals_split_custom_set(raw)
@@ -439,8 +437,8 @@ def export_world(root, venue, folder, log=print):
         vals = []
         for l in me.loops:
             k = lk['color'] if not lamp_floor else (1, 1, 1, lk['color'][3])
-            if o.get('milo_material') in V.get('shown', {}) and 'tbrb_room' in o:      # faded in by an animation. 'intensify' doubles the colour. The game fades display colours, so the fading goes into the colour
-                a_ = V['shown'][o['milo_material']]; wall = o['milo_material'] in V.get('like', {}); k = (*(min(1, x * (1 if wall else 2)) * a_ for x in k[:3]), 1) if s.get('intensify') or wall else (*k[:3], a_)
+            if o.get('milo_material') in V.get('shown', {}) and 'tbrb_room' in o:      # faded in by an animation
+                k = _painted(V, o['milo_material'], room, s, k)[0]
             if vc:                                                     # 'prelit': the vertices' own colours instead of the material's (measured: Shea's stage)
                 u = vc[l.vertex_index]
                 k = ((u >> 16 & 255) / 255, (u >> 8 & 255) / 255, (u & 255) / 255, k[3] * (u >> 24 & 255) / 255)
@@ -573,7 +571,8 @@ def export_world(root, venue, folder, log=print):
                           'ambientDark': [round(x, 4) for x in (e['ambient'] if own_ else off['env'].get(e_amb(en), e['ambient']))] if e else [0, 0, 0],
                           'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and reflect.get(obs[0][1], bytes(cubes[0])) != bytes(cubes[0])),
                           'emissive': glow, 'glowColor': gcol, 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
-                          'cut': cut, 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': bool(ppx), 'mixed': bool(not ppx and V.get('still') and any(l['type'] == 3 for l in ls)), 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
+                          'cut': cut, 'bright': _painted(V, obs[0][1], key[0], mats[obs[0][1]], mats[obs[0][1]]['lk']['color'])[1] if obs[0][1] in V.get('shown', {}) and key[0].startswith('Look') else 0, 'dry': any(k.startswith(x) for x in V.get('dry', ())), 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': bool(ppx), 'mixed': bool(not ppx and V.get('still') and any(l['type'] == 3 for l in ls)), 'deNormal': deno, 'tiling': [uv[0], uv[4], round(uv[9] + (.5 - .5 * uv[0] if V.get('still') else 0), 5), round(uv[10] + (.5 - .5 * uv[4] if V.get('still') else 0), 5)] if uv else [1, 1, 0, 0],      # the game turns and stretches a picture round its middle
+                           'repeat': rep})
         for q, _ in obs:
             q.data.transform(M)
             for what, lo, hi in V.get('cutout', ()):
@@ -662,7 +661,7 @@ def export_world(root, venue, folder, log=print):
         from . import unity_green as ug
         ug.export_green(root, folder, None, log, (path, [((n, things, None), long, None) for n, things, long in V['bits']]), 'bits')
     if V.get('films'):
-        _films(hx, V['films'], V.get('cues', ()), lit, U, D, path, folder, root, man, log)
+        _films(hx, V['films'], V.get('cues', ()), lit, U, D, path, folder, root, man, log, V)
     man['slideFrames'], man['slideSeconds'] = 20, 2.0; man['lookNames'] = [n for n, _ in V.get('swap', ())]
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
@@ -857,7 +856,27 @@ def _shots(path, U, D, folder, log):
     json.dump({'layouts': out}, open(os.path.join(folder, 'shots.json'), 'w')); log('  camera shots: %d in the file, %s kept' % (len(every), [len(x['shots']) for x in out]))
 
 
-def _films(hx, films, cues, lit, U, D, path, folder, root, man, log):
+def _painted(V, mn, room, s, k):
+    """the colour of a picture painted on a curtain in one of the looks, and how much brighter than the corners can say. 'intensify' doubles a colour, and the game
+    fades display colours, so the fading goes into the colour. 'tint': the song's own colour filter, measured in the owner's videos of Revolution"""
+    a = V['shown'][mn]; wall = mn in V.get('like', {})
+    if not (s.get('intensify') or wall):
+        return (*k[:3], a), 1.0
+    t = (1, 1, 1) if wall else V.get('tint', {}).get(room.split(' ', 2)[-1], (1, 1, 1))
+    c = [x * (1 if wall else 2) * a * y for x, y in zip(k[:3], t)]; top = max(1.0, *c)
+    return (*(x / top for x in c), 1), round(top, 4)
+
+
+def _inside(folder, name, hue):
+    """a copy of a drawn picture whose faint inside is stronger and has a colour of its own: that's what the filter does to the fists (yellow lines, red inside)"""
+    import bpy, numpy as np
+    new = '%s_%02x%02x%02x.png' % (name[:-4], *(int(x * 255) for x in hue)); im = bpy.data.images.load(os.path.join(folder, name), check_existing=False); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'
+    p = np.empty(len(im.pixels), 'f'); im.pixels.foreach_get(p); p = p.reshape(-1, 4); a = p[:, 3:].copy(); t = np.clip((a - .25) / .5, 0, 1)
+    p[:, :3] *= np.array(hue, 'f') * (1 - t) + t; p[:, 3:] = a ** .65
+    im.pixels.foreach_set(p.ravel()); im.filepath_raw = os.path.join(folder, new); im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im); return new
+
+
+def _films(hx, films, cues, lit, U, D, path, folder, root, man, log, V_={}):
     """the little pictures that some lamps throw, each a scene of its own like a green screen, and the lamp as it hangs for each"""
     from mathutils import Quaternion
     from . import unity_green as ug
@@ -886,7 +905,7 @@ def _films(hx, films, cues, lit, U, D, path, folder, root, man, log):
             out.append({'name': n[:-4], 'color': [round(x * k, 4) for x in c[:3]], 'range': round(far * INCH, 4)})
         return out
     for name, scene, long, play, lamp, gain, frame, *cue in films:
-        F = dict(hang(lamp, gain, frame), name=name, scene=scene if isinstance(scene, str) else scene[0], lamp=lamp[:-4], lens=round(lens, 3), sides=[], points=[])
+        F = dict(hang(lamp, gain, frame), away=V_.get('away', 0), name=name, scene=scene if isinstance(scene, str) else scene[0], lamp=lamp[:-4], lens=round(lens, 3), sides=[], points=[])
         if cue:
             # the same picture is thrown to both sides as well, and the ordinary lamps change their colours with it
             F['sides'] = [hang(n, gain, frame) for n in ('projection02.lit', 'projection03.lit')]
@@ -898,6 +917,14 @@ def _films(hx, films, cues, lit, U, D, path, folder, root, man, log):
         F = {'name': name, 'scene': '', 'lamp': '', 'lens': 0, 'pos': [0, 0, 0], 'color': [0, 0, 0], 'dir': [0, -1, 0], 'right': [1, 0, 0], 'up': [0, 0, 1], 'range': 1, 'fall': 0, 'top': 1, 'bottom': 1, 'sides': [], 'points': []}
         F['points'] = colours(cue); man['films'].append(F)
     ug.export_green(root, folder, None, log, (path, todo))
+    if V_.get('hue'):                                                  # together with 'tint': what the song's colour filter makes of them
+        import json
+        f = os.path.join(folder, 'films.json'); d = json.load(open(f))
+        for m in (m for s in d['scenes'] for m in s['mats'] if m['name'] in V_['hue']):
+            m['color'] = [*V_['hue'][m['name']], *m['color'][3:]]
+            if m['name'] in V_.get('inside', {}):
+                m['tex'] = _inside(os.path.join(folder, 'Textures'), m['tex'], V_['inside'][m['name']])
+        json.dump(d, open(f, 'w'))
 
 
 def _moves(hx, moves, M, folder, man):
