@@ -68,3 +68,18 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Cl
 - The stairs are the way in. A slope stands in for the steps, and another leads up to the stage.
 
 Not done: the game's bloom and film grain; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
+
+## Abbey Road, Studio Two (`abbeyroad01`)
+
+One file holds the whole room for each of eleven band layouts: where every screen, rug, mic, cable, the couch and the piano stand, and the band. Two lamps go along with them.
+
+- `layouts.bytes`: one matrix (3 x 4 floats, in the set's space) for each piece in each layout. The builder turns it into a small picture with a row for each layout. `TBRBSet` stands the pieces up from it (`_MOVE` with `_MoveStill`), and the row comes from one number for the whole scene, `_UdonTBRBRoom`. So a change of layout costs nothing, and the room is never drawn more than once.
+- What a layout doesn't use is parked 25 m under the floor. That's how the game does it.
+- `solids` in the manifest: invisible boxes for what's big enough to bump into. `TBRBRoom.cs` puts them where the layout has them. Mics, cables, rugs and small things have none, on purpose.
+- `moved` in the manifest: the lamps of the game's `room_lights.anim`, where frame n is layout n (position, range and colour). The shader reads them for materials that list one of those lamps (`_LAMPS`).
+- "Lights off" isn't a look of the game's. The room keeps 6% of its lamps and 42% of its ambient light, about twice what the game dims it to for its spotlights. The control room stays on.
+- Several mics share a stand, and one piece of the wall has the same name as a mic's arm. Which copy belongs to what is decided by where it stands (`_whose`).
+- The control room's door is left out, with the shade painted on it, so people can walk in.
+- `python tools/make_panel.py room` draws the plain picture for its buttons, `TBRBPanelRoom.png`.
+
+Not done: the light isn't matched to pictures of the game yet, and the band's own amps aren't placed.
