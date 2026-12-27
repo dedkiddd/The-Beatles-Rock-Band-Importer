@@ -1,12 +1,13 @@
 # Status
 
-Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
+Last updated: 2026-12-27. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
 | Task | Who | Since |
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
+| I Am the Walrus world (branch `walrus-world`) | the other one of us | 2026-12-27 |
 
 ## Up for grabs
 
@@ -29,6 +30,7 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | studio, 11 layouts, control room and back room work. See below |
+| I Am the Walrus | written on branch `walrus-world`, **not opened in Unity yet**. Left: run it, compare with screenshots, VR, a second player |
 | Budokan and the rest | not started |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**

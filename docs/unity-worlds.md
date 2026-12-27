@@ -85,3 +85,20 @@ One file holds the whole room for each of eleven band layouts: where every scree
 - `python tools/make_panel.py room` draws the plain picture for its buttons, `TBRBPanelRoom.png`.
 
 Not done: the light isn't matched to pictures of the game yet, and the band's own amps aren't placed.
+
+## I Am the Walrus
+
+`python tools/pack_walrus.py <folder holding milotoolset> <game folder> <where to>.unitypackage` reads the set and the song from your own files and packs them with the scripts. Import that, then **TBRB > Worlds > Build I Am the Walrus** (the first time it prepares the scripts and asks you to choose it again). It uses nothing from the other worlds.
+
+- **The backdrops hang on the game's camera**, two or three layers each. Here a small camera films the layers as a 2048 fisheye picture (`TBRBWalrusFilm`), and a dome shows it, mirrored behind you (`TBRBWalrusSky`). That way the layers mix in display colours, as in the game, and a headset gets a picture that stands still.
+- The middle 34 degrees (29 for the waves) are as the game has them. Further out the layers are stretched to reach all the way round. Waves and tunnels are turned to face you; in the game they're framed off centre.
+- **The clouds are a new shape.** The game's sheet is folded, with holes just out of the camera's sight. Same picture, speed and brightness.
+- `TBRBWalrus.cginc` has all the sums, in plain maths that also compile as GLSL. Change something there and it can be tested without Unity.
+- *An Environ fades things out with distance.* After its lights: ambient (4 floats), fog, then the distance where things are gone (1000, 990 and 663 inches here). The slow fades of the song move that number from 10 to 1000 in 6.7 seconds.
+- *`color.anim`* turns the hue of every backdrop: blue 0, green 118.8, purple -63, red -153, at saturation 100 and contrast 20. The song never uses it, so they're buttons.
+- *The dots* are one picture, squashed to 1, .75, .48, .23 and .1 of its height once a beat, like a coin turning over. Their alpha stays the material's .2: the saved colour is halfway along the animation, and its alpha isn't.
+- **The show** (`TBRBWalrus.cs`): `scenetrigger` and `postproc` of the song, on server time. Effects are on for desktop, off in VR, and only yours. Parts of the song go plain black, purple or white: that's what those effects do to a dark backdrop with no band in front.
+- The song itself isn't included. `Song (put your own clip here)` plays along if you give it one, and a rebuild keeps it.
+- When the wall is away its floor is too, as in the game. You still stand on something, and in VR the floor stays.
+
+Not done: the band, `cloudswideangle` and `dots_bullzeyes` (the song uses neither), film flicker. The glow is a cheap one. The light on avatars is a guess at the game's yellow and blue lamps.
