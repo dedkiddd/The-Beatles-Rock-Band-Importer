@@ -79,19 +79,21 @@ float3 WalrusBoard(float2 uv, float t)
 // themselves as they're drawn. Same sums as WalrusLook; no grain and no mirror line, which a headset doesn't get on PC either
 #ifdef WALRUS_QUEST
 float _UdonWalrusOn; float4 _UdonWalrusR, _UdonWalrusG, _UdonWalrusB, _UdonWalrusN, _UdonWalrusK, _UdonWalrusL;
-// the two colour strips (gradients.png) at nine places, so no material needs the picture
+// the two colour strips (gradients.png), as straight pieces added up. Not a list to look things up in: phone chips are bad at those
 float3 WalrusStrip(float l, float which)
 {
-    const float3 blue[9] = { float3(0,0,0), float3(0,0,0), float3(0,.004,.008), float3(0,.098,.133), float3(0,.239,.325), float3(.039,.573,.749), float3(.294,.647,.937), float3(.588,.631,1), float3(.835,.792,.902) };
-    const float3 red[9] = { float3(0,0,0), float3(0,0,0), float3(.008,0,0), float3(.129,0,0), float3(.325,0,0), float3(.749,.039,.063), float3(.933,.388,.298), float3(1,.831,.588), float3(.871,.882,.773) };
-    float x = clamp(l, 0.0, 1.0) * 7.999; int i = int(x); float u = x - float(i);
-    return which > 0.5 ? lerp(red[i], red[i + 1], u) : lerp(blue[i], blue[i + 1], u);
+    float x = clamp(l, 0.0, 1.0) * 8.0; float4 a = clamp(float4(x - 1.0, x - 2.0, x - 3.0, x - 4.0), 0.0, 1.0); float3 b = clamp(float3(x - 5.0, x - 6.0, x - 7.0), 0.0, 1.0);
+    float3 blue = a.x * float3(0.0, 0.004, 0.008) + a.y * float3(0.0, 0.094, 0.125) + a.z * float3(0.0, 0.141, 0.192) + a.w * float3(0.039, 0.334, 0.424)
+        + b.x * float3(0.255, 0.074, 0.188) + b.y * float3(0.294, -0.016, 0.063) + b.z * float3(0.247, 0.161, -0.098);
+    float3 red = a.x * float3(0.008, 0.0, 0.0) + a.y * float3(0.121, 0.0, 0.0) + a.z * float3(0.196, 0.0, 0.0) + a.w * float3(0.424, 0.039, 0.063)
+        + b.x * float3(0.184, 0.349, 0.235) + b.y * float3(0.067, 0.443, 0.29) + b.z * float3(-0.129, 0.051, 0.185);
+    return which > 0.5 ? red : blue;
 }
 float3 WalrusGlow(float3 c) { return c * pow(max(dot(c, float3(0.299, 0.587, 0.114)), 1e-4), _UdonWalrusL.w); }
 float3 WalrusColours(float3 c, float3 glow)                      // glow: WalrusGlow of what's round this spot, averaged
 {
     c = min(c + glow * _UdonWalrusL.rgb, 1.0);
-    if (_UdonWalrusK.x > 1.0) c = floor(c * _UdonWalrusK.x + 0.5) / _UdonWalrusK.x;
+    float steps = max(_UdonWalrusK.x, 1.0); c = lerp(c, floor(c * steps + 0.5) / steps, step(1.001, _UdonWalrusK.x));      // (never shared by nothing, even when it isn't used)
     float l = clamp(dot(c, float3(0.299, 0.587, 0.114)), 0.0, 1.0);
     if (_UdonWalrusN.w > 0.001) c = lerp(c, WalrusStrip(l, 0.0), _UdonWalrusN.w);
     if (_UdonWalrusK.w > 0.001) c = lerp(c, WalrusStrip(l, 1.0), _UdonWalrusK.w);
