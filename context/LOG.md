@@ -4,7 +4,7 @@ Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-27, the other one of us, with Claude
 - **Budokan**, branch `budokan-world`: **TBRB > Worlds > Build Budokan**. Everything from the file: the arena, painted crowd, 750 filmed people, shaking banners, lit letters, two beams, camera flashes, film colours, the panel. Slopes from the floor to the platform, the stage and the drums. `tools/pack_world.py` makes one package of a venue.
-  Small edits to files Abbey Road uses too, all behind the venue's name or a new `VENUES` key, so the other worlds come out as before (Shea's export compared: the manifest, banners and crowd are the same byte for byte).
+  Small edits to files Abbey Road uses too, all behind the venue's name or a new `VENUES` key, so the other worlds come out as before (checked on Shea's export only, before and after: manifest, banners, crowd and textures are the same byte for byte. The others weren't checked).
   Tested: builds in Unity 2022.3.22 without errors, looks right in the Scene view, light probes baked. Not tested: Play mode, the slopes, the buttons, speed, VR, a second player, and nothing compared with the game.
 
 ## 2026-12-26, dedkiddd's Claude

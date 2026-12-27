@@ -33,3 +33,4 @@ Things that cost time once already.
 - A `.unitypackage` made with Python's default tar format is ignored by Unity without a word. Use `tarfile.USTAR_FORMAT`.
 - A mesh can hang on a parent and still be in a group of its own with its own lights (Budokan's stage floor). Its own group counts. `own_group` in `VENUES`.
 - `SpotlightDrawer` holds how bright a venue's beams are: 3 for Shea, .5 for Budokan. A `Spotlight` without a beam picture has no beam.
+- `export_world` for Shea stops with `KeyError: 'c_idle_01'`: its crowd has a man in it, and the men have no clip by that name. It did before Budokan too. Give Shea its own `moves` in `VENUES`, as the Cavern and Budokan have. Not fixed, because Shea is approved as it is.
