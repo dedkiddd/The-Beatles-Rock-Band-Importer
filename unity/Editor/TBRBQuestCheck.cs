@@ -29,13 +29,19 @@ public static class TBRBQuestCheck
     [MenuItem("TBRB/Write Quest Shader Code to the Log")]
     static void Write()
     {
-        foreach (var x in new[] { new[] { "TBRB/Set", "_AIR _LIT" }, new[] { "TBRB/Beam", "" }, new[] { "TBRB/People", "_AIR _CARD" } })
+        int n = 0;
+        var mats = AssetDatabase.FindAssets("t:Material").Select(AssetDatabase.GUIDToAssetPath).Where(p => p.Contains("TBRB")).Select(AssetDatabase.LoadAssetAtPath<Material>).Where(m => m && m.shader && m.shader.name.StartsWith("TBRB/")).ToArray();
+        foreach (var g in mats.GroupBy(m => m.shader))
         {
-            var sh = Shader.Find(x[0]); if (!sh) continue; var pass = ShaderUtil.GetShaderData(sh).GetSubshader(0).GetPass(0);
-            var r = pass.CompileVariant(ShaderType.Vertex, x[1].Split(' ').Where(k => k != "").Concat(new[] { "STEREO_MULTIVIEW_ON" }).ToArray(), ShaderCompilerPlatform.GLES3x, BuildTarget.Android);
-            Console.WriteLine("[TBRB] QUEST CODE " + x[0] + " " + x[1] + "\n" + Encoding.ASCII.GetString(r.ShaderData) + "\n[TBRB] END");
+            var keys = g.Select(m => m.shaderKeywords).OrderByDescending(k => k.Length).First(); var said = new StringBuilder(); var data = ShaderUtil.GetShaderData(g.Key);
+            foreach (var eyes in new[] { new string[0], new[] { "STEREO_MULTIVIEW_ON" } }) for (int s = 0; s < data.SubshaderCount; s++) for (int p = 0; p < data.GetSubshader(s).PassCount; p++)
+            {
+                var pass = data.GetSubshader(s).GetPass(p); if (!pass.HasShaderStage(ShaderType.Vertex)) continue;
+                try { var r = pass.CompileVariant(ShaderType.Vertex, keys.Concat(eyes).ToArray(), ShaderCompilerPlatform.GLES3x, BuildTarget.Android); said.AppendLine("//////// pass " + p + " [" + string.Join(" ", keys.Concat(eyes)) + "]").AppendLine(Encoding.ASCII.GetString(r.ShaderData)); } catch (Exception e) { said.AppendLine("//////// pass " + p + ": " + e.Message); }
+            }
+            Console.WriteLine("[TBRB] QUEST CODE " + g.Key.name + "\n" + said + "[TBRB] END"); n++;
         }
-        Debug.Log("[TBRB] Quest shader code is in the Editor log");
+        Debug.Log("[TBRB] The Quest code of " + n + " shaders is in the Editor log");
     }
 
     [MenuItem("TBRB/Check Shaders for Quest")]
