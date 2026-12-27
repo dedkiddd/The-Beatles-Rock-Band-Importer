@@ -25,7 +25,8 @@ public class TBRBWalrus : UdonSharpBehaviour
     public Material look;
     public Camera film; public RenderTexture filmPicture;
     public AudioSource song;                 // empty: the song isn't part of this. Give it a clip of your own and it plays along
-    public GameObject[] pickMarks, colourMarks; public GameObject effectsMark, floorMark;
+    // every button has a picture for each of its states, and only the right one is on. Picks: not chosen, chosen, for the show and then each backdrop
+    public GameObject[] pickFaces, colourFaces, effectFaces, floorFaces;
     int _t, _fade, _wild, _pan, _a0, _a1, _a2, _av, _r, _g, _b, _n, _k, _l, _jit, _bits = -1, _cue, _key; float _since; bool _fresh = true;
 
     void Start()
@@ -84,13 +85,12 @@ public class TBRBWalrus : UdonSharpBehaviour
     }
     void Faces()
     {
-        for (int i = 0; i < pickMarks.Length; i++) pickMarks[i].SetActive(i == pick + 1);
-        for (int i = 0; i < colourMarks.Length; i++) colourMarks[i].SetActive(i == colour);
-        effectsMark.SetActive(effects); floorMark.SetActive(floor);
+        for (int i = 0; i < pickFaces.Length; i++) pickFaces[i].SetActive((i / 2 == pick + 1) == (i % 2 == 1));
+        Face(colourFaces, colour); Face(effectFaces, effects ? 0 : 1); Face(floorFaces, floor ? 0 : 1);
     }
+    void Face(GameObject[] all, int on) { for (int i = 0; i < all.Length; i++) all[i].SetActive(i == on); }
     void Share() { Networking.SetOwner(Networking.LocalPlayer, gameObject); RequestSerialization(); _fresh = true; Faces(); }
     void Pick(int n) { pick = n; _since = 0; Share(); }
-    void Paint(int n) { colour = n; Share(); }
 
     public void Show() { start = Networking.GetServerTimeInSeconds(); Pick(-1); }
     public void Pick0() { Pick(0); }
@@ -99,10 +99,7 @@ public class TBRBWalrus : UdonSharpBehaviour
     public void Pick3() { Pick(3); }
     public void Pick4() { Pick(4); }
     public void Pick5() { Pick(5); }
-    public void Colour0() { Paint(0); }
-    public void Colour1() { Paint(1); }
-    public void Colour2() { Paint(2); }
-    public void Colour3() { Paint(3); }
+    public void NextColour() { colour = colour == 3 ? 0 : colour + 1; Share(); }
     public void Effect() { effects = !effects; _fresh = true; Faces(); }
     public void Floor() { floor = !floor; _fresh = true; Faces(); }
 }

@@ -10,7 +10,7 @@ public static class TBRBWalrusBuilder
     [Serializable] public class Layer { public string name, tex; public int blend, at, verts, tris; public float[] color, uv, slide, warp, circle, from; public float yaw, spin, fade, beat; public bool fades; }
     const string Set = "walrus set"; const float Down = -3000;
     static readonly int[] Picks = { 33, 1, 3 | 128, 5 | 128, 9, 17 };
-    static readonly string[] PickNames = { "Wall", "Clouds", "Waves", "Bullseye", "Stripes", "Dots" }, ColourNames = { "Blue", "Green", "Purple", "Red" };
+    static readonly string[] PickNames = { "Wall", "Clouds", "Waves", "Bullseye", "Stripes", "Dots" };
 
     static string Home()                                               // wherever this script's folder was put
     {
@@ -55,7 +55,7 @@ public static class TBRBWalrusBuilder
         {
             string f = Path.GetFileName(p); var ti = AssetImporter.GetAtPath(p) as TextureImporter; if (ti == null) continue; bool strip = f == "gradients.png", card = f == "TBRBPanelWalrus.png"; ti.textureType = TextureImporterType.Default; ti.textureShape = TextureImporterShape.Texture2D;
             // the shaders work in display colours, so pictures come in as they are
-            ti.sRGBTexture = false; if (card) { ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.maxTextureSize = 2048; } ti.alphaIsTransparency = false; ti.mipmapEnabled = !strip; ti.streamingMipmaps = !strip; ti.anisoLevel = 4; ti.wrapMode = strip ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.npotScale = strip ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
+            ti.sRGBTexture = false; if (card) { ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.maxTextureSize = 2048; } ti.alphaIsTransparency = false; ti.mipmapEnabled = !strip; ti.streamingMipmaps = !strip; ti.anisoLevel = card ? 8 : 4; ti.wrapMode = strip || card ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.npotScale = strip ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
             ti.textureCompression = strip ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ; if (AssetDatabase.WriteImportSettingsIfDirty(p)) ti.SaveAndReimport();
         }
     }
@@ -116,20 +116,28 @@ public static class TBRBWalrusBuilder
         show.length = man.@long; show.cues = man.cues; show.picks = Picks; show.keys = man.keys; show.looks = man.effects; show.colours = man.colours; show.swingFrom = man.pan[0]; show.swingTo = man.pan[1]; show.swingLong = man.pan[2]; show.fadeLong = man.fade; show.backdrops = backs.ToArray(); show.wall = stone[1].gameObject; show.ground = stone[0].gameObject; show.lookScreen = screen.gameObject; show.look = lm; show.film = cam; show.filmPicture = rt;
         var sound = new GameObject("Song (put your own clip here)").AddComponent<AudioSource>(); sound.transform.SetParent(desk, false); sound.playOnAwake = false; sound.spatialBlend = 0; sound.volume = .5f; sound.clip = clip; show.song = sound;
 
-        // ---- the card with the buttons. Places are in pixels on its 1024 picture (tools/make_walrus_panel.py)
-        const float Wide = 1.5f; var spawn = new Vector3(0, .05f, -4.6f); var card = new GameObject("Panel").transform; card.SetParent(desk, false); card.localPosition = new Vector3(-3.1f, 1.4f, -1.6f); var way = card.localPosition - spawn; way.y = 0; card.localRotation = Quaternion.LookRotation(way);
-        var pm = Keep(new Material(shader("TBRB/Walrus Board")) { mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(home + "/TBRBPanelWalrus.png") }, made + "/panel.mat"); var gold = Keep(new Material(Shader.Find("Unlit/Color")) { color = new Color(.93f, .71f, .2f) }, made + "/gold.mat"); var dark = Keep(new Material(Shader.Find("Unlit/Color")) { color = new Color(.10f, .08f, .20f) }, made + "/dark.mat");
-        Func<string, Transform, Rect, float, Material, GameObject> quad = (n, up, r, z, m) => { var g = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>()); g.name = n; g.transform.SetParent(up, false); g.transform.localPosition = new Vector3((r.center.x / 1024 - .5f) * Wide, (.5f - r.center.y / 1024) * Wide, z); g.transform.localScale = new Vector3(r.width / 1024 * Wide, r.height / 1024 * Wide, 1); var q = g.GetComponent<MeshRenderer>(); q.sharedMaterial = m; q.shadowCastingMode = ShadowCastingMode.Off; q.receiveShadows = false; return g; };
-        quad("Card", card, new Rect(0, 0, 1024, 1024), 0, pm); var back = GameObject.CreatePrimitive(PrimitiveType.Cube); back.name = "Board"; back.transform.SetParent(card, false); back.transform.localPosition = new Vector3(0, 0, .026f); back.transform.localScale = new Vector3(Wide + .04f, Wide + .04f, .05f); back.GetComponent<MeshRenderer>().sharedMaterial = dark;
-        var post = GameObject.CreatePrimitive(PrimitiveType.Cube); post.name = "Post"; post.transform.SetParent(card, false); post.transform.localPosition = new Vector3(0, -1.08f, .04f); post.transform.localScale = new Vector3(.08f, .66f, .04f); post.GetComponent<MeshRenderer>().sharedMaterial = dark;
-        Func<string, string, Rect, GameObject> button = (name, press, r) =>
+        // ---- the buttons (context/BUTTONS.md), on a board with the loading screen's sky. Cells are counted as in tools/make_walrus_panel.py
+        const float Wide = 1.86f, High = 1.32f; var spawn = new Vector3(0, .05f, -4.6f); var card = new GameObject("Panel").transform; card.SetParent(desk, false); card.localPosition = new Vector3(-1.75f, 1.42f, -2.9f); var way = card.localPosition - spawn; way.y = 0; card.localRotation = Quaternion.LookRotation(way);
+        var was = AssetDatabase.LoadAssetAtPath<Material>(made + "/board.mat"); float sky = was && was.HasProperty("_Sky") ? was.GetFloat("_Sky") : 1; var bm = new Material(shader("TBRB/Walrus Board")); bm.SetFloat("_Sky", sky); bm.SetFloat("_Wide", Wide / High); bm = Keep(bm, made + "/board.mat");
+        var pm = new Material(shader("TBRB/Walrus Label")); pm.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(home + "/TBRBPanelWalrus.png")); pm = Keep(pm, made + "/panel.mat"); var dark = Keep(new Material(Shader.Find("Unlit/Color")) { color = new Color(.05f, .043f, .07f) }, made + "/dark.mat");
+        Func<string, float, float, float, float, float, Rect, Material, GameObject> quad = (n, x, y, z, w, h, uv, m) =>
         {
-            var g = new GameObject(name); g.transform.SetParent(card, false); g.transform.localPosition = new Vector3((r.center.x / 1024 - .5f) * Wide, (.5f - r.center.y / 1024) * Wide, -.012f); var c = g.AddComponent<BoxCollider>(); c.size = new Vector3(r.width / 1024 * Wide, r.height / 1024 * Wide, .02f); c.isTrigger = true;
-            var u = g.AddUdonSharpComponent<TBRBWalrusButton>(); u.show = show; u.press = press; UdonSharpEditorUtility.CopyProxyToUdon(u); var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(u); ub.InteractionText = name; EditorUtility.SetDirty(ub);
-            return quad(name + " on", card, new Rect(r.x + 28, r.yMax - 23, r.width - 56, 6), -.004f, gold);
+            float X = w / 2, Y = h / 2; string key = made + "/quad " + n + ".asset"; var q = new Mesh { name = n, vertices = new[] { new Vector3(-X, -Y, 0), new Vector3(X, -Y, 0), new Vector3(-X, Y, 0), new Vector3(X, Y, 0) }, uv = new[] { new Vector2(uv.xMin, uv.yMin), new Vector2(uv.xMax, uv.yMin), new Vector2(uv.xMin, uv.yMax), new Vector2(uv.xMax, uv.yMax) }, triangles = new[] { 0, 2, 1, 1, 2, 3 } }; q.RecalculateBounds();
+            var r = Thing(n, card, Keep(q, key), m); r.transform.localPosition = new Vector3(x, y, z); return r.gameObject;
         };
-        var marks = new List<GameObject> { button("The song's show, from the start", "Show", new Rect(48, 196, 928, 104)) }; for (int i = 0; i < 6; i++) marks.Add(button(PickNames[i], "Pick" + i, new Rect(48 + i % 3 * 316, 316 + i / 3 * 116, 296, 100))); show.pickMarks = marks.ToArray();
-        show.colourMarks = Enumerable.Range(0, 4).Select(i => button(ColourNames[i], "Colour" + i, new Rect(48 + i * 236, 564, 220, 100))).ToArray(); show.effectsMark = button("The song's picture effects (they flash)", "Effect", new Rect(48, 836, 454, 104)); show.floorMark = button("Keep the floor when the wall is gone", "Floor", new Rect(522, 836, 454, 104));
+        quad("Board", 0, 0, 0, Wide, High, new Rect(0, 0, 1, 1), bm);
+        foreach (var k in new[] { new[] { 0, 0, .021f, Wide + .03f, High + .03f, .04f }, new[] { 0, -.98f, .03f, .08f, .8f, .04f } }) { var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = "Back"; g.transform.SetParent(card, false); g.transform.localPosition = new Vector3(k[0], k[1], k[2]); g.transform.localScale = new Vector3(k[3], k[4], k[5]); var r = g.GetComponent<MeshRenderer>(); r.sharedMaterial = dark; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; }
+        int cell = 0; const float E = .001f; Func<int, float, Rect> at = (n, share) => new Rect(n % 4 * .25f + E, 1 - (n / 4 + 1) * .125f + .125f * (1 - share) / 2 + E, .25f - 2 * E, .125f * share - 2 * E);
+        Func<string, string, string, int, float, float, GameObject[]> button = (name, press, tells, states, x, y) =>
+        {
+            var g = new GameObject(name); g.transform.SetParent(card, false); g.transform.localPosition = new Vector3(x, y, -.012f); var c = g.AddComponent<BoxCollider>(); c.size = new Vector3(.4f, .2f, .05f); c.isTrigger = true;
+            var u = g.AddUdonSharpComponent<TBRBWalrusButton>(); u.show = show; u.press = press; UdonSharpEditorUtility.CopyProxyToUdon(u); var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(u); ub.InteractionText = tells; EditorUtility.SetDirty(ub);
+            var faces = new GameObject[states]; for (int i = 0; i < states; i++) { faces[i] = quad(name + " " + i, x, y, -.012f, .4f, .2f, at(cell++, 1), pm); faces[i].SetActive(i == 0); } return faces;
+        };
+        Func<int, float> col = i => (i - 1.5f) * .42f; const float R1 = .27f, R2 = -.02f, R3 = -.42f;
+        var picks = new List<GameObject>(button("Song show", "Show", "Play the song's show from the start", 2, col(0), R1)); for (int i = 0; i < 6; i++) picks.AddRange(button(PickNames[i], "Pick" + i, "Backdrop: " + PickNames[i].ToLower(), 2, col((i + 1) % 4), i < 3 ? R1 : R2)); show.pickFaces = picks.ToArray();
+        show.colourFaces = button("Colour", "NextColour", "Colour: next one", 4, col(3), R2); show.effectFaces = button("Effects", "Effect", "Picture effects on or off (they flash)", 2, -.21f, R3); show.floorFaces = button("Floor", "Floor", "Keep the floor when the wall is gone, or not", 2, .21f, R3);
+        quad("For everyone", 0, R1 + .138f, -.012f, .4f, .06f, at(cell++, .3f), pm); quad("Just for you", 0, R3 + .138f, -.012f, .4f, .06f, at(cell++, .3f), pm); quad("Title", 0, .55f, -.012f, .9f, .135f, at(cell++, .3f), pm);
         UdonSharpEditorUtility.CopyProxyToUdon(show); EditorUtility.SetDirty(show);
         for (int i = 1; i < backs.Count; i++) backs[i].SetActive(false);       // as the show begins: the wall in front of the clouds
 

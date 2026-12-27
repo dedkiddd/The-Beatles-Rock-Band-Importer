@@ -69,7 +69,7 @@ float3 WalrusBoard(float2 uv, float t)
         float size = 6.0 + 4.0 * float(i); float2 g = uv * size + float(i) * 3.7, at = floor(g);
         float turn = t / (1.6 + 2.0 * WalrusDice(at + 5.0)) + WalrusDice(at + 9.0), life = frac(turn); float2 now = at + floor(turn) * 17.0;      // a new place every time
         float2 p = frac(g) - 0.25 - 0.5 * float2(WalrusDice(now), WalrusDice(now + 3.0));
-        c += WalrusStar(p / (0.1 + 0.14 * WalrusDice(now + 7.0))) * sin(life * WALRUS_PI) * step(0.45, WalrusDice(now + 1.0)) * 0.7;
+        c += WalrusStar(p / (0.1 + 0.14 * WalrusDice(now + 7.0))) * sin(life * WALRUS_PI) * step(0.72, WalrusDice(now + 1.0)) * 0.7;
     }
     return clamp(c, 0.0, 1.0);
 }
