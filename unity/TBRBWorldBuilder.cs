@@ -85,7 +85,7 @@ public static class TBRBWorldBuilder
         if (EditorUtility.IsDirty(mi) || mi.materialImportMode != ModelImporterMaterialImportMode.None || AssetDatabase.WriteImportSettingsIfDirty(dir + "/set.fbx")) mi.SaveAndReimport();
 
         // Building again swaps only the set. The rest of the scene stays: the VRCWorld with its world ID, the camera, anything added by hand
-        string path = dir + "/" + venue + "_test.unity"; Pose? put = null; Scene scene; bool again = File.Exists(Path.GetFullPath(path));
+        string path = dir + "/" + venue + "_test.unity"; Pose? put = null; Scene scene; Transform root = null; bool again = File.Exists(Path.GetFullPath(path));
         if (again)
         {
             Step("open the scene"); scene = SceneManager.GetActiveScene().path == path ? SceneManager.GetActiveScene() : EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -93,11 +93,12 @@ public static class TBRBWorldBuilder
             {
                 // switches somebody dragged to a better place stay there
                 var w = g.transform.Find("Switches"); if (w && Defaults.All(d => Vector3.Distance(d, w.localPosition) > .02f)) put = new Pose(w.localPosition, w.localRotation);
-                UnityEngine.Object.DestroyImmediate(g);
+                // the object itself stays, emptied: a script of somebody's own may point at it (the rooftop's culling zone does)
+                if (root) { UnityEngine.Object.DestroyImmediate(g); continue; } root = g.transform; for (int i = root.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(root.GetChild(i).gameObject);
             }
         }
         else { Step("new scene"); scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
-        var root = new GameObject(venue + " set").transform;
+        if (!root) root = new GameObject(venue + " set").transform;
         var set = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/set.fbx"));
         PrefabUtility.UnpackPrefabInstance(set, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         var mats = man.materials.ToDictionary(m => m.name, m => Make(dir, m, root.localToWorldMatrix));
@@ -217,7 +218,7 @@ public static class TBRBWorldBuilder
         if (!string.IsNullOrEmpty(built.man.cube2)) { m.SetFloat("_CornerReflect", 1); m.SetFloat("_ReflectAmount", 1); }     // exactly the game's, now that the ambient light arrives whole
         m.SetVector("_Drift", new Vector4(g.drift, 0, 0, 0)); m.SetFloat("_Over", g.order > 1 && g.order < 8 ? g.blend == 4 ? .72f : .55f : 0);
         // ...which only works for the ones the shader calls vectors: Unity converts its three Colors all the same, so they go in the other way round.
-        // Shea and Sullivan were made and approved without this, and stay as they are until somebody asks
+        // Shea and Sullivan were made without this and approved. Checked on Shea against the game: its stage floor is right as it is, and a third too bright with it. Leave them
         bool true_ = !string.IsNullOrEmpty(built.man.cube2); Func<float[], Vector4> D3 = c => true_ ? (Vector4)((Color)C(c)).gamma : (Vector4)C(c);
         m.SetVector("_AmbientDark", C(g.ambientDark)); m.SetVector("_Shine", D3(g.specular)); m.SetVector("_Rim", D3(g.rim)); m.SetVector("_Ambient", D3(g.ambient));
         m.SetFloat("_Power", g.power); m.SetFloat("_RimPower", g.rimPower); m.SetFloat("_RimAlways", g.rimAlways ? 1 : 0); m.SetFloat("_DeNormal", g.deNormal);
