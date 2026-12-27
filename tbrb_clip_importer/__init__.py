@@ -6979,7 +6979,8 @@ def build_set_walk(path, coll, log, tag, depth=0, cache=None):
             elif md is None:
                 bad += 1
             continue
-        if md.get('is_shadow') or md.get('bone_names'):
+        # 'shadow' in the name is a character's shadow volume, unless it has a picture: the Cavern's painted shadow on the back wall
+        if md.get('is_shadow') and not (mats.get(md.get('mat')) or {}).get('diffuse') or md.get('bone_names'):
             continue
         try:
             o = mi.build_mesh_object(bpy.context, md, None, src)

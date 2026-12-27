@@ -44,8 +44,7 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                       'card': 75.0, 'loose': 'stage01.env', 'film': True, 'measured': True,
                       # the film look of a running show, measured on two songs (Get Back, I've Got a Feeling): none of the game's saved looks is it by itself
                       'look': ([1.0152, 0.071, 0.0138, 0.018], [0.0335, 0.9737, 0.0128, 0.042], [0.0347, 0.0681, 0.9522, 0.1]),
-                      'lamps': {'stage_left02.lit': (.278, .125, .125)},        # that lamp as the running game shows it: the file has it blue
-                       'mood': 0, 'watch': (0.24, 0, -1.25),
+                      'mood': 0, 'watch': (0.24, 0, -1.25),
                       # the game has moves just for this place. (women, men) for: standing about, and clapping when the song is over.
                       # '*1.4' = that much slower. The men keep the women's time, so the pairs are about as long as each other
                       'moves': ((('c_roof_idle_06', 'c_roof_idle_05*1.3', 'c_roof_idle_04*1.6'), ('c_roof_idle_09', 'c_roof_idle_03', 'c_roof_idle_08')),
@@ -53,7 +52,14 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                       # sun through the clouds: (middle, ring, lowest, highest) in metres. Sizes, lives and how many are the file's
                       'rays': ((51.3, 0, 17.9), 175, 6, 46)},
           # every shot fills the room with a crowd list of its own, over the same floor. crowd_main is the one that covers all of it
-          'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True,
+          'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True, 'level': True, 'wide': 10.0,
+                     # its wide lamp: how bright, and how much of its length shows. And a lamp whose cone is wider and weaker than its numbers say
+                     'haze': (.5 / 2.65, .538), 'cones': {'floor_spot_right.lit': (2.0, .45)},
+                     'smoke': True,
+                     # the crowd: the game turns its lamps round with the camera, so from the stage you see faces and from the back of the
+                     # room only shapes. One light from the stage does both. (way it shines, share of the lamp, all around, (from, to, how much is left))
+                     'front': ((.2, -.35, .91), .62, .045, (4, 17, .4)),
+                     'beam_full': True,       # its projected lamps are as bright at the end as at the start (measured on the back wall)
                      # (women, men) for: standing about, dancing, going wild
                      'moves': ((('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
                                (('c_dance_mel_112_01', 'c_dance_mel_78_03', 'c_clap_112_01'), ('c_dance_mellow_112_01', 'c_dance_mel_78_03', 'c_clap_112_01')),
@@ -116,6 +122,8 @@ def light(c, chunk):
     if L['type'] == 3:
         m = re.search(rb'([ -~]{1,80}\.tex)', chunk[o:])
         L['tex'] = m.group(1).decode().lstrip() if m else ''
+    m = re.search(rb'\x00\x00\x00[\x05-\x40]([\w .-]{1,60}\.lit)', chunk[o:])
+    L['owner'] = m.group(1).decode() if m else ''
     return L
 
 
@@ -146,6 +154,13 @@ def _beam(chunk):
     i = chunk.find(b'.tex', i) + 4
     if i < 4 or i + 57 > len(chunk):
         return (1.0, 1.0, 1.0)
+    try:                                                               # a list of who it follows comes first
+        o = i + 8
+        for _ in range(struct.unpack_from('>I', chunk, o)[0]):
+            o += len(_s(chunk, o + 4)[0]) + 4
+        i = o - 8
+    except (ValueError, struct.error, UnicodeDecodeError):
+        pass
     v = _f(chunk, i + 37, 5)
     return tuple(v[4] * x for x in v[:3]) if all(0 <= x < 20 for x in v) else (1.0, 1.0, 1.0)
 
@@ -202,6 +217,11 @@ def export_world(root, venue, folder, log=print):
             lit[n] = light(c, ch)
         elif t == 'Environ':
             env[n] = c._lk_env(ch)
+    # a light can borrow its colour from another one, whose name it carries. What it has saved itself is then a leftover
+    for n, L in list(lit.items()):
+        o = lit.get(L['owner'])
+        if o and o is not L:
+            L['color'] = o['color']
     was = {n: e['ambient'] for n, e in env.items()}
     for e in env.values():
         if not V.get('measured'):
@@ -344,7 +364,7 @@ def export_world(root, venue, folder, log=print):
             me.color_attributes.remove(me.color_attributes[0])
         a = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
         # where a lamp throws a picture (the rooftop's planks), the game leaves the material's own colour out (measured there)
-        lamp_floor = V.get('measured') and s['proj_lights'] and s['per_pixel_lit'] and any(lit[x]['type'] == 3 for x in (env.get(en) or {}).get('lights', ()) if x in lit)
+        lamp_floor = V.get('measured') and not V.get('beam_full') and s['proj_lights'] and s['per_pixel_lit'] and any(lit[x]['type'] == 3 for x in (env.get(en) or {}).get('lights', ()) if x in lit)
         vals = []
         for l in me.loops:
             k = lk['color'] if not lamp_floor else (1, 1, 1, lk['color'][3])
@@ -371,7 +391,7 @@ def export_world(root, venue, folder, log=print):
     floor = -18.25 if floor < -40 else floor
     zs = [v.co.z for k, v_ in parts.items() for q, mn in v_ if q.name.startswith('stage_area.mesh') for v in q.data.vertices]
     floor = sum(zs) / len(zs) if zs else floor
-    if not zs and lay.get('john'):                                     # y 0 is where John stands
+    if (not zs or V.get('level')) and lay.get('john'):                                     # y 0 is where John stands
         floor = next((v[0].translation.z for v in lay['john'] if v[0].translation.length > 0), floor)
     M = Matrix.Scale(INCH, 4) @ Matrix.Translation((0, 0, -floor))
     U = lambda v: [round(-x, 5) if i == 0 else round(x, 5) for i, x in enumerate((lambda p: (p.x, p.z, -p.y))(M @ Vector(v)))]
@@ -438,10 +458,12 @@ def export_world(root, venue, folder, log=print):
                     continue
             if L is None or max(max(L['color']), max(off['lit'].get(ln, (L['color'],))[0])) <= 0 or (L['type'] == 3 and not proj):
                 continue
-            W = L['world']
+            W = L['world']; cone = V.get('cones', {}).get(ln)
+            if cone:
+                L = dict(L, bottom=L['bottom'] * cone[0], top=L['top'] * cone[0], color=[x * cone[1] for x in L['color']])
             dark = off['lit'].get(ln, (L['color'], L['range']))
             ls.append({'name': ln[:-4], 'dark': [round(x, 4) for x in dark[0]], 'type': L['type'], 'pos': U(W.translation), 'color': [round(x, 4) for x in L['color']],
-                       'dir': D((W.to_3x3() @ Vector((0, 1, 0))).normalized()), 'range': round(L['range'] * INCH, 4), 'fall': round(L['fall'] * INCH, 4),
+                       'dir': D((W.to_3x3() @ Vector((0, 1, 0))).normalized()), 'range': round(L['range'] * INCH, 4), 'fall': round((L['range'] if L['type'] == 3 and V.get('beam_full') else L['fall']) * INCH, 4),
                        'right': D((W.to_3x3() @ Vector((1, 0, 0))).normalized()), 'up': D((W.to_3x3() @ Vector((0, 0, 1))).normalized()),
                        'top': round(L['top'] * INCH, 4), 'bottom': round(L['bottom'] * INCH, 4), 'tex': tex(L['tex'], 'diffuse') if L['type'] == 3 else ''})
         if len(ls) > 4:
@@ -475,7 +497,7 @@ def export_world(root, venue, folder, log=print):
         out.append(o)
     ua._fbx(os.path.join(folder, 'set.fbx'), out)
 
-    man = {'cube': (cube or {}).get('file', ''), 'cubeSize': (cube or {}).get('size', 0), 'cubeMips': (cube or {}).get('mips', 0), 'cube2': (cube2 or {}).get('file', ''), 'cube2Size': (cube2 or {}).get('size', 0), 'cube2Mips': (cube2 or {}).get('mips', 0), 'venue': venue, 'materials': materials,
+    man = {'measured': bool(V.get('measured')), 'cube': (cube or {}).get('file', ''), 'cubeSize': (cube or {}).get('size', 0), 'cubeMips': (cube or {}).get('mips', 0), 'cube2': (cube2 or {}).get('file', ''), 'cube2Size': (cube2 or {}).get('size', 0), 'cube2Mips': (cube2 or {}).get('mips', 0), 'venue': venue, 'materials': materials,
            'parts': [{'name': o.name, 'room': o.name.split(' - ')[0], 'tris': sum(len(p.vertices) - 2 for p in o.data.polygons)} for o in out],
            'lamps': [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()),
                       'length': round(s['length'] * INCH, 4), 'top': round(s['top'] * INCH, 4), 'bottom': round(s['bottom'] * INCH, 4),
@@ -523,14 +545,16 @@ def export_world(root, venue, folder, log=print):
         # The game draws a beam as a flat picture that turns with the camera, which can't work in VR. These are the same beams with
         # a real shape. Strength, width and fade were measured in the game: 2.65 times the lamp's colour at the most, which is a
         # seventh of the way down, then fading evenly to the end
-        man['columns'] = [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()), 'length': round(s['length'] * INCH, 3),
-                           'width': round(.354 * s['top'] * INCH, 3), 'widens': round(1.06 * (s['bottom'] - s['top']) / s['length'], 4), 'color': [round(2.65 * x, 4) for x in s['color']]}
+        man['columns'] = [{'name': n[:-5], 'pos': U(s['world'].translation), 'dir': D((s['world'].to_3x3() @ Vector((0, 1, 0))).normalized()), 'length': round(s['length'] * V.get('haze', (1, 1))[1] * INCH, 3),
+                           'width': round(.354 * s['top'] * INCH, 3), 'widens': round(1.06 * (s['bottom'] - s['top']) / s['length'], 4), 'color': [round(2.65 * V.get('haze', (1, 1))[0] * x, 4) for x in s['color']]}
                           for n, s in sorted(spots.items()) if s['length'] and not s['can'] and max(s['color']) > 0 and s['bottom'] * INCH >= V['wide']]
         man['filmed'] = True
     if V.get('film'):
         man['filmed'] = True
     if V.get('rays'):
         _sky(c, ti, walk, top, hx, mats, tex, U, D, V['rays'], man, folder)
+    if V.get('smoke'):
+        _smoke(c, walk, top, mats, tex, U, D, man)
     man['slideFrames'], man['slideSeconds'] = 20, 2.0
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
@@ -576,6 +600,39 @@ def _sky(c, ti, walk, top, hx, mats, tex, U, D, rays, man, folder):
                 man['sky'].append({'name': 'Birds', 'tex': 'birds.png', 'blend': 3, 'color': [.1176, .1176, .1176, 1], 'bird': True, 'middle': [0, 0, 0], 'rows': rows})
             else:
                 grp['rows'] += rows
+
+
+def _smoke(c, walk, top, mats, tex, U, D, man):
+    """the Cavern's smoke in the side arches, the smoke that shows in the wide lamp's light, and the dust over the stage. As many
+    puffs as the file keeps alive. Rows as in _sky, but 'way' is half the box a puff turns up in"""
+    import random
+    rnd = random.Random(9); man['sky'] = []; kinds = {}
+    for e in top.entries:
+        if e.type != 'ParticleSys' or id(e) not in walk.spans:
+            continue
+        a, b = walk.spans[id(e)]; d = walk.b[a:b]; m = re.search(rb'[\w .-]+\.mat', d); mat = mats.get(m.group().decode().strip()) if m else None
+        kind = 'Smoke' if 'blue' in e.name else 'Dust' if 'dust' in e.name else None
+        if not mat or not kind:
+            continue
+        v, W = _f(d, 180, 28), c._xfm_matrix(_f(d, 94, 12)); lo, hi = Vector(v[3:6]), Vector(v[6:9]); w, h = sorted(v[0:2]), v[24:26]
+        box = [abs(y - x) / 2 for x, y in zip(lo, hi)]
+        g = kinds.setdefault(kind, {'name': kind, 'tex': tex(mat['diffuse'], 'diffuse'), 'blend': 4, 'bird': False, 'puff': True, 'middle': [0, 0, 0], 'rows': [],
+                                    'color': [x * mat['color'][3] for x in mat['color'][:3]] + [1.0], 'color2': [1, 1, 1], 'tall': v[2]})
+        p = U(W @ ((lo + hi) / 2)); half = [abs(x) for x in D(W.to_3x3() @ Vector((box[0], 0, 0)))]
+        for k in ((0, box[1], 0), (0, 0, box[2])):
+            half = [x + abs(y) for x, y in zip(half, D(W.to_3x3() @ Vector(k)))]
+        n = max(1, round((v[15] + v[16]) / 2 * sum(w) / 2))
+        for i in range(n):
+            g['rows'] += [round(x, 4) for x in p + [x * INCH for x in half] + [sum(h) / 2 * INCH, rnd.uniform(*w) / 30, (i + rnd.random() * .8) / n, 1]]
+    if 'Smoke' in kinds:
+        kinds['Smoke']['color'][:3] = [.111, .139, .12]; kinds['Smoke']['color2'] = [.93, .79, 1.13]            # its two colours, the second as a share of the first
+    # the puffs that show in the wide lamp's light, under the arch of the roof
+    col = (man.get('columns') or [None])[0]; fog = mats.get('beam_fog03.mat')
+    if col and fog:
+        man['fog'] = tex(fog['diffuse'], 'diffuse'); g = kinds['Fog'] = {'name': 'Fog', 'tex': man['fog'], 'blend': 4, 'bird': False, 'puff': True, 'middle': [0, 0, 0], 'rows': [], 'color': [.22 * x for x in col['color']] + [1.0], 'color2': [1, 1, 1], 'tall': .7}
+        for i in range(6):
+            g['rows'] += [round(x, 4) for x in [col['pos'][0], 3.3, col['pos'][2] - 2] + [2.2, .5, 4.5] + [3.2, 34 + i, (i + rnd.random() * .8) / 6, 1]]
+    man['sky'] = [kinds[k] for k in sorted(kinds)]
 
 
 def _moves(hx, moves, M, folder, man):
@@ -838,7 +895,12 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log, b
                     q = where((p[0], p[1], p[2] - half))                                   # the card's middle, so half a girl down
                     seats.append((index[(g, crd)], q.x, q.y, q.z, rnd.uniform(-.2, .2), rnd.random() < .5, order.index(g), rnd.uniform(.94, 1.06), 0, *col))
         e = env.get('crowd.env'); L = [lit[n] for n in e['lights'] if n in lit] if e else []; share = VENUES[man['venue']].get('light', 1)
-        if watch:                                                      # their light is in their own colour already: two thirds from all around, the rest from above
+        lamp = VENUES[man['venue']].get('front')
+        if lamp:                                                       # lit by the stage: bright at the front, dark from behind and at the back of the room
+            way, on_, low, (near, far, least) = lamp; way = Vector(way).normalized()
+            seats = [s[:9] + tuple(x * (1 + (least - 1) * min(1, max(0, (s[3] - near) / (far - near)))) for x in s[9:]) for s in seats]
+            out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[low] * 3, ambientDark=[low] * 3, color=[round(x * on_, 4) for x in L[0]['color']], dark=[round(x * on_, 4) for x in L[0]['color']], dir=[round(x, 5) for x in way]))
+        elif watch:                                                      # their light is in their own colour already: two thirds from all around, the rest from above
             out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[round(x * .68, 4) for x in ref], ambientDark=[round(x * .68, 4) for x in ref], mood=VENUES[man['venue']].get('mood', 1),
                             color=[round(x * .64, 4) for x in ref], dark=[round(x * .64, 4) for x in ref], dir=[-.3, -.85, -.43]))
         else: out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[round(x, 4) for x in e['ambient']], ambientDark=[round(x, 4) for x in off['env'].get('crowd.env', e['ambient'])],

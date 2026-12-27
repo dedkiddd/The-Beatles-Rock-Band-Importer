@@ -88,7 +88,7 @@ Shader "TBRB/Set"
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
             {
-                float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float3 wpos : TEXCOORD1; float3 n : TEXCOORD2;
+                float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float3 wpos : TEXCOORD1; float3 n : TEXCOORD2; float flick : TEXCOORD8;
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
                 float4 t : TEXCOORD3;
             #endif
@@ -105,14 +105,14 @@ Shader "TBRB/Set"
                 if (P.w < -0.5) return;
                 float3 L = -D.xyz, col = C.rgb, to = P.xyz - p; float d = length(to);
                 if (P.w < 0.5 || (P.w > 1.5 && P.w < 2.5)) L = to / max(d, 1e-4);
-                if (P.w < 0.5 || P.w > 1.5) col *= saturate((C.w - d) / max(C.w - D.w, 0.0254));
+                if ((P.w < 0.5 || P.w > 1.5) && !(P.w > 2.5 && D.w >= C.w)) col *= saturate((C.w - d) / max(C.w - D.w, 0.0254));
                 if (P.w > 2.5)
                 {
                     float far = dot(-to, D.xyz); float r = max(lerp(_ProjX.w, _ProjY.w, far / C.w), 1e-3);
                     float2 uv = float2(dot(-to, _ProjX.xyz), dot(-to, _ProjY.xyz)) / r;
                     col *= pixel ? tex2Dlod(_ProjTex, float4(uv * 0.5 + 0.5, 0, 0)).rgb : 1.0;
                     col *= step(0.0, far) * step(max(abs(uv.x), abs(uv.y)), 1.0);
-                    L = to / max(d, 1e-4);
+                    if (D.w < C.w) L = to / max(d, 1e-4);      // one that doesn't fade shines the same way everywhere, like the sun (measured on the Cavern's amps)
                 }
                 TBRBLight(s, V, L, col, diff, spec, rim);
             }
@@ -150,6 +150,9 @@ Shader "TBRB/Set"
             #endif
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_Drift.xy * _Time.y); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
+                // a dying tube, on the game's own beat: on at these frames of 56, dark at those between
+                o.flick = 1;
+                if (_Drift.z > 0.5) { float ft = frac(_Time.y * 30 / 56) * 56; o.flick = max(max(1 - ft, saturate(min((ft - 7) / 3, 11 - ft))), max(saturate(min(ft - 11, 13 - ft)), max(saturate(min((ft - 13) / 17, 31 - ft)), max(saturate(min((ft - 31) / 5, (40 - ft) / 4)), saturate(min((ft - 40) / 10, (70 - ft) / 20)))))); }
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
                 o.t = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
             #endif
@@ -193,7 +196,7 @@ Shader "TBRB/Set"
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
             #endif
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
-                float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
+                float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * i.flick * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
             #if defined(_AIR)
                 if (_AirKind < 0.5) c.rgb = TBRBFilm(c.rgb + TBRBHaze(_WorldSpaceCameraPos, i.wpos));
                 else if (_AirKind < 1.5) return float4(TBRBFilmGlowOver(c.rgb, _Over), c.a);

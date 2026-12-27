@@ -1,11 +1,11 @@
 # Venues for VRChat worlds (Unity 2022, built-in pipeline)
 
-Work in progress: Ed Sullivan, Shea Stadium and the Apple rooftop. PC only.
+Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Club. PC only.
 
 **The idea.** The game never lights a set with every lamp in the room. Each group of objects names an Environ, and an Environ names a handful of lights. Importing all of them as Unity lights is slow (each one can draw everything it touches again) and looks wrong (every lamp hits everything). Here each material carries its own light list, and one shader does the game's sums in a single pass. The scene has no Unity lights, shadows or lightmaps.
 
-- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan', 'shea' or 'rooftop', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
-- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBSky`, `TBRBLook`, `TBRBCore.cginc`, `TBRBAir.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBWay.cs`, `TBRBButtons.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan` (or `shea`, `rooftop`). Then **TBRB > Worlds > Build ...**.
+- `tbrb_clip_importer/unity_world.py`: `export_world(root, 'sullivan', 'shea', 'rooftop' or 'cavern', folder)` writes `set.fbx`, `Textures/` and `manifest.json`. Meshes are merged per material, light list and room. The mesh's own vertex colours are kept: the stage floor's soft edge is in their alpha. Lamps are placed where the file aims them. Needs Milo Toolset, like the rest.
+- In Unity: everything in `unity/` whose name isn't about avatars (`TBRBSet`, `TBRBBeam`, `TBRBFlare`, `TBRBPeople`, `TBRBSky`, `TBRBLook`, `TBRBCore.cginc`, `TBRBAir.cginc`, `TBRBWorldBuilder.cs`, `TBRBShow.cs`, `TBRBButton.cs`, `TBRBWay.cs`, `TBRBPanel.png`) goes in `Assets/TBRB Worlds`, `unity/Editor/TBRBWorldShow.cs` in `Assets/TBRB Worlds/Editor`, the export in `Assets/TBRB Worlds/sullivan` (or `shea`, `rooftop`, `cavern`). Then **TBRB > Worlds > Build ...**.
 - Light positions are world positions in the materials. After moving, turning or scaling the set: **TBRB > Worlds > Refresh Lights**.
 - Avatars are lit by light probes filled with the game's own band and crowd light. A rebuild keeps the baked probes and writes the values into the asset. Don't use the `LightProbes.bakedProbes` setter there: after a second bake it crashes Unity 2022.3.22.
 
@@ -20,7 +20,12 @@ Work in progress: Ed Sullivan, Shea Stadium and the Apple rooftop. PC only.
 
 **Crowd.** The game's file holds a seat list, 8 low-poly girls and a card for every seat. Here a small flat camera films the 8 girls from 12 sides (one draw, 67k triangles), and each seat's card shows the side its viewer would see, in the seat's own colour. Within `_Near` metres (5) the card steps aside for the real girl in the same pose. Everything moves on the graphics card, from the game's bone animation stored in a texture (`TBRBPeople.shader`). The six cameramen work the same way, always real, on the game's 200-frame loop.
 
-**Switches** (`TBRBShow.cs`, UdonSharp): stage lights (the game's BRIGHT and SILHOUETTE presets) and crowd mood are synced for everyone. The film look and the close-up girls are local. They're shader globals (`_UdonTBRBDark`, `_UdonTBRBMood`, `_UdonTBRBFlat`), so changes cost nothing.
+**The control panel** (`TBRBShow.cs`, UdonSharp). Two rows, and every button shows what it's set to. Buttons with nothing to do in a venue are left out.
+
+- *For everyone* (synced): stage lights (the game's BRIGHT and SILHOUETTE presets, Sullivan only), the crowd's mood (the rooftop has Clap instead), and stage gear: the amps, mics and stands can be put away, so people can bring their own.
+- *Just for you*: the crowd on or off, close-ups in 3D or as cards, the film look, and smoke (smoke, haze and beams). A hidden crowd isn't drawn or filmed at all. Shea's painted stands stay, because they're part of the set.
+- Lights, mood, close-ups, film colours and haze are shader globals (`_UdonTBRBDark`, `_UdonTBRBMood`, `_UdonTBRBFlat`, `_UdonTBRBPlain`, `_UdonTBRBClear`), the rest are objects switched off.
+- `tools/make_panel.py` draws the picture. **TBRB > Worlds > Update The Buttons** swaps the panel in the open scene and touches nothing else.
 
 **Film looks.** The game's colour matrix for the venue, colour or black and white, as one full-screen draw that exists only while it's on (`TBRBLook.shader`). It isn't Unity's post-processing: the empty layer alone took 2 ms on an RX 550, and HDR 16 ms at 1440p. Nothing here needs HDR.
 
@@ -50,4 +55,16 @@ Work in progress: Ed Sullivan, Shea Stadium and the Apple rooftop. PC only.
 - *Crowd*: 335 filmed cards on the roofs and in the street, men and women. They stand and watch. The crowd button makes them clap for 15 seconds (`claps` on `TBRBShow`), for the end of a song.
 - *Ways* (`TBRBWay.cs`): there are no walls round the roof. Jumping off the front lands you in the street. The back yards and the net bring you back up.
 
-Not done: the game's bloom, film grain and smoke; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
+**Cavern.** Compared with 19 screenshots, from solved cameras (most fit to under a pixel).
+
+- *A lamp can borrow another lamp's colour.* A Light names a colour owner in its chunk. The colour saved in the light itself is then just a leftover.
+- *Its projected lamps don't fade, and shine the same way everywhere*, like the sun: use the lamp's direction, not the line to the lamp. That's what makes the tall Vox white. In the shader this goes with "starts to fade" being as far as the range (`beam_full`).
+- *Meshes with "shadow" in the name can be real.* `stage_area_backwall_shadow` gives the back wall its round, dark edge. They're kept when their material has a picture.
+- *The stage floor's lamp* is about twice as wide and half as bright as its numbers say. Measured, not understood (`cones`).
+- *Smoke, dust and fog* are cards the shader moves by itself, as many as the file keeps alive (`_PUFF` in `TBRBSky.shader`). Each fades out before you're inside it. The beams have the game's fog picture drifting through them.
+- *The wide lamp's haze* is a column like Shea's, 5 times weaker and half as long.
+- *Crowd*: 165 people. The game turns their lamps round with the camera: faces from the stage, shapes from the back. One light from the stage does both.
+- *The dying tube* on the stairs keeps the game's beat (56 frames).
+- The stairs are the way in. A slope stands in for the steps, and another leads up to the stage.
+
+Not done: the game's bloom and film grain; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.

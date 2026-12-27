@@ -17,7 +17,7 @@ public static class TBRBWorldShow
         // the switches' numbers outlive Play mode, and would leave the lights off in the editor
         EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredEditMode) Reset(); };
     }
-    public static void Reset() { foreach (var n in new[] { "_UdonTBRBDark", "_UdonTBRBMood", "_UdonTBRBFlat", "_UdonTBRBPlain" }) Shader.SetGlobalFloat(n, 0); }
+    public static void Reset() { foreach (var n in new[] { "_UdonTBRBDark", "_UdonTBRBMood", "_UdonTBRBFlat", "_UdonTBRBPlain", "_UdonTBRBClear" }) Shader.SetGlobalFloat(n, 0); }
 
     /// UdonSharp needs a program asset beside each script. True when both were already there and compiled
     public static bool Programs()
@@ -48,6 +48,68 @@ public static class TBRBWorldShow
         Way(home, "Hut door", new Vector3(5.1f, 1, -4.45f), new Vector3(.5f, 2.2f, .9f), inside.transform, "Down to Apple", true);
     }
 
+    [MenuItem("TBRB/Worlds/Update The Buttons (in this scene)")]
+    static void MenuPanel() { TBRBWorldBuilder.log.Length = 0; Update(); Debug.Log(TBRBWorldBuilder.log); }
+
+    /// Swaps just the switches of the open scene for the newest ones, where they are. Nothing else is touched
+    public static bool Update()
+    {
+        Programs(); var old = Object.FindObjectOfType<TBRBShow>(true); if (!old) { TBRBWorldBuilder.Log("no switches in this scene"); return false; }
+        var root = old.transform.parent; if (!root || !root.name.EndsWith(" set")) { TBRBWorldBuilder.Log("the switches aren't in their set any more"); return false; }
+        UdonSharpEditorUtility.CopyUdonToProxy(old); string dir = TBRBWorldBuilder.Home + "/" + root.name.Substring(0, root.name.Length - 4); var at = new Pose(old.transform.localPosition, old.transform.localRotation); var looks = old.looks; var film = old.film; if (film && old.filmPicture) film.targetTexture = old.filmPicture;
+        Object.DestroyImmediate(old.gameObject); int n = Panel(dir, TBRBWorldBuilder.Read(dir), root, at, looks, film); UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
+        TBRBWorldBuilder.Log(root.name + ": " + n + " switches"); return true;
+    }
+
+    // what stands on a stage for the band, by the names of the game's materials
+    static readonly string[] Gear = { "ac_", "amp_", "vox", "VoxContinental", "gibson62", "guitar_stand", "music_stand", "mic_", "neumann", "chords", "roadcase", "road_case" };
+    struct Kind { public string name, press; public int first, states, now; public System.Func<TBRBShow, GameObject[], int> faces; public System.Action<TBRBShow, TBRBButton> button; }
+
+    // The panel: a row for everybody, a row just for you. Each button shows what it's set to. Buttons with nothing to do here are left out
+    static int Panel(string dir, TBRBWorldBuilder.Manifest man, Transform root, Pose at, GameObject[] looks, Camera film)
+    {
+        const string Pic = TBRBWorldBuilder.Home + "/TBRBPanel.png"; var ti = (TextureImporter)AssetImporter.GetAtPath(Pic); ti.sRGBTexture = false; ti.mipmapEnabled = true; ti.anisoLevel = 8; ti.maxTextureSize = 2048; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.CompressedHQ; if (AssetDatabase.WriteImportSettingsIfDirty(Pic)) ti.SaveAndReimport();
+        var mat = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/Panel.mat", "TBRB/Set"); mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(Pic)); mat.SetFloat("_Lit", 0); mat.DisableKeyword("_LIT"); mat.SetFloat("_Cull", 0);
+        var desk = new GameObject("Switches").transform; desk.SetParent(root, false); desk.localPosition = at.position; desk.localRotation = at.rotation; desk.localScale = Vector3.one * (man.venue == "rooftop" || man.venue == "cavern" ? .62f : 1.2f);
+        var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); bool people = man.crowds != null && man.crowds.Length > 0, baked = man.filmed;
+        show.looks = looks; show.film = film; show.filmPicture = film ? film.targetTexture : null; show.lookNames = new[] { "colour film", "black and white TV" }; show.inMaterials = baked; show.look = baked ? 0 : looks.Length;
+        if (people) show.mood = Mathf.RoundToInt(man.crowds[0].mood); if (man.venue == "rooftop") show.claps = 15;
+        var all = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.sharedMaterial).ToArray();
+        show.people = all.Where(r => r.sharedMaterial.shader.name == "TBRB/People").Select(r => r.gameObject).ToArray();
+        show.props = all.Where(r => r.sharedMaterial.shader.name == "TBRB/Set" && r.transform.parent && !r.transform.parent.name.Contains("room") && !r.transform.parent.name.Contains("shop") && Gear.Any(r.name.StartsWith)).Select(r => r.gameObject).ToArray();
+        show.smoke = all.Where(r => r.sharedMaterial.shader.name == "TBRB/Beam" || r.sharedMaterial.IsKeywordEnabled("_PUFF")).Select(r => r.gameObject).ToArray();
+        bool dark = man.materials.Any(m => m.lights.Any(l => !l.dark.SequenceEqual(l.color)));      // Shea has only the one lighting
+        var shared = new List<Kind>(); var mine = new List<Kind>();
+        if (dark) shared.Add(new Kind { name = "Lights", press = "NextLights", first = 0, states = 2, now = show.lights, button = (s, b) => s.lightsButton = b, faces = (s, f) => { s.lightsFaces = f; return 0; } });
+        if (people) shared.Add(new Kind { name = "Mood", press = "NextMood", first = show.claps > 0 ? 5 : 2, states = show.claps > 0 ? 2 : 3, now = show.mood, button = (s, b) => s.moodButton = b, faces = (s, f) => { s.moodFaces = f; return 0; } });
+        if (show.props.Length > 0) shared.Add(new Kind { name = "Gear", press = "NextGear", first = 7, states = 2, button = (s, b) => s.gearButton = b, faces = (s, f) => { s.gearFaces = f; return 0; } });
+        if (show.people.Length > 0) mine.Add(new Kind { name = "Crowd", press = "NextCrowd", first = 9, states = 2, button = (s, b) => s.crowdButton = b, faces = (s, f) => { s.crowdFaces = f; return 0; } });
+        if (people) mine.Add(new Kind { name = "Close", press = "NextClose", first = 11, states = 2, button = (s, b) => s.closeButton = b, faces = (s, f) => { s.closeFaces = f; return 0; } });
+        if (baked || looks.Length > 0) mine.Add(new Kind { name = "Look", press = "NextLook", first = !baked && looks.Length == 2 ? 15 : 13, states = !baked && looks.Length == 2 ? 3 : 2, now = show.look, button = (s, b) => s.lookButton = b, faces = (s, f) => { s.lookFaces = f; return 0; } });
+        if (man.venue != "rooftop" && (show.smoke.Length > 0 || man.columns != null && man.columns.Length > 0)) mine.Add(new Kind { name = "Smoke", press = "NextSmoke", first = 18, states = 2, button = (s, b) => s.smokeButton = b, faces = (s, f) => { s.smokeFaces = f; return 0; } });
+        float wide = Mathf.Max(shared.Count, mine.Count) * .42f;
+        Quad(dir, desk, "Panel board", 22, new Vector3(0, 0, .012f), wide + .06f, .66f, 1, mat); int made = 0;
+        foreach (var row in new[] { shared, mine })
+        {
+            float y = row == shared ? .165f : -.165f; if (row.Count == 0) continue; Quad(dir, desk, row == shared ? "Panel everyone" : "Panel you", row == shared ? 20 : 21, new Vector3(0, y + .118f, 0), .4f, .06f, .3f, mat);
+            for (int i = 0; i < row.Count; i++)
+            {
+                var k = row[i]; var g = new GameObject("Button " + k.name); g.transform.SetParent(desk, false); g.transform.localPosition = new Vector3((i - (row.Count - 1) * .5f) * .42f, y - .02f, 0);
+                var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
+                var faces = Enumerable.Range(0, k.states).Select(n => Quad(dir, g.transform, "Panel " + (k.first + n), k.first + n, Vector3.zero, .4f, .2f, 1, mat)).ToArray(); for (int n = 0; n < faces.Length; n++) faces[n].SetActive(n == k.now);
+                var b = g.AddUdonSharpComponent<TBRBButton>(); b.show = show; b.press = k.press; UdonSharpEditorUtility.CopyProxyToUdon(b); k.button(show, b); k.faces(show, faces); made++;
+            }
+        }
+        UdonSharpEditorUtility.CopyProxyToUdon(show); return made;
+    }
+    // one cell of the picture. share = how much of its height, from the middle
+    static GameObject Quad(string dir, Transform home, string name, int cell, Vector3 at, float w, float h, float share, Material mat)
+    {
+        float x = cell % 4 * .25f, y = 1 - (cell / 4 + 1) * .125f, e = .001f, cut = .125f * (1 - share) / 2; w /= 2; h /= 2;
+        var g = TBRBWorldBuilder.Put(dir, home, name, new List<Vector3> { new Vector3(-w, -h, 0), new Vector3(w, -h, 0), new Vector3(-w, h, 0), new Vector3(w, h, 0) }, new List<Vector2> { new Vector2(x + e, y + cut + e), new Vector2(x + .25f - e, y + cut + e), new Vector2(x + e, y + .125f - cut - e), new Vector2(x + .25f - e, y + .125f - cut - e) },
+            new List<int> { 0, 2, 1, 1, 2, 3 }, null, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), mat); g.transform.localPosition = at; return g;
+    }
+
     static void Add(TBRBWorldBuilder.Built b)
     {
         // players take their view distance from this camera. VRChat's thumbnail tool leaves it drawing into the thumbnail
@@ -61,23 +123,10 @@ public static class TBRBWorldShow
 
         // ---- the switches
         if (!Programs()) TBRBWorldBuilder.Log("first time here: Unity is still compiling the switches. If some are missing, build once more");
-        var desk = new GameObject("Switches").transform; desk.SetParent(b.root, false); desk.localPosition = b.switches.HasValue ? b.switches.Value.position : TBRBWorldBuilder.For(b.man.venue).switches; desk.localRotation = b.switches.HasValue ? b.switches.Value.rotation : Quaternion.Euler(0, b.man.venue == "rooftop" ? 90 : -90, 0); desk.localScale = Vector3.one * (b.man.venue == "rooftop" ? .62f : 1.5f);        // beside the hut's door, small, where the band sees them
-        var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); show.looks = b.looks; if (b.man.crowds != null && b.man.crowds.Length > 0) show.mood = Mathf.RoundToInt(b.man.crowds[0].mood); if (b.man.venue == "rooftop") show.claps = 15; bool baked = b.man.filmed; show.inMaterials = baked; show.look = baked ? 0 : b.looks.Length; show.lookNames = new[] { "colour film", "black and white TV" }; show.film = b.film; show.filmPicture = b.film ? b.film.targetTexture : null;
-        var pic = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/Buttons.mat", "TBRB/Set"); pic.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(TBRBWorldBuilder.Home + "/TBRBButtons.png")); pic.SetFloat("_Lit", 0); pic.DisableKeyword("_LIT"); pic.SetFloat("_Cull", 0);
-        var press = new[] { "NextLights", "NextMood", "NextLook", "NextClose" }; var made = new TBRBButton[4];
-        bool dark = b.man.materials.Any(m => m.lights.Any(l => !l.dark.SequenceEqual(l.color)));      // Shea has only the one lighting
-        for (int i = 0; i < 4; i++)
-        {
-            if (i == 0 && !dark || i != 2 && (b.man.crowds == null || b.man.crowds.Length == 0)) continue;             // no crowd, no crowd buttons
-            float x = dark ? (i % 2 - .5f) * .44f : (i - 2) * .44f, y = dark ? (.5f - i / 2) * .24f : 0; var v = new List<Vector3> { new Vector3(-.2f, -.1f, 0), new Vector3(.2f, -.1f, 0), new Vector3(-.2f, .1f, 0), new Vector3(.2f, .1f, 0) }; float top = 1 - i * .25f;
-            var uv = new List<Vector2> { new Vector2(0, top - .25f), new Vector2(1, top - .25f), new Vector2(0, top), new Vector2(1, top) };
-            var g = TBRBWorldBuilder.Put(b.dir, desk, "Button " + press[i].Substring(4), v, uv, new List<int> { 0, 2, 1, 1, 2, 3 }, null, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), pic); g.transform.localPosition = new Vector3(x, y, 0);
-            var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
-            made[i] = g.AddUdonSharpComponent<TBRBButton>(); made[i].show = show; made[i].press = press[i]; UdonSharpEditorUtility.CopyProxyToUdon(made[i]);
-        }
-        show.lightsButton = made[0]; show.moodButton = made[1]; show.lookButton = made[2]; show.closeButton = made[3]; UdonSharpEditorUtility.CopyProxyToUdon(show);
+        var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(0, v_.face, 0));
+        int made = Panel(b.dir, b.man, b.root, at, b.looks, b.film);
         if (b.man.venue == "rooftop") Ways(b);
-        TBRBWorldBuilder.Log(made.Count(m => m) + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
+        TBRBWorldBuilder.Log(made + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
     }
 }
 #endif

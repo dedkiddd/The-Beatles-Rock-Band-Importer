@@ -30,18 +30,19 @@ public static class TBRBWorldBuilder
     [Serializable] public class Curve { public string name; public float[] at; }
     [Serializable] public class Flare { public float[] pos, size, color; public string tex; }
     [Serializable] public class Column { public string name; public float[] pos, dir, color; public float length, width, widens; }
-    [Serializable] public class Sky { public string name, tex; public bool bird; public int blend; public float[] color, middle, rows; }
-    [Serializable] public class Manifest { public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
+    [Serializable] public class Sky { public string name, tex; public bool bird, puff; public float tall; public float[] color2; public int blend; public float[] color, middle, rows; }
+    [Serializable] public class Manifest { public bool measured; public string fog; public Sky[] sky; public string cube2; public int cube2Size, cube2Mips; public Curve[] slides; public int slideFrames, moveWidth, moveFrames; public float slideSeconds; public Flare[] flares; public float[] flashes; public string flashTex; public Column[] columns; public bool filmed; public Crowd[] crowds; public Look[] looks; public int cubeSize, cubeMips; public string cube, venue, lensTex, lensTex01; public GMat[] materials; public Part[] parts; public Lamp[] lamps; public Person[] people; public Setup[] setups; }
 
     public const string Home = "Assets/TBRB Worlds";
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
     public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public Pose? switches; public GameObject world; public List<Renderer> real = new List<Renderer>(); public List<Vector3> crew = new List<Vector3>(); }
     // what's different about each venue: where players arrive, where the switches go, and the picture the camera starts with
-    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams; public Vector3 switches; }
+    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams, turn = 180, face = -90; public bool smoky; public Vector3 switches; }
     public static Venue For(string venue)
     {
         if (venue == "shea") return new Venue { spawn = new Vector3(0, -1.55f, 24), eye = new Vector3(0, .1f, 28), eyeTurn = -4, switches = Defaults[2], beams = 2.65f };
-        if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3] };
+        if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .68f, smoky = true };
+        if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3], face = 90 };
         return new Venue { spawn = new Vector3(0, .05f, 8.2f), eye = new Vector3(0, 1.6f, 9.5f), eyeTurn = 3, switches = Defaults[0] };
     }
     public static Action<Built> After; static Built built;
@@ -59,6 +60,9 @@ public static class TBRBWorldBuilder
 
     [MenuItem("TBRB/Worlds/Build Rooftop")]
     static void MenuRoof() { if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) { Build("rooftop"); Debug.Log(log); } }
+
+    [MenuItem("TBRB/Worlds/Build Cavern Club")]
+    static void MenuCavern() { if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) { Build("cavern"); Debug.Log(log); } }
 
     [MenuItem("TBRB/Worlds/Refresh Lights (after moving the set)")]
     static void Refresh()
@@ -111,7 +115,7 @@ public static class TBRBWorldBuilder
             Material m; if (!mats.TryGetValue(mn, out m)) { Log("MISSING material " + mn); continue; }
             r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             var g_ = man.materials.First(x => x.name == mn); GameObjectUtility.SetStaticEditorFlags(r.gameObject, g_.moves || g_.back ? 0 : StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.OccluderStatic);
-            if (!g_.moves && !g_.back && !g_.slides && !NotSolid.Any(mn.StartsWith)) r.gameObject.AddComponent<MeshCollider>();       // everything but cables on the floor and painted people
+            if (!g_.moves && !g_.back && !g_.slides && !NotSolid.Any(mn.StartsWith) && !(venue == "cavern" && mn.StartsWith("stairs_"))) r.gameObject.AddComponent<MeshCollider>();       // everything but cables on the floor and painted people
         }
         UnityEngine.Object.DestroyImmediate(set);
         foreach (var hidden in new[] { "Control room", "TV shop", "Hallway", "Street", "Intro" }) { Transform t; if (rooms.TryGetValue(hidden, out t)) t.gameObject.SetActive(false); }    // the rooms only the intro uses
@@ -126,7 +130,7 @@ public static class TBRBWorldBuilder
         var had = scene.GetRootGameObjects().FirstOrDefault(g => g.GetComponentsInChildren<Component>(true).Any(c => c && c.GetType().Name == "VRCSceneDescriptor"));
         var world = AssetDatabase.FindAssets("VRCWorld t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/VRCWorld.prefab"));
         if (had) built.world = had;
-        else if (world != null) { built.world = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); built.world.transform.SetPositionAndRotation(V_.spawn, Quaternion.Euler(0, 180, 0)); }
+        else if (world != null) { built.world = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(world)); built.world.transform.SetPositionAndRotation(V_.spawn, Quaternion.Euler(0, V_.turn, 0)); }
         else Log("VRChat's VRCWorld prefab wasn't found: add it by hand");
         var cam = scene.GetRootGameObjects().Where(g => g.CompareTag("MainCamera")).Select(g => g.GetComponent<Camera>()).FirstOrDefault(c => c);
         if (!cam) { cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.transform.position = V_.eye; cam.transform.rotation = Quaternion.Euler(V_.eyeTurn, 180, 0); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.fieldOfView = 60; }
@@ -188,9 +192,11 @@ public static class TBRBWorldBuilder
     }
     static Texture2D Tex(string dir, string f) { return string.IsNullOrEmpty(f) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Textures/" + f); }
 
+    // built with the rules measured on the rooftop. Sullivan and Shea came before them, and stay as they were approved
+    static bool Exact(Manifest man) { return man.measured || !string.IsNullOrEmpty(man.cube2); }
     static void Cube(string dir, Manifest man)
     {
-        bool asShown = !string.IsNullOrEmpty(man.cube2); Cube(dir, "reflection", man.cube, man.cubeSize, man.cubeMips, asShown); Cube(dir, "reflection_props", man.cube2, man.cube2Size, man.cube2Mips, asShown);
+        bool asShown = Exact(man); Cube(dir, "reflection", man.cube, man.cubeSize, man.cubeMips, asShown); Cube(dir, "reflection_props", man.cube2, man.cube2Size, man.cube2Mips, asShown);
     }
     static void Cube(string dir, string name, string file, int size, int mips, bool asShown)     // asShown: kept as display colours, see Mirror in TBRBSet
     {
@@ -215,11 +221,11 @@ public static class TBRBWorldBuilder
         m.SetTexture("_BumpMap", Tex(dir, g.normal)); m.SetTexture("_SpecMap", Tex(dir, g.specularMap)); m.SetTexture("_GlowMap", Tex(dir, g.emissive));
         // colours are display colours: as vectors, so Unity doesn't convert them
         On(m, "_Reflect", "_REFLECT", g.reflects); m.SetTexture("_Cube", g.reflects ? AssetDatabase.LoadAssetAtPath<Cubemap>(dir + "/Textures/" + (g.propCube ? "reflection_props" : "reflection") + ".asset") : null);
-        if (!string.IsNullOrEmpty(built.man.cube2)) { m.SetFloat("_CornerReflect", 1); m.SetFloat("_ReflectAmount", 1); }     // exactly the game's, now that the ambient light arrives whole
-        m.SetVector("_Drift", new Vector4(g.drift, 0, 0, 0)); m.SetFloat("_Over", g.order > 1 && g.order < 8 ? g.blend == 4 ? .72f : .55f : 0);
+        if (Exact(built.man)) { m.SetFloat("_CornerReflect", 1); m.SetFloat("_ReflectAmount", 1); }     // exactly the game's, now that the ambient light arrives whole
+        m.SetVector("_Drift", new Vector4(g.drift, 0, g.game != null && g.game.Any(x => x.Contains("bulb_flicker")) ? 1 : 0, 0)); m.SetFloat("_Over", g.order > 1 && g.order < 8 ? g.blend == 4 ? .72f : .55f : 0);
         // ...which only works for the ones the shader calls vectors: Unity converts its three Colors all the same, so they go in the other way round.
         // Shea and Sullivan were made without this and approved. Checked on Shea against the game: its stage floor is right as it is, and a third too bright with it. Leave them
-        bool true_ = !string.IsNullOrEmpty(built.man.cube2); Func<float[], Vector4> D3 = c => true_ ? (Vector4)((Color)C(c)).gamma : (Vector4)C(c);
+        bool true_ = Exact(built.man); Func<float[], Vector4> D3 = c => true_ ? (Vector4)((Color)C(c)).gamma : (Vector4)C(c);
         m.SetVector("_AmbientDark", C(g.ambientDark)); m.SetVector("_Shine", D3(g.specular)); m.SetVector("_Rim", D3(g.rim)); m.SetVector("_Ambient", D3(g.ambient));
         m.SetFloat("_Power", g.power); m.SetFloat("_RimPower", g.rimPower); m.SetFloat("_RimAlways", g.rimAlways ? 1 : 0); m.SetFloat("_DeNormal", g.deNormal);
         On(m, "_Lit", "_LIT", g.lit); On(m, "_Pixel", "_PIXEL", g.perPixel); On(m, "_Bump", "_BUMP", !string.IsNullOrEmpty(g.normal));
@@ -240,7 +246,7 @@ public static class TBRBWorldBuilder
     static void Air(string dir, Sky s, Transform parent)
     {
         var m = Asset(dir + "/Materials/" + s.name + ".mat", "TBRB/Sky"); m.SetTexture("_MainTex", Tex(dir, s.tex)); m.SetVector("_Tint", new Vector4(s.color[0], s.color[1], s.color[2], s.color[3])); m.SetVector("_Middle", V(s.middle));
-        On(m, "_Bird", "_BIRD", s.bird); m.SetFloat("_Dst", (float)(s.blend == 4 ? BlendMode.One : BlendMode.OneMinusSrcAlpha)); m.renderQueue = s.bird ? (int)RenderQueue.Transparent : (int)RenderQueue.Background + 9; InAir(m, built.man, parent.localToWorldMatrix);
+        On(m, "_Bird", "_BIRD", s.bird); On(m, "_Puff", "_PUFF", s.puff); if (s.puff) { m.SetVector("_Tint2", V(s.color2)); m.SetFloat("_Tall", s.tall); } m.SetFloat("_Dst", (float)(s.blend == 4 ? BlendMode.One : BlendMode.OneMinusSrcAlpha)); m.renderQueue = s.bird || s.puff ? (int)RenderQueue.Transparent : (int)RenderQueue.Background + 9; InAir(m, built.man, parent.localToWorldMatrix);
         var v = new List<Vector3>(); var w = new List<Vector3>(); var u = new List<Vector2>(); var l = new List<Vector4>(); var t = new List<int>();
         for (int i = 0; i + 9 < s.rows.Length; i += 10) for (int k = 0; k < 4; k++)
         {
@@ -295,7 +301,7 @@ public static class TBRBWorldBuilder
             }
         }
         if (bv.Count == 0) return; var beam = Asset(dir + "/Materials/beams.mat", "TBRB/Beam"); InAir(beam, man, stage.localToWorldMatrix);
-        if (venue.beams > 0) { beam.SetVector("_Tint", new Vector4(1, 1, 1, venue.beams)); beam.SetFloat("_Measured", 1); }
+        if (venue.beams > 0) { beam.SetVector("_Tint", new Vector4(1, 1, 1, venue.beams)); beam.SetFloat("_Measured", venue.smoky ? 2 : 1); if (venue.smoky) beam.SetTexture("_Fog", Tex(dir, man.fog)); }
         Put(dir, stage, "beams", bv, bu, bt, bn, bc.ToArray(), beam);
     }
 
@@ -329,7 +335,7 @@ public static class TBRBWorldBuilder
     }
 
     // where the switches have been put by default: now on the wall at the side of the stage, out of the picture
-    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f) };
+    public static readonly Vector3[] Defaults = { new Vector3(-13.6f, 1.45f, 6.5f), new Vector3(-3.2f, 1.15f, 8.6f), new Vector3(6.12f, -.6f, -10.5f), new Vector3(4.6f, 1.45f, -3.41f), new Vector3(5.1f, 1.35f, -2.87f), new Vector3(-1.4f, .4f, 6.3f), new Vector3(6.4f, .42f, 11.78f) };
 
     // What the set's own thin meshes can't do for players: walls you can't slip through, a firm floor under the stage, solid
     // cameramen, and slopes up from the seats and onto the riser (the game never needed steps). All invisible.
@@ -343,6 +349,7 @@ public static class TBRBWorldBuilder
         var no = Vector3.zero; foreach (var p in built.crew) { var g = new GameObject(man.venue == "shea" ? "Policeman" : "Cameraman"); g.transform.SetParent(home, false); g.transform.localPosition = p + Vector3.up * .9f; var c = g.AddComponent<CapsuleCollider>(); c.height = 1.8f; c.radius = .25f; g.isStatic = true; }
         if (man.venue == "shea") { Stadium(box, home); return; }
         if (man.venue == "rooftop") { Roofs(box, home); return; }
+        if (man.venue == "cavern") { Cellar(box, home); return; }
         if (man.venue != "sullivan") return;
         foreach (int s in new[] { -1, 1 })
         {
@@ -359,6 +366,19 @@ public static class TBRBWorldBuilder
         }
         box("Behind the stage", new Vector3(-14.7f, -2, -8), new Vector3(14.7f, 14, -7), no); box("Back of the hall", new Vector3(-22, -2, 37.8f), new Vector3(22, 14, 38.8f), no);
         box("Stage floor", new Vector3(-13.6f, -.8f, -7), new Vector3(13.6f, -.03f, 8.4f), no); box("Hall floor", new Vector3(-22, -1.9f, 8.5f), new Vector3(22, -.95f, 38.8f), no);
+    }
+
+    // The Cavern: a floor under the crowd and the arches, the stairs as a slope, and an invisible ramp onto the stage at its side
+    static void Cellar(Action<string, Vector3, Vector3, Vector3> box, Transform home)
+    {
+        Vector3 no = Vector3.zero; const float F = -1.07f; box("Cellar floor", new Vector3(-4.2f, F - .6f, 1.4f), new Vector3(8.3f, F - .01f, 20.4f), no); box("Stage", new Vector3(-1, F, -4.1f), new Vector3(5, -.02f, 1.5f), no);
+        box("Behind the back wall", new Vector3(-4.2f, F, 20.07f), new Vector3(8.3f, 5, 20.6f), no); box("Behind the stage", new Vector3(-4.2f, F, -4.6f), new Vector3(8.3f, 5, -4.03f), no);
+        Action<string, Vector3, Vector3, float> slope = (name, a, b, wide) =>
+        {
+            var d = b - a; float len = d.magnitude; const float thick = .3f; var q = Quaternion.LookRotation(d); var mid = (a + b) / 2 - q * Vector3.up * thick / 2; var half = new Vector3(wide, thick, len) / 2; box(name, mid - half, mid + half, q.eulerAngles);
+        };
+        slope("Stairs", new Vector3(8, F, 13.2f), new Vector3(18.35f, 5.16f, 13.2f), 1.9f); box("Top of the stairs", new Vector3(18.2f, 4.7f, 12), new Vector3(20.2f, 5.16f, 14.4f), no); box("Way out", new Vector3(18.95f, 5, 12), new Vector3(19.4f, 8.5f, 14.4f), no);
+        slope("Way up to the stage", new Vector3(4.35f, F, 4), new Vector3(4.35f, 0, 1.45f), 1.1f);
     }
 
     // Rooftop: nothing stops anybody jumping off. The front lands you on the street, where the front door is; the yards
@@ -515,6 +535,11 @@ public static class TBRBWorldBuilder
             for (float z = -12; z <= 5; z += 3.4f) for (float x = -16; x <= 20.1f; x += 4) foreach (float y in new[] { .3f, 1.8f, 4.5f }) at.Add(new Vector3(x, y, z));
             for (float x = -44; x <= 60.1f; x += 13) foreach (float z in new[] { 6f, 12, 18 }) foreach (float y in new[] { Road + .3f, Road + 3, Road + 14 }) at.Add(new Vector3(x, y, z));
         }
+        else if (man.venue == "cavern")
+        {
+            for (float z = -3.4f; z <= 20; z += 2.9f) for (float x = -3.4f; x <= 7.5f; x += 2.7f) foreach (float y in new[] { -.9f, .7f, 2.6f }) at.Add(new Vector3(x, y, z));
+            for (float x = 9; x <= 18.7f; x += 3.2f) foreach (float z in new[] { 12.5f, 13.9f }) foreach (float y in new[] { .3f, 2 }) at.Add(new Vector3(x, -1.07f + (x - 8) * .602f + y, z));
+        }
         else for (float z = -7.5f; z <= 44; z += z < 13 ? 2.5f : 6) for (float x = -12; x <= 12.1f; x += 3) foreach (float y in new[] { -.8f, 1f, 2.5f, 6f }) at.Add(new Vector3(x, y, z));
         g.probePositions = at.ToArray();
         // A set that was baked before keeps its probes. The values are written into the asset as data: the LightProbes.bakedProbes
@@ -540,7 +565,7 @@ public static class TBRBWorldBuilder
         Func<Vector3, Vector3Int> near = p => Vector3Int.RoundToInt(p * 20); var ours = new HashSet<Vector3Int>(at.Select(near)); int set = 0;
         for (int i = 0; i < vals.arraySize; i++)
         {
-            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = man.venue == "rooftop" ? 0 : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
+            var q = root.InverseTransformPoint(where.GetArrayElementAtIndex(i).vector3Value); if (!ours.Contains(near(q))) continue; set++; float t = man.venue == "rooftop" ? 0 : man.venue == "cavern" ? Mathf.InverseLerp(1.5f, 5, q.z) : shea ? Mathf.InverseLerp(6, 14, new Vector2(q.x, q.z + 11).magnitude) : Mathf.InverseLerp(9, 14, q.z); var v = band * (1 - t) + seats * t; var e = vals.GetArrayElementAtIndex(i); var end = e.GetEndProperty(); int k = 0;
             while (e.Next(true) && !SerializedProperty.EqualContents(e, end) && k < 27) if (e.propertyType == SerializedPropertyType.Float) { e.floatValue = v[k / 9, k % 9]; k++; }
             if (k != 27) { Log("PROBLEM: light probe data isn't laid out as expected (" + k + ")"); return; }
         }

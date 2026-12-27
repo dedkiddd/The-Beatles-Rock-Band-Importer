@@ -5,7 +5,7 @@
 
 // up to three columns of lit haze: where the lamp hangs and how wide it starts, which way it shines and how fast it widens, colour and length
 float4 _ColP0, _ColD0, _ColC0, _ColP1, _ColD1, _ColC1, _ColP2, _ColD2, _ColC2;
-float4 _GradeMul, _GradeAdd, _GradeMix; float _UdonTBRBPlain;
+float4 _GradeMul, _GradeAdd, _GradeMix; float _UdonTBRBPlain, _UdonTBRBClear;
 
 float TBRBErf(float x) { float a = x * x; return sign(x) * sqrt(1 - exp(-a * (1.2732 + 0.14 * a) / (1 + 0.14 * a))); }
 
@@ -21,7 +21,7 @@ float3 TBRBColumn(float3 eye, float3 way, float far, float4 P, float4 D, float4 
 }
 float3 TBRBHaze(float3 eye, float3 p)
 {
-    if (_ColC0.w + _ColC1.w + _ColC2.w < 4) return 0;                    // no beams here
+    if (_ColC0.w + _ColC1.w + _ColC2.w < 4 || _UdonTBRBClear > 0.5) return 0;                    // no beams here, or switched off
     float3 way = p - eye; float far = max(length(way), 0.001); way /= far;
     return TBRBColumn(eye, way, far, _ColP0, _ColD0, _ColC0) + TBRBColumn(eye, way, far, _ColP1, _ColD1, _ColC1) + TBRBColumn(eye, way, far, _ColP2, _ColD2, _ColC2);
 }
