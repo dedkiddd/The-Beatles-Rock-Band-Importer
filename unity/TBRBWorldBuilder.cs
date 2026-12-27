@@ -470,7 +470,7 @@ public static class TBRBWorldBuilder
         room(walls, new Vector3(BackX, F, Z0), z * (Z1 - Z0), y * high, W); room(walls, new Vector3(BackX, F, Z1), x * deep, y * high, W); room(walls, new Vector3(BackDoorX, F, Z0), -x * deep, y * high, W);
         paint = new Vector3(.8f, .78f, .7f); room(walls, new Vector3(BackX, C, Z1), x * deep, -z * (Z1 - Z0), W); paint = Vector3.one * .84f; room(floor, new Vector3(BackX, F, Z0), x * deep, z * (Z1 - Z0), .546f);
         // the way through: its floor, sides and top, with a wooden frame on both sides
-        float thick = X - BackDoorX; face(floor, new Vector3(BackDoorX, F, WayA), x * thick, z * (WayB - WayA), .546f, false);
+        float thick = X - BackDoorX; face(floor, new Vector3(BackDoorX - .01f, F + .002f, WayA), x * (thick + .05f), z * (WayB - WayA), .546f, false);
         Action<Vector3, Vector3> block = (a, b) =>
         {
             var d = b - a; const float D = 1.1f; face(wood, new Vector3(a.x, a.y, a.z), x * d.x, y * d.y, D, false); face(wood, new Vector3(b.x, a.y, b.z), -x * d.x, y * d.y, D, false); face(wood, new Vector3(b.x, a.y, a.z), z * d.z, y * d.y, D, false); face(wood, new Vector3(a.x, a.y, b.z), -z * d.z, y * d.y, D, false); face(wood, new Vector3(a.x, b.y, a.z), x * d.x, z * d.z, D, false); face(wood, new Vector3(a.x, a.y, b.z), x * d.x, -z * d.z, D, false);

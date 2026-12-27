@@ -1,0 +1,29 @@
+# Rules
+
+From the owner (dedkiddd).
+
+**The look**
+- As close to the original game as possible. When in doubt, read the game's files and measure against screenshots. Don't guess.
+- Xbox 360 look first, PS3 look as an option.
+- New worlds are made from the game's files only, not from older fan versions.
+- Buttons: the game's menu frames round a flat card, the current setting underlined in gold. No gradients, flowers, sparkles, beads or pills. That look is approved, so keep it.
+- Wii models only where asked for (the Cavern Premier kit).
+
+**Lag is the biggest worry**
+- The test card is an RX 550 with 2 GB.
+- No realtime Unity lights, no HDR, no Unity post-processing. Time every change.
+- PC only for now, no Quest.
+
+**Working**
+- Be honest. If an idea is bad, say so and say why. Ask when something is unclear.
+- Say what was tested and what wasn't.
+- Never overwrite someone's own scenes or edits. Builders replace only what they made.
+- Push importer updates to the repo.
+- Never commit game files or anything made from game art. `TBRBPanel.png` and `TBRBPanelRoom.png` in the repo are the plain versions on purpose.
+- The README says the project is AI made. Leave that in.
+
+**Decided**
+- No crowds in Blender scenes. Crowds in the VRChat worlds, yes.
+- No drum sounds on the avatars.
+- Never stretch bones to make an animation fit. Resize evenly.
+- Roblox is parked: audio uploads are too hard.
