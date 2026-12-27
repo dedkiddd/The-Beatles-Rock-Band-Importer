@@ -36,10 +36,15 @@ Some meshes are plain floats, 80 bytes a corner: place (0-2), normal (4-6), colo
 `MeshAnim` = a corner list per key frame. The vines' leaves have two, so they blend between them.
 
 ## Still wrong or missing
-- Particles are worked out ahead of time, by the game's rules, into rows (`ROW` in the exporter). `rhelter`'s ink blots are far too faint, and `fireworks01` is empty.
-- `birdwallpaper`, `moire01`, `moire03`, `whitebackground`: not right yet.
-- `lightboke`, `projection`, `projectionbird`, `rsomething` need a second camera (`TexRenderer`).
-- `rkaleido03`: the lower half is flat. Not known whether the game does that.
+- `lightboke`, `projection`, `projectionbird`, `rsomething` need a second camera (`TexRenderer`: what it draws, its Cam, the picture it fills). In `projection` and `projectionbird` what it draws is a scene of its own inside the file, with names that repeat (`gobo01.mesh` three times).
+- `russr`: the star behind the letters is nearly black. In the game it's red with a dark side.
+
+## Rules that cost time
+- **The scene has a place of its own** in front of the camera: a Trans before the file's first entry (`root_of`). Without it Helter, Kaleido 3, the birds, the moires and others sit in the wrong spot.
+- Things with the same draw order go farthest first.
+- Particles are worked out ahead of time, by the game's rules, into rows (`ROW` in the exporter).
+- The map writing in USSR is backwards in the game too.
+- `fireworks01` has quiet gaps, so one black picture doesn't mean it's broken. Compare pictures of the **same second**.
 
 ## Each one, as far as read
 

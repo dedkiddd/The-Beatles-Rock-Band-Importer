@@ -15,6 +15,7 @@ Free to take. Put your name in the table above first.
 
 | Task | Clashes with |
 |---|---|
+| Buttons for a new world, with [BUTTONS.md](BUTTONS.md) | nothing |
 | Avatars: redo Paul, George and Ringo with the newest "Get everything" export | nothing |
 | Garry's Mod: moving eyes, first-person hands, smaller textures | nothing |
 | Budokan as a new world | the scripts Abbey Road uses, so better after it |
@@ -39,7 +40,7 @@ Free to take. Put your name in the table above first.
 1. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Needs studio screenshots without post-processing.
 2. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
 3. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution.
-4. **Green screens**, all 39, favourites first: clouds, vines, USSR, Helter, kaleidos, fireworks. See [GREEN-SCREENS.md](GREEN-SCREENS.md). Can go before 3.
+4. **Green screens:** all 39 are in Unity with their buttons, and 35 look right. Still missing: the second camera that Projection, Projected Bird, Lights and Something need. See [GREEN-SCREENS.md](GREEN-SCREENS.md).
 5. A recording box: put your VRChat camera in it and it shows a director's camera running the game's real shots.
 
 All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.

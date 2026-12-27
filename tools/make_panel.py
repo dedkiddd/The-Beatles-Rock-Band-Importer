@@ -27,8 +27,11 @@ GREEN = [('PREVIOUS', ('green screen',), -1, SHARED), ('NEXT', ('green screen',)
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
+LIT = {'CLAP', 'MOOD'}                                                 # their last word doesn't mean off, so they never go dark
+
+
 def is_off(name, words, on):
-    return on > 0 and len(words) > 1 and on == len(words) - 1 and name not in ('CLAP', 'MOOD')
+    return on > 0 and len(words) > 1 and on == len(words) - 1 and name not in LIT
 
 
 # ---- the plain look
@@ -123,9 +126,11 @@ class Game:
     def __init__(self, ui):
         self.p = lambda n: os.path.join(ui, n); self.big = Letters(self.p('gen/BureauGrotWide-Black(Bld54).png'), .07); self.small = Letters(self.p('track/gen/Agenda-Semibold(31).png'), .16)
 
+    def edge(self, row):
+        edge = Image.new('RGBA', (1024, 512)); e = Image.open(self.p(self.LOOK[row][0])).convert('RGBA'); edge.paste(e, (0, 384)); edge.paste(e.transpose(Image.FLIP_TOP_BOTTOM), (0, 0)); return edge
+
     def button(self, name, words, on, row):
-        file, card, quiet, bands = self.LOOK[row]; off = is_off(name, words, on)
-        edge = Image.new('RGBA', (1024, 512)); e = Image.open(self.p(file)).convert('RGBA'); edge.paste(e, (0, 384)); edge.paste(e.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+        file, card, quiet, bands = self.LOOK[row]; off = is_off(name, words, on); edge = self.edge(row)
         solid = np.array(edge)[..., 3] > 128; inside = (np.cumsum(solid, 0) > 0) & (np.cumsum(solid[::-1], 0)[::-1] > 0); inside[:, :30] = inside[:, 994:] = False      # between the two frames, never past them
         im = Image.new('RGB', (1024, 512), self.BOARD); im.paste(card, (0, 0), Image.fromarray((inside * 255).astype('uint8'))); d = ImageDraw.Draw(im)
         for k, c in enumerate(bands):                                  # the sides, in the frame's own colours

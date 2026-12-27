@@ -9,6 +9,7 @@ What our two Claudes need to know, in one place. Neither can see the other's cha
 | [GOTCHAS.md](GOTCHAS.md) | Mistakes already made, and the fix |
 | [GAME-FILES.md](GAME-FILES.md) | File formats and maths that `docs/` doesn't cover |
 | [GREEN-SCREENS.md](GREEN-SCREENS.md) | All 39 green screens: how they work, and the plan |
+| [BUTTONS.md](BUTTONS.md) | Making buttons that match: guide, sizes, colours, a tool |
 | [UNITY.md](UNITY.md) | How the worlds are built and tested in Unity |
 | [LOG.md](LOG.md) | Short diary, newest first |
 

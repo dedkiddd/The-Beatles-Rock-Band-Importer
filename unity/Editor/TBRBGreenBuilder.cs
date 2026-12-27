@@ -117,6 +117,12 @@ public static class TBRBGreenBuilder
         }
         // two tracks can end up on the same number: the last one counts
         var last = new Dictionary<EditorCurveBinding, AnimationCurve>(); for (int i = 0; i < bind.Count; i++) if (line[i].length > 0) last[bind[i]] = line[i];
+        // a number that moves takes its three neighbours with it: left out, Unity makes them 0
+        foreach (var k in last.Keys.Where(k => k.propertyName.StartsWith("material._") && k.propertyName[k.propertyName.Length - 2] == '.').ToArray())
+        {
+            string stem = k.propertyName.Substring(0, k.propertyName.Length - 1); var at_ = root.transform.Find(k.path).GetComponent<MeshRenderer>().sharedMaterial.GetVector(stem.Substring(9, stem.Length - 10));
+            for (int o = 0; o < 4; o++) { var q = EditorCurveBinding.FloatCurve(k.path, R, stem + "xyzw"[o]); if (!last.ContainsKey(q)) last[q] = new AnimationCurve(new Keyframe(0, at_[o]), new Keyframe(s.@long, at_[o])); }
+        }
         AnimationUtility.SetEditorCurves(clip, last.Keys.ToArray(), last.Values.ToArray()); var set = AnimationUtility.GetAnimationClipSettings(clip); set.loopTime = true; set.stopTime = s.@long; AnimationUtility.SetAnimationClipSettings(clip, set);
         var state = ctl.layers[0].stateMachine.AddState("Loop"); state.motion = clip; state.writeDefaultValues = true; var an = root.AddComponent<Animator>(); an.runtimeAnimatorController = ctl; an.cullingMode = AnimatorCullingMode.AlwaysAnimate; an.applyRootMotion = false;
         EditorUtility.SetDirty(ctl); var made = PrefabUtility.SaveAsPrefabAsset(root, at + ".prefab"); UnityEngine.Object.DestroyImmediate(root); return made;
@@ -125,7 +131,7 @@ public static class TBRBGreenBuilder
     /// everything in dir (abbeyroad01/green), under the set. Returns how many
     public static int Add(string dir, Transform root, Pose panel, Func<string, string, Material> picture, Func<string, Transform, string, int, Vector3, float, float, float, Material, GameObject> quad)
     {
-        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 1", mark = Path.GetFullPath(dir + "/Built/made.txt");
+        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 2", mark = Path.GetFullPath(dir + "/Built/made.txt");
         var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); bool fresh = !File.Exists(mark) || File.ReadAllText(mark) != stamp || file.scenes.Any(s => !AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Built/" + s.name + ".prefab"));
         if (fresh)
         {
