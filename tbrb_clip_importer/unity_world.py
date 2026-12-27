@@ -51,7 +51,13 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                       'moves': ((('c_roof_idle_06', 'c_roof_idle_05*1.3', 'c_roof_idle_04*1.6'), ('c_roof_idle_09', 'c_roof_idle_03', 'c_roof_idle_08')),
                                 (('c_applause_01', 'c_applause_02', 'c_applause_01*1.12'), ('c_applause_02', 'c_applause_03', 'c_applause_02'))),
                       # sun through the clouds: (middle, ring, lowest, highest) in metres. Sizes, lives and how many are the file's
-                      'rays': ((51.3, 0, 17.9), 175, 6, 46)}}
+                      'rays': ((51.3, 0, 17.9), 175, 6, 46)},
+          # every shot fills the room with a crowd list of its own, over the same floor. crowd_main is the one that covers all of it
+          'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True,
+                     # (women, men) for: standing about, dancing, going wild
+                     'moves': ((('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
+                               (('c_dance_mel_112_01', 'c_dance_mel_78_03', 'c_clap_112_01'), ('c_dance_mellow_112_01', 'c_dance_mel_78_03', 'c_clap_112_01')),
+                               (('c_dance_int_112_02', 'c_excited_01', 'c_applause_03'), ('c_dance_int_112_03', 'c_dance_excited_112_01', 'c_applause_03')))}}
 BAND = ('george', 'john', 'paul', 'ringo')
 
 
