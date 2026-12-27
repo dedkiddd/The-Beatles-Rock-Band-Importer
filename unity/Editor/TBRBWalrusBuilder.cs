@@ -1,5 +1,5 @@
 // TBRB > Worlds > Build I Am the Walrus: makes the scene from walrus.json, walrus.bytes and Textures (tbrb_clip_importer/unity_walrus.py).
-// Building again replaces only "walrus set". The VRCWorld with its world ID and anything you added yourself stay.
+// Building again replaces only "walrus set", and keeps where you put the board and your own song. The VRCWorld with its world ID and anything you added yourself stay.
 #if UDONSHARP
 using System; using System.Collections.Generic; using System.IO; using System.Linq; using UdonSharp; using UdonSharpEditor; using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering; using UnityEngine.SceneManagement;
 
@@ -80,7 +80,7 @@ public static class TBRBWalrusBuilder
         Func<string, Shader> shader = n => { var s = Shader.Find(n); if (!s) throw new Exception("the shader " + n + " is missing"); return s; };
         Shader film_ = shader("TBRB/Walrus Film"), sky_ = shader("TBRB/Walrus Sky"), wall_ = shader("TBRB/Walrus Wall"), look_ = shader("TBRB/Walrus Look");
         var scene = File.Exists(Path.GetFullPath(path)) ? EditorSceneManager.OpenScene(path) : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
-        AudioClip clip = null; foreach (var old in scene.GetRootGameObjects().Where(g => g.name == Set).ToArray()) { var a = old.GetComponentInChildren<AudioSource>(true); if (a) clip = a.clip; UnityEngine.Object.DestroyImmediate(old); }
+        AudioClip clip = null; bool moved = false; var stood = new Vector3(); var faced = Quaternion.identity; foreach (var old in scene.GetRootGameObjects().Where(g => g.name == Set).ToArray()) { var a = old.GetComponentInChildren<AudioSource>(true); if (a) clip = a.clip; var p = old.transform.Find("Show/Panel"); if (p && Vector3.Distance(p.localPosition, new Vector3(-3.1f, 1.4f, -1.6f)) > .05f) { moved = true; stood = p.localPosition; faced = p.localRotation; } UnityEngine.Object.DestroyImmediate(old); }
         var root = new GameObject(Set).transform; EditorUtility.DisplayProgressBar("I Am the Walrus", "Backdrops", .4f);
 
         // ---- the layers and the camera that films them, far below everything
@@ -117,7 +117,7 @@ public static class TBRBWalrusBuilder
         var sound = new GameObject("Song (put your own clip here)").AddComponent<AudioSource>(); sound.transform.SetParent(desk, false); sound.playOnAwake = false; sound.spatialBlend = 0; sound.volume = .5f; sound.clip = clip; show.song = sound;
 
         // ---- the buttons (context/BUTTONS.md), on a board with the loading screen's sky. Cells are counted as in tools/make_walrus_panel.py
-        const float Wide = 1.86f, High = 1.32f; var spawn = new Vector3(0, .05f, -4.6f); var card = new GameObject("Panel").transform; card.SetParent(desk, false); card.localPosition = new Vector3(-1.75f, 1.42f, -2.9f); var way = card.localPosition - spawn; way.y = 0; card.localRotation = Quaternion.LookRotation(way);
+        const float Wide = 1.86f, High = 1.32f; var spawn = new Vector3(0, .05f, -4.6f); var card = new GameObject("Panel").transform; card.SetParent(desk, false); card.localPosition = new Vector3(-1.75f, 1.42f, -2.9f); var way = card.localPosition - spawn; way.y = 0; card.localRotation = Quaternion.LookRotation(way); if (moved) { card.localPosition = stood; card.localRotation = faced; }      // where you last put it
         var was = AssetDatabase.LoadAssetAtPath<Material>(made + "/board.mat"); float sky = was && was.HasProperty("_Sky") ? was.GetFloat("_Sky") : 1; var bm = new Material(shader("TBRB/Walrus Board")); bm.SetFloat("_Sky", sky); bm.SetFloat("_Wide", Wide / High); bm = Keep(bm, made + "/board.mat");
         var pm = new Material(shader("TBRB/Walrus Label")); pm.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(home + "/TBRBPanelWalrus.png")); pm = Keep(pm, made + "/panel.mat"); var dark = Keep(new Material(Shader.Find("Unlit/Color")) { color = new Color(.05f, .043f, .07f) }, made + "/dark.mat");
         Func<string, float, float, float, float, float, Rect, Material, GameObject> quad = (n, x, y, z, w, h, uv, m) =>
