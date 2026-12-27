@@ -1,12 +1,13 @@
 # Status
 
-Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
+Last updated: 2026-12-27. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
 | Task | Who | Since |
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
+| Quest avatars (branch `quest-avatars`) | the other one of us | 2026-12-27 |
 
 ## Up for grabs
 
@@ -56,10 +57,11 @@ Not tried: VR, a second player. In a headset the kaleidoscope filters only do th
 - Later: **switch the guitars' PhysBones off while a playing animation runs** (Play For Me), if that can be done. Otherwise the guitar starts going up and down and out of his hand. Asked for by the owner.
 - Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).
 
-## Way later: Quest
-The owner's plan, not started. PC stays the priority.
-- Two shaders: one that matches the game, and one like VRChat's Toon Standard that's just bright.
-- Everything for Quest goes on a texture atlas and uses shared textures.
+## Quest
+PC stays the priority.
+- **Avatars** (`TBRB > Quest Version`, branch `quest-avatars`): a second, lighter avatar with both looks the owner asked for, everything on one texture sheet, and PhysBones cut to VRChat's limit. Made and checked in Unity with John (5 outfits). Next: upload it, look at it on a headset, then merge.
+- Too many triangles, meshes and material slots for any rank but Very Poor while he has several outfits. One outfit and one guitar is the way to a better one.
+- Worlds: not started.
 
 ## Blender importer
 - Works: band, sets, cameras, lighting, post effects (`README.md`).

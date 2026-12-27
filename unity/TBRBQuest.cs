@@ -1,0 +1,529 @@
+// TBRB > Quest Version: a second avatar for Quest and phones, made from the one you pick. That one isn't changed.
+//   Triangles  fewer on the clothes, hair and instruments. The face keeps all of his (TBRBLowPoly.cs)
+//   Textures   everything on one sheet, so all the outfits and guitars share a handful of materials
+//   Looks      Bright: VRChat's Toon Standard with soft shadows. Game: the game's lights, highlights and reflections baked into
+//              matcaps by TBRBQuestBake.shader. Both are on him, and his Stage Lights entry in the menu becomes the switch
+//   Limits     PhysBones over VRChat's Quest limit are taken off here, because VRChat would take off all of them
+// VRChat doesn't allow custom shaders on Quest avatars, or a cube map of your own in the ones it has. That's why the matcaps.
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+#if VRC_SDK_VRCSDK3
+using VRC.SDK3.Avatars.ScriptableObjects;
+#endif
+
+public class TBRBQuest : EditorWindow
+{
+    public enum Look { Bright, Game }
+    public enum Lights { White, Stage }
+    public class Options { public Look first = Look.Bright; public Lights lights = Lights.White; public float shadow = .2f, shine = 1, clothes = .6f, rest = .75f; public int sheet = 4096; }
+
+    const string Toon = "VRChat/Mobile/Toon Standard", See = "VRChat/Mobile/Particles/Multiply";
+    // TBRB/Character's stage lights. White keeps their brightness and drops the colour.
+    static readonly Vector4 KeyDir = new Vector4(.4147f, .2566f, .8730f, 0), FillDir = new Vector4(-.7179f, .2903f, .6328f, 0);
+    static readonly Vector4 KeyCol = new Vector4(.8157f, .7255f, .6235f, 1), FillCol = new Vector4(.4588f, .2863f, .6706f, 1);
+    static readonly string[] Kinds = { "Clothes", "Skin", "Hair" };
+
+    GameObject avatar, quest; readonly Options o = new Options(); string report = ""; Vector2 scroll;
+
+    [MenuItem("TBRB/Quest Version")]
+    static void Open() { var w = GetWindow<TBRBQuest>("Quest Version"); w.minSize = new Vector2(400, 460); if (Selection.activeGameObject) w.avatar = Selection.activeGameObject.transform.root.gameObject; }
+
+    // the same without the window: the one you've selected, or the first Beatle in the scene, with the usual settings
+    [MenuItem("TBRB/Quest Version, Usual Settings")]
+    static void Quick()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+        var pick = new[] { Selection.activeGameObject }.Concat(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()).Where(g => g && g.scene.IsValid()).Select(g => g.transform.root.gameObject)
+            .FirstOrDefault(g => g.GetComponentsInChildren<Renderer>(true).Any(r => r.sharedMaterials.Any(m => m && m.shader.name == "TBRB/Character")));
+        if (!pick) { Debug.LogWarning("[TBRB] There's no Beatle in this scene to make a Quest version of"); return; }
+        try { string said; Make(pick, new Options(), out said); }
+        catch (Exception e) { Debug.LogException(e); }
+        finally { EditorUtility.ClearProgressBar(); }
+    }
+
+    // the PC one and both looks side by side, whole and close up
+    static void Picture(GameObject pc, GameObject go, List<KeyValuePair<Renderer, Material[][]>> both, int first, string path)
+    {
+        const int W = 480, H = 760; var all = new Texture2D(W * 6, H, TextureFormat.RGB24, false); var eye = new GameObject("Picture") { hideFlags = HideFlags.HideAndDontSave }; var c = eye.AddComponent<Camera>(); bool was = pc.activeSelf; pc.SetActive(true);
+        c.orthographic = true; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.35f, .37f, .4f); c.nearClipPlane = .01f; c.farClipPlane = 1.9f; var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+        for (int k = 0; k < 6; k++)
+        {
+            var who = k / 2 == 0 ? pc : go; if (k / 2 > 0) foreach (var b in both) b.Key.sharedMaterials = b.Value[k / 2 - 1];
+            var t = who.transform; bool near = k % 2 == 1; c.orthographicSize = near ? .3f : .98f; eye.transform.position = t.position + t.forward * 1.2f + Vector3.up * (near ? 1.55f : .92f); eye.transform.rotation = Quaternion.LookRotation(-t.forward);
+            c.targetTexture = rt; c.Render(); var old = RenderTexture.active; RenderTexture.active = rt; all.ReadPixels(new Rect(0, 0, W, H), k * W, 0); RenderTexture.active = old;
+        }
+        foreach (var b in both) b.Key.sharedMaterials = b.Value[first];
+        c.targetTexture = null; DestroyImmediate(eye); rt.Release(); DestroyImmediate(rt); pc.SetActive(was); all.Apply(); File.WriteAllBytes(Path.GetFullPath(path), all.EncodeToPNG()); DestroyImmediate(all); AssetDatabase.ImportAsset(path);
+    }
+
+    void OnGUI()
+    {
+        EditorGUILayout.HelpBox("Makes a second, lighter one for Quest. The one you pick isn't changed.", MessageType.Info);
+        avatar = (GameObject)EditorGUILayout.ObjectField("PC avatar", avatar, typeof(GameObject), true);
+        o.first = (Look)EditorGUILayout.EnumPopup(new GUIContent("Starts with", "He gets both looks. This is the one before anybody touches his menu"), o.first);
+        o.lights = (Lights)EditorGUILayout.EnumPopup(new GUIContent("Game look's lights", "White, or the game's yellow and purple stage lights"), o.lights);
+        o.shadow = EditorGUILayout.Slider(new GUIContent("Game look's shadows", "0 is as dark as the game's stage"), o.shadow, 0, .6f);
+        o.shine = EditorGUILayout.Slider("Game look's shine", o.shine, 0, 1);
+        EditorGUILayout.Space();
+        o.clothes = EditorGUILayout.Slider(new GUIContent("Clothes keep", "How many of their triangles. .6 is hard to tell apart, .35 is where it starts to show"), o.clothes, .2f, 1);
+        o.rest = EditorGUILayout.Slider(new GUIContent("Hair and things keep", "Hair, hands, glasses, guitars, mics. The face always keeps all of his"), o.rest, .2f, 1);
+        o.sheet = EditorGUILayout.IntPopup("Texture sheet", o.sheet, new[] { "2048, smaller upload", "4096, sharpest" }, new[] { 2048, 4096 });
+        EditorGUILayout.Space();
+        using (new EditorGUI.DisabledScope(avatar == null || EditorApplication.isPlayingOrWillChangePlaymode))
+            if (GUILayout.Button("Make the Quest version", GUILayout.Height(32)))
+            {
+                try { quest = Make(avatar, o, out report); }
+                catch (Exception e) { Debug.LogException(e); report = "It stopped: " + e.Message; }
+                finally { EditorUtility.ClearProgressBar(); }
+            }
+#if VRC_SDK_VRCSDK3
+        quest = (GameObject)EditorGUILayout.ObjectField("Quest avatar", quest, typeof(GameObject), true);
+        string id = TBRBAvatarBuilder.UploadId(avatar), has = TBRBAvatarBuilder.UploadId(quest);
+        using (new EditorGUI.DisabledScope(quest == null || id == "" || id == has))
+            if (GUILayout.Button(new GUIContent(quest != null && id != "" && id == has ? "They share one upload ID" : "Give it the PC one's upload ID", "Upload the PC one first. With the same ID they're one avatar in VRChat, and everybody sees the right one"))) TBRBAvatarBuilder.ShareId(id, quest);
+#endif
+        scroll = EditorGUILayout.BeginScrollView(scroll);
+        if (report != "") EditorGUILayout.HelpBox(report, MessageType.None);
+        EditorGUILayout.EndScrollView();
+    }
+
+    // ---------------------------------------------------------------- what a material is, in the game's terms
+    class Info
+    {
+        public Material src; public int kind; public string sort; public bool see, cut, fur, two;
+        public Texture main, bump, eye, cube;
+        public Color tint = Color.white; public Vector3 spec, spec2, rim; public float power, rimPower = 4, rimAlways, eyeAmount, cubeAmount, bumpScale = 1; public Vector3 albedo = new Vector3(.5f, .5f, .5f);
+        public Vector4 cubeAmbient = new Vector4(.357f, .357f, .357f, 1);
+        public bool Mirror { get { return eye != null && eyeAmount > 0 || cube != null && cubeAmount > 0; } }
+    }
+
+    static Vector3 V(Color c) { return new Vector3(c.r, c.g, c.b); }
+    static float Lum(Vector3 c) { return c.x * .2126f + c.y * .7152f + c.z * .0722f; }
+    static Texture Get(Material m, string p) { return m.HasProperty(p) ? m.GetTexture(p) : null; }
+
+    static Info Look_(Material m)
+    {
+        var i = new Info { src = m, main = Get(m, "_MainTex"), bump = Get(m, "_BumpMap") };
+        if (m.HasProperty("_Color")) i.tint = m.GetColor("_Color");
+        if (m.shader.name == "TBRB/Character")
+        {
+            if (m.GetFloat("_Console") > .5f)               // the PS3 normal maps aren't Unity normal maps, so take the Xbox ones
+            {
+                var x = new Material(m); i.bump = TBRBAvatarBuilder.SetConsole(x, false) ? x.GetTexture("_BumpMap") : null; DestroyImmediate(x);
+            }
+            i.kind = Mathf.Clamp(Mathf.RoundToInt(m.GetFloat("_Variation")), 0, 2);
+            Color map = Average(m.GetTexture("_SpecMap"));
+            i.spec = Vector3.Scale(V(m.GetColor("_SpecRGB")), V(map)); i.spec2 = Vector3.Scale(V(m.GetColor("_Spec2RGB")), V(map));
+            i.power = m.GetFloat("_SpecPower") * map.a;
+            i.rim = V(m.GetColor("_RimRGB")); i.rimPower = m.GetFloat("_RimPower"); i.rimAlways = m.GetFloat("_RimAlways");
+            i.eye = m.GetTexture("_EyeTex"); i.eyeAmount = m.GetFloat("_EyeReflect");
+            i.cube = m.GetTexture("_Cube"); i.cubeAmount = m.GetFloat("_CubeAmount"); i.cubeAmbient = m.GetColor("_CubeAmbient");
+            i.bumpScale = 1 - m.GetFloat("_DeNormal");
+            i.fur = m.GetFloat("_Fur") > .5f; i.cut = m.GetFloat("_AlphaCut") > .5f; i.two = m.GetFloat("_Cull") < .5f;
+            if (!i.fur && m.GetFloat("_DstBlend") > .5f)
+            {
+                // blended, but with a solid middle (hair): Quest can only show that solid. The rest are lenses and lashes
+                i.see = m.GetFloat("_ZWrite") < .5f || i.kind != 2 && Average(i.main).a * i.tint.a < .6f; i.cut |= !i.see;
+            }
+        }
+        else                                                // some other shader: go by the name
+        {
+            string n = m.name.ToLowerInvariant();
+            i.kind = Regex.IsMatch(n, "hair|beard|moustache|mustache|brow") ? 2 : Regex.IsMatch(n, "skin|face|head|hand") ? 1 : 0;
+            i.see = m.renderQueue >= 2900; i.cut = !i.see && m.renderQueue >= 2450;
+        }
+        i.albedo = Vector3.Scale(V(Average(i.main)), V(i.tint));
+        // brows go with the hair and nails with the skin: fewer materials, and that's how they look anyway
+        string nm = m.name.ToLowerInvariant();
+        i.sort = i.see ? "See-through" : i.eye != null && i.eyeAmount > 0 ? "Eyes" : i.cube != null && i.cubeAmount > 0 ? "Metal" : Regex.IsMatch(nm, "brow|lash") ? "Hair" : nm.Contains("nail") ? "Skin" : Kinds[i.kind];
+        return i;
+    }
+
+    // ---------------------------------------------------------------- pictures
+    static Color Average(Texture t)                         // in display values
+    {
+        if (t == null) return Color.white;
+        var rt = RenderTexture.GetTemporary(8, 8, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Graphics.Blit(t, rt);
+        var small = Read(rt); var p = small.GetPixels32(); DestroyImmediate(small); RenderTexture.ReleaseTemporary(rt);
+        float r = 0, g = 0, b = 0, a = 0; foreach (var c in p) { r += c.r; g += c.g; b += c.b; a += c.a; }
+        float k = 1f / (255 * p.Length); return new Color(r * k, g * k, b * k, a * k);
+    }
+
+    static Texture2D Read(RenderTexture rt)
+    {
+        var old = RenderTexture.active; RenderTexture.active = rt;
+        var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false); t.hideFlags = HideFlags.HideAndDontSave;
+        t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); RenderTexture.active = old;
+        return t;
+    }
+
+    static float Gain(Material bake)                        // how far the shading goes above white
+    {
+        bake.SetFloat("_Gain", 4); var rt = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Graphics.Blit(null, rt, bake); var t = Read(rt); RenderTexture.ReleaseTemporary(rt);
+        float top = 0; foreach (var c in t.GetPixels32()) top = Mathf.Max(top, Mathf.Max(c.r, Mathf.Max(c.g, c.b)) / 255f * 4);
+        DestroyImmediate(t); top = Mathf.Clamp(top, 1, 4); bake.SetFloat("_Gain", top); return top;
+    }
+
+    static Texture2D Draw(Material bake, string path, int w, int h)
+    {
+        var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Graphics.Blit(null, rt, bake); var t = Read(rt); RenderTexture.ReleaseTemporary(rt);
+        return Keep(t, path, 256, h > 4, false, TextureWrapMode.Clamp);
+    }
+
+    static Texture2D Keep(Texture2D t, string path, int max, bool mips, bool normal, TextureWrapMode wrap)
+    {
+        File.WriteAllBytes(Path.GetFullPath(path), t.EncodeToPNG()); DestroyImmediate(t); AssetDatabase.ImportAsset(path);
+        var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+        imp.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default; imp.sRGBTexture = !normal;
+        imp.wrapMode = wrap; imp.streamingMipmaps = true; imp.mipmapEnabled = mips; imp.alphaSource = TextureImporterAlphaSource.None; imp.maxTextureSize = max;
+        Android(imp, max, TextureImporterFormat.ASTC_6x6); imp.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    static void Android(TextureImporter imp, int max, TextureImporterFormat f)
+    {
+        var s = imp.GetPlatformTextureSettings("Android");
+        s.name = "Android"; s.overridden = true; s.maxTextureSize = max; s.format = f; imp.SetPlatformTextureSettings(s);
+    }
+
+    static string Folder(string path)
+    {
+        string at = "Assets";
+        foreach (var p in path.Split('/').Skip(1)) { if (!AssetDatabase.IsValidFolder(at + "/" + p)) AssetDatabase.CreateFolder(at, p); at += "/" + p; }
+        return at;
+    }
+
+    static string Clean(string s) { return Regex.Replace(s, "[^\\w \\-()]", "_").Trim(); }
+    static void Set(Material bake, int mode, Info i, Lights l, float amb, float shine)
+    {
+        bool stage = l == Lights.Stage;
+        Func<Vector4, Vector4> col = c => stage ? c : Vector4.one * Lum(c);
+        bake.SetFloat("_Mode", mode); bake.SetFloat("_Variation", i.kind); bake.SetFloat("_Ambient", amb);
+        bake.SetVector("_KeyDir", KeyDir); bake.SetVector("_FillDir", FillDir); bake.SetVector("_KeyCol", col(KeyCol)); bake.SetVector("_FillCol", col(FillCol));
+        bake.SetVector("_Spec", i.spec * shine); bake.SetVector("_Spec2", i.spec2 * shine); bake.SetFloat("_Power", i.power);
+        bake.SetVector("_Rim", i.rim); bake.SetFloat("_RimPower", i.rimPower); bake.SetFloat("_RimAlways", i.rimAlways);
+        // skin and hair have one colour, so their highlights can keep the light's. Clothes come in all colours: only the brightness counts
+        float grey = Mathf.Clamp(Lum(i.albedo), .2f, 1); Func<float, float> one = c => i.kind == 0 ? grey : Mathf.Clamp(c, .1f, 1);
+        bake.SetVector("_Albedo", new Vector4(one(i.albedo.x), one(i.albedo.y), one(i.albedo.z), 1)); bake.SetVector("_CubeAmbient", i.cubeAmbient * shine);
+        bake.SetTexture("_Cube", i.cube); bake.SetFloat("_CubeAmount", i.cube == null ? 0 : i.cubeAmount);
+        bake.SetTexture("_EyeTex", i.eye); bake.SetFloat("_EyeAmount", i.eye == null ? 0 : i.eyeAmount);
+    }
+
+    // One picture for everything of a sort: the average of their numbers
+    static Info Shared(Info[] all, string sort)
+    {
+        int kind = sort == "Skin" || sort == "Eyes" ? 1 : sort == "Hair" ? 2 : 0;
+        var a = all.Where(i => i.kind == kind).ToArray(); if (a.Length == 0) a = all;
+        float k = 1f / a.Length; var s = new Info { kind = kind, rimPower = 0, albedo = new Vector3(), eye = a.Select(i => i.eye).FirstOrDefault(t => t), cube = a.Select(i => i.cube).FirstOrDefault(t => t), cubeAmbient = a[0].cubeAmbient };
+        foreach (var i in a)
+        {
+            s.spec += i.spec * k; s.spec2 += i.spec2 * k; s.rim += i.rim * k; s.power += i.power * k; s.rimPower += i.rimPower * k; s.albedo += i.albedo * k;
+            s.eyeAmount += i.eyeAmount * k; s.cubeAmount += i.cubeAmount * k;
+        }
+        s.rimAlways = a.Count(i => i.rimAlways > .5f) * 2 > a.Length ? 1 : 0;
+        return s;
+    }
+
+    // ---------------------------------------------------------------- one sheet for all the textures
+    class Cell { public Info i; public Vector2 lo = Vector2.one * 1e9f, hi = Vector2.one * -1e9f; public int x, y, w, h; public bool Flat { get { return i.main == null && i.bump == null; } } }
+    class Sheet { public int w, h; public float scale; public Texture2D colour, bumps; public readonly List<Cell> cells = new List<Cell>(); }
+    const int Pad = 6;
+
+    static string CellKey(Info i) { return (i.see ? "see" : "") + "|" + (i.main ? i.main.GetInstanceID() : 0) + "|" + (i.bump ? i.bump.GetInstanceID() : 0) + "|" + i.tint + "|" + i.bumpScale + "|" + i.cut; }
+
+    static bool Pack(Sheet s, int W, int H, float scale)
+    {
+        foreach (var c in s.cells)
+        {
+            if (c.Flat) { c.w = c.h = 4; continue; }
+            int tw = Mathf.Max(c.i.main ? c.i.main.width : 0, c.i.bump ? c.i.bump.width : 0), th = Mathf.Max(c.i.main ? c.i.main.height : 0, c.i.bump ? c.i.bump.height : 0);
+            c.w = Mathf.Max(4, Mathf.CeilToInt((c.hi.x - c.lo.x) * tw * scale)); c.h = Mathf.Max(4, Mathf.CeilToInt((c.hi.y - c.lo.y) * th * scale));
+        }
+        int x = 0, y = 0, row = 0;
+        foreach (var c in s.cells.OrderByDescending(c => c.h).ThenByDescending(c => c.w))
+        {
+            int w = c.w + Pad * 2, h = c.h + Pad * 2; if (w > W) return false;
+            if (x + w > W) { x = 0; y += row; row = 0; }
+            if (y + h > H) return false; c.x = x + Pad; c.y = y + Pad; x += w; row = Mathf.Max(row, h);
+        }
+        s.w = W; s.h = H; s.scale = scale; return true;
+    }
+
+    static void Fit(Sheet s, int max)
+    {
+        // the smallest that takes everything at the game's own size, or nearly: a little smaller beats twice the upload for a half-empty sheet
+        for (int n = 64; n <= max; n *= 2) foreach (int h in new[] { n / 2, n }) for (float k = 1; k > .84f; k -= .02f) if (Pack(s, n, h, k)) return;
+        float lo = .02f, hi = 1; for (int k = 0; k < 14; k++) { float m = (lo + hi) / 2; if (Pack(s, max, max, m)) lo = m; else hi = m; }
+        if (!Pack(s, max, max, lo)) throw new Exception("the textures don't fit on one sheet");
+    }
+
+    static void Paint(Sheet s, Material bake, string path, int max)
+    {
+        Fit(s, max); var colour = new Texture2D(s.w, s.h, TextureFormat.RGBA32, false); var bumps = new Texture2D(s.w, s.h, TextureFormat.RGBA32, false, true);
+        bool any = s.cells.Any(c => c.i.bump && !c.i.see); if (any) bumps.SetPixels32(Enumerable.Repeat(new Color32(128, 128, 255, 255), s.w * s.h).ToArray());
+        for (int k = 0; k < s.cells.Count; k++)
+        {
+            var c = s.cells[k]; EditorUtility.DisplayProgressBar("Quest version", "Texture sheet: " + c.i.src.name, (float)k / s.cells.Count); int w = c.w + Pad * 2, h = c.h + Pad * 2;
+            float ux = c.Flat ? 0 : (c.hi.x - c.lo.x) / c.w, uy = c.Flat ? 0 : (c.hi.y - c.lo.y) / c.h;      // the border is the texture's own next pixels
+            bake.SetVector("_Rect", c.Flat ? new Vector4(.5f, .5f, 0, 0) : new Vector4(c.lo.x - ux * Pad, c.lo.y - uy * Pad, ux * w, uy * h)); bake.SetVector("_Tint", c.i.tint);
+            bake.SetTexture("_MainTex", c.i.main ? c.i.main : Texture2D.whiteTexture); bake.SetFloat("_Mode", c.i.see ? 3 : 4);
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(null, rt, bake); var t = Read(rt); RenderTexture.ReleaseTemporary(rt);
+            var px = t.GetPixels32(); DestroyImmediate(t); if (c.i.cut && !c.i.see) Fill(px, w, h); colour.SetPixels32(c.x - Pad, c.y - Pad, w, h, px);
+            if (c.i.bump && !c.i.see)
+            {
+                bake.SetFloat("_Mode", 5); bake.SetTexture("_BumpMap", c.i.bump); bake.SetFloat("_BumpScale", c.i.bumpScale);
+                rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear); Graphics.Blit(null, rt, bake); t = Read(rt); RenderTexture.ReleaseTemporary(rt);
+                bumps.SetPixels32(c.x - Pad, c.y - Pad, w, h, t.GetPixels32()); DestroyImmediate(t);
+            }
+        }
+        bake.SetVector("_Rect", new Vector4(0, 0, 1, 1)); bake.SetTexture("_MainTex", null);
+        colour.Apply(); s.colour = Keep(colour, path + ".png", Mathf.Max(s.w, s.h), true, false, TextureWrapMode.Clamp);
+        if (any) { bumps.Apply(); s.bumps = Keep(bumps, path + " bumps.png", Mathf.Max(s.w, s.h) / 2, true, true, TextureWrapMode.Clamp); } else DestroyImmediate(bumps);
+    }
+
+    // Quest has no cut-outs. What was cut away gets the colour beside it, so a string of beads is a ribbon of beads and not a black strip
+    static void Fill(Color32[] p, int w, int h)
+    {
+        var q = new Queue<int>(); var done = new bool[p.Length]; for (int i = 0; i < p.Length; i++) if (p[i].a > 127) { done[i] = true; q.Enqueue(i); } if (q.Count == 0) return;
+        while (q.Count > 0)
+        {
+            int i = q.Dequeue(), x = i % w, y = i / w;
+            if (x > 0 && !done[i - 1]) { done[i - 1] = true; p[i - 1] = p[i]; q.Enqueue(i - 1); } if (x < w - 1 && !done[i + 1]) { done[i + 1] = true; p[i + 1] = p[i]; q.Enqueue(i + 1); }
+            if (y > 0 && !done[i - w]) { done[i - w] = true; p[i - w] = p[i]; q.Enqueue(i - w); } if (y < h - 1 && !done[i + w]) { done[i + w] = true; p[i + w] = p[i]; q.Enqueue(i + w); }
+        }
+    }
+
+    // ---------------------------------------------------------------- meshes
+    class Part { public int[] tri; public Info i; public Vector2[] uv; public Cell cell; }          // uv: per triangle corner, moved into the first tile
+    class Shape { public Renderer r; public Mesh src, made; public List<Part> parts = new List<Part>(); public string[] sorts; public int before, after; }
+
+    static Mesh MeshOf(Renderer r) { var s = r as SkinnedMeshRenderer; if (s) return s.sharedMesh; var f = r.GetComponent<MeshFilter>(); return f ? f.sharedMesh : null; }
+
+    static void Lower(Shape s, Dictionary<Material, Info> infos, Options o)
+    {
+        var m = s.src; if (!m.isReadable) throw new Exception(m.name + " can't be read. Tick Read/Write on its model"); var mats = s.r.sharedMaterials; int n = Mathf.Min(m.subMeshCount, mats.Length); var tris = new List<int[]>(); var who = new List<Info>();
+        for (int i = 0; i < n; i++) { Info f; if (mats[i] == null || !infos.TryGetValue(mats[i], out f) || f.fur) continue; tris.Add(m.GetTriangles(i)); who.Add(f); }
+        var v = m.vertices; var uv = m.uv; if (uv.Length != v.Length) uv = new Vector2[v.Length]; var nm = m.normals; if (nm.Length != v.Length) nm = new Vector3[v.Length]; var bw = m.boneWeights; s.before = tris.Sum(t => t.Length) / 3;
+        bool face = m.blendShapeCount > 20; var keep = face ? new bool[v.Length] : null; int kept = 0;          // the face moves: it keeps all of its triangles
+        if (face) for (int i = 0; i < tris.Count; i++) if (who[i].kind != 2) { kept += tris[i].Length / 3; foreach (int x in tris[i]) keep[x] = true; }
+        float share = s.r.name.StartsWith("Outfit") ? o.clothes : o.rest; int target = kept + Mathf.RoundToInt((s.before - kept) * share);
+        var P = new float[v.Length * 3]; var N = new float[v.Length * 3]; var U = new float[v.Length * 2]; for (int i = 0; i < v.Length; i++) { P[i * 3] = v[i].x; P[i * 3 + 1] = v[i].y; P[i * 3 + 2] = v[i].z; N[i * 3] = nm[i].x; N[i * 3 + 1] = nm[i].y; N[i * 3 + 2] = nm[i].z; U[i * 2] = uv[i].x; U[i * 2 + 1] = uv[i].y; }
+        int[] wb = null; float[] ww = null;
+        if (bw.Length == v.Length) { wb = new int[v.Length * 4]; ww = new float[v.Length * 4]; for (int i = 0; i < v.Length; i++) { var b = bw[i]; int q = i * 4; wb[q] = b.boneIndex0; wb[q + 1] = b.boneIndex1; wb[q + 2] = b.boneIndex2; wb[q + 3] = b.boneIndex3; ww[q] = b.weight0; ww[q + 1] = b.weight1; ww[q + 2] = b.weight2; ww[q + 3] = b.weight3; } }
+        var low = TBRBLowPoly.Run(P, N, U, wb, ww, tris.ToArray(), keep, target);
+        for (int i = 0; i < low.Length; i++) { if (low[i].Length == 0) continue; s.parts.Add(new Part { tri = low[i], i = who[i], uv = Tile(low[i], uv, who[i]) }); s.after += low[i].Length / 3; }
+    }
+
+    // pieces that sit in another tile of a repeating texture move to the first one. It's the same picture there
+    static Vector2[] Tile(int[] tri, Vector2[] uv, Info f)
+    {
+        var up = new Dictionary<int, int>(); Func<int, int> top = null; top = x => { int y; if (!up.TryGetValue(x, out y)) { up[x] = x; return x; } while (y != up[y]) y = up[y]; up[x] = y; return y; };
+        for (int i = 0; i < tri.Length; i += 3) { up[top(tri[i + 1])] = top(tri[i]); up[top(tri[i + 2])] = top(tri[i]); }
+        Vector2 sc = Vector2.one, of = Vector2.zero; if (f.src.HasProperty("_MainTex")) { sc = f.src.GetTextureScale("_MainTex"); of = f.src.GetTextureOffset("_MainTex"); }
+        var lo = new Dictionary<int, Vector2>(); foreach (int x in tri) { int t = top(x); Vector2 a = Vector2.Scale(uv[x], sc) + of, b; lo[t] = lo.TryGetValue(t, out b) ? Vector2.Min(a, b) : a; }
+        return tri.Select(x => { var l = lo[top(x)]; return Vector2.Scale(uv[x], sc) + of - new Vector2(Mathf.Floor(l.x + .002f), Mathf.Floor(l.y + .002f)); }).ToArray();
+    }
+
+    static Mesh Build(Shape s, Sheet solid, Sheet clear)
+    {
+        var src = s.src; var old = new List<int>(); var uv = new List<Vector2>(); var at = new Dictionary<(int, int, int), int>(); s.sorts = s.parts.Select(p => p.i.sort).Distinct().ToArray(); var tris = s.sorts.Select(x => new List<int>()).ToArray();
+        foreach (var p in s.parts)
+        {
+            var c = p.cell; var sheet = p.i.see ? clear : solid; var t = tris[Array.IndexOf(s.sorts, p.i.sort)];
+            for (int k = 0; k < p.tri.Length; k++)
+            {
+                var a = c.Flat ? Vector2.one * .5f : new Vector2((p.uv[k].x - c.lo.x) / Mathf.Max(1e-6f, c.hi.x - c.lo.x), (p.uv[k].y - c.lo.y) / Mathf.Max(1e-6f, c.hi.y - c.lo.y)); a = new Vector2((c.x + a.x * c.w) / sheet.w, (c.y + a.y * c.h) / sheet.h);
+                var key = (p.tri[k], Mathf.RoundToInt(a.x * 65536), Mathf.RoundToInt(a.y * 65536)); int id; if (!at.TryGetValue(key, out id)) { at[key] = id = old.Count; old.Add(p.tri[k]); uv.Add(a); } t.Add(id);
+            }
+        }
+        Func<Vector3[], Vector3[]> pick = a => old.Select(i => a[i]).ToArray(); int nv = src.vertexCount;
+        var me = new Mesh { name = src.name, indexFormat = old.Count > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+        me.vertices = pick(src.vertices); if (src.normals.Length == nv) me.normals = pick(src.normals); var tg = src.tangents; if (tg.Length == nv) me.tangents = old.Select(i => tg[i]).ToArray(); me.uv = uv.ToArray();
+        var bw = src.boneWeights; if (bw.Length == nv) { me.boneWeights = old.Select(i => bw[i]).ToArray(); me.bindposes = src.bindposes; }
+        me.subMeshCount = tris.Length; for (int i = 0; i < tris.Length; i++) me.SetTriangles(tris[i], i);
+        var dv = new Vector3[nv]; var dn = new Vector3[nv]; var dt = new Vector3[nv];
+        for (int b = 0; b < src.blendShapeCount; b++)
+            for (int f = 0; f < src.GetBlendShapeFrameCount(b); f++)
+            {
+                src.GetBlendShapeFrameVertices(b, f, dv, dn, dt); bool flat = dn.All(x => x.sqrMagnitude < 1e-12f);
+                me.AddBlendShapeFrame(src.GetBlendShapeName(b), src.GetBlendShapeFrameWeight(b, f), pick(dv), flat ? null : pick(dn), flat ? null : pick(dt));
+            }
+        me.RecalculateBounds(); me.Optimize(); return me;
+    }
+
+    // ---------------------------------------------------------------- the whole thing
+    public static GameObject Make(GameObject avatar, Options o, out string report)
+    {
+        Shader toon = Shader.Find(Toon), see = Shader.Find(See), bakeShader = Shader.Find("Hidden/TBRB/QuestBake");
+        if (toon == null || see == null) throw new Exception("This project's VRChat SDK has no " + Toon + ". Update the SDK to 3.8.1 or newer in the Creator Companion.");
+        if (bakeShader == null) throw new Exception("TBRBQuestBake.shader isn't in the project");
+        if (PlayerSettings.colorSpace != ColorSpace.Linear) throw new Exception("The project has to be in Linear colour space (Project Settings > Player), like every VRChat project");
+
+        // what he's made of
+        var rs = avatar.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray();
+        var infos = rs.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToDictionary(m => m, Look_); if (infos.Count == 0) throw new Exception("There's nothing to change on " + avatar.name);
+        var shapes = new List<Shape>();
+        for (int k = 0; k < rs.Length; k++) { EditorUtility.DisplayProgressBar("Quest version", "Fewer triangles: " + rs[k].name, (float)k / rs.Length); var s = new Shape { r = rs[k], src = MeshOf(rs[k]) }; Lower(s, infos, o); shapes.Add(s); }
+
+        var cells = new Dictionary<string, Cell>(); Sheet solid = new Sheet(), clear = new Sheet();
+        foreach (var p in shapes.SelectMany(s => s.parts))
+        {
+            string key = CellKey(p.i); Cell c; if (!cells.TryGetValue(key, out c)) { cells[key] = c = new Cell { i = p.i }; (p.i.see ? clear : solid).cells.Add(c); }
+            p.cell = c; foreach (var a in p.uv) { c.lo = Vector2.Min(c.lo, a); c.hi = Vector2.Max(c.hi, a); }
+        }
+
+        // the one this made of him before is replaced, but it stays if you've changed one of its materials
+        Vector3 spot = avatar.transform.position + Vector3.right * 1.6f; string id = "", stays = "";
+        foreach (var g in avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().Where(g => g.name == avatar.name + " (Quest)").ToArray() : new GameObject[0])
+        {
+            string pf = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g), f = pf == "" ? "" : Path.GetDirectoryName(pf).Replace('\\', '/'); if (!f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/")) continue;
+            var t = File.GetLastWriteTimeUtc(Path.GetFullPath(pf)).AddSeconds(30); if (Directory.GetFiles(Path.GetFullPath(f), "*.mat").Any(x => File.GetLastWriteTimeUtc(x) > t)) { stays = f; continue; }
+#if VRC_SDK_VRCSDK3
+            if (id == "") id = TBRBAvatarBuilder.UploadId(g);
+#endif
+            spot = g.transform.position; DestroyImmediate(g); AssetDatabase.MoveAssetToTrash(f);
+        }
+
+        string dir = AssetDatabase.GenerateUniqueAssetPath(Folder(TBRBAvatarBuilder.Home + "/Quest") + "/" + Clean(avatar.name)); dir = Folder(dir); var bake = new Material(bakeShader); bake.SetVector("_Rect", new Vector4(0, 0, 1, 1));
+        if (solid.cells.Count > 0) Paint(solid, bake, dir + "/Sheet", o.sheet); if (clear.cells.Count > 0) Paint(clear, bake, dir + "/See-through", 512);
+
+        // a material for each sort of thing, twice: one for each look
+        var bright = new Dictionary<string, Material>(); var game = new Dictionary<string, Material>(); var ramp = new Texture2D[2]; int caps = 0;
+        foreach (var g in shapes.SelectMany(s => s.parts).Select(p => p.i).Distinct().GroupBy(i => i.sort))
+        {
+            if (g.Key == "See-through") { var m = new Material(see); m.SetTexture("_MainTex", clear.colour); AssetDatabase.CreateAsset(m, dir + "/See-through.mat"); bright[g.Key] = game[g.Key] = m; continue; }
+            var all = g.ToArray(); var i = Shared(all, g.Key); int fall = Mathf.Min(i.kind, 1); bool mirror = i.Mirror;
+            if (ramp[fall] == null) { Set(bake, 2, new Info { kind = fall }, o.lights, 0, 0); ramp[fall] = Draw(bake, dir + "/" + (fall == 0 ? "Clothes" : "Skin and hair") + " ramp.png", 128, 4); }
+            foreach (var look in new[] { Look.Bright, Look.Game })
+            {
+                if (mirror && look == Look.Game) { game[g.Key] = bright[g.Key]; continue; }          // reflections are the same in both
+                var m = new Material(toon); m.SetTexture("_MainTex", solid.colour); m.SetInt("_Culling", all.Any(x => x.two) ? 0 : 2);
+                bool bumps = solid.bumps != null; m.SetTexture("_BumpMap", solid.bumps); m.SetFloat("_BumpScale", 1); Key(m, "USE_NORMAL_MAPS", bumps); m.SetFloat("_LimitBrightness", 1); m.SetFloat("_ShadowAlbedo", 0);
+                if (look == Look.Game)
+                {
+                    Set(bake, 0, i, o.lights, o.shadow, o.shine); float up = Gain(bake); m.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256)); caps++;
+                    m.SetInt("_MatcapType", 1); m.SetFloat("_MatcapStrength", 1); Key(m, "USE_MATCAP", true); m.SetFloat("_MinBrightness", .02f); m.SetTexture("_Ramp", null);      // no ramp = flat: the light is already in the matcap
+                    m.SetColor("_Color", new Color(up, up, up, 1));                                // above white on purpose: the matcap is stored that much darker
+                }
+                else
+                {
+                    m.SetTexture("_Ramp", ramp[fall]); m.SetFloat("_ShadowBoost", mirror ? .3f : .55f); m.SetFloat("_MinBrightness", .05f); Key(m, "USE_MATCAP", mirror);
+                    if (mirror) { Set(bake, 1, i, Lights.White, 0, o.shine); m.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " reflection.png", 256, 256)); caps++; m.SetInt("_MatcapType", 0); m.SetFloat("_MatcapStrength", 1); }
+                }
+                AssetDatabase.CreateAsset(m, dir + "/" + g.Key + (mirror ? "" : look == Look.Game ? " game look" : " bright look") + ".mat"); (look == Look.Game ? game : bright)[g.Key] = m;
+            }
+        }
+        DestroyImmediate(bake);
+
+        var go = Instantiate(avatar); go.name = GameObjectUtility.GetUniqueNameForSibling(null, avatar.name + " (Quest)"); go.transform.position = spot; go.SetActive(true);
+        var mine = go.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray(); var both = new List<KeyValuePair<Renderer, Material[][]>>(); long bytes = 0;
+        for (int k = 0; k < shapes.Count; k++)
+        {
+            var s = shapes[k]; var r = mine[k]; EditorUtility.DisplayProgressBar("Quest version", "Building " + r.name, (float)k / shapes.Count);
+            if (s.parts.Count == 0) { DestroyImmediate(r.gameObject); continue; }                   // all fur: nothing left of it on Quest
+            s.made = Build(s, solid, clear); AssetDatabase.CreateAsset(s.made, AssetDatabase.GenerateUniqueAssetPath(dir + "/" + Clean(r.name) + ".asset")); bytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(s.made);
+            var smr = r as SkinnedMeshRenderer; if (smr) { var w = Enumerable.Range(0, s.src.blendShapeCount).Select(b => smr.GetBlendShapeWeight(b)).ToArray(); smr.sharedMesh = s.made; for (int b = 0; b < w.Length; b++) smr.SetBlendShapeWeight(b, w[b]); } else r.GetComponent<MeshFilter>().sharedMesh = s.made;
+            var looks = new[] { s.sorts.Select(x => bright[x]).ToArray(), s.sorts.Select(x => game[x]).ToArray() }; r.sharedMaterials = looks[(int)o.first]; both.Add(new KeyValuePair<Renderer, Material[][]>(r, looks));
+        }
+
+#if VRC_SDK_VRCSDK3
+        if (id != "" && TBRBAvatarBuilder.UploadId(go) == "") TBRBAvatarBuilder.ShareId(id, go);
+#endif
+        var log = new StringBuilder();
+        log.AppendLine(go.name + " is in the scene, next to the PC one.\n");
+        log.AppendLine("Triangles: " + shapes.Sum(s => s.before).ToString("N0") + " to " + shapes.Sum(s => s.after).ToString("N0") + " with everything on him counted");
+        log.AppendLine("Textures: " + infos.Values.SelectMany(i => new[] { i.main, i.bump }).Where(t => t).Distinct().Count() + " to " + ((solid.colour ? 1 : 0) + (solid.bumps ? 1 : 0) + (clear.colour ? 1 : 0)) + ", plus " + caps + " little matcaps. The sheet is " + solid.w + " x " + solid.h + (solid.scale < 1 ? ", at " + Mathf.RoundToInt(solid.scale * 100) + "% of the game's size" : ", at the game's full size"));
+        log.AppendLine("Materials: " + infos.Count + " to " + bright.Count + " for each look");
+        double tex = (solid.w * (double)solid.h + (solid.bumps ? solid.w * (double)solid.h / 4 : 0) + clear.w * (double)clear.h) * 16 / 36 * 4 / 3; log.AppendLine("Before animations and compression: about " + (tex / 1048576).ToString("0.0") + " MB of textures and " + (bytes / 1048576.0).ToString("0.0") + " MB of meshes. Quest's limit is 10 MB to download and 40 MB unpacked: the SDK window shows the real numbers when you build");
+#if VRC_SDK_VRCSDK3
+        log.Append(TBRBAvatarBuilder.QuestLimits(go)); log.Append(TBRBAvatarBuilder.QuestLooks(go, dir, both, (int)o.first));
+#endif
+        Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Cut-outs don't exist on Quest, so these show solid. Look at beads and lace");
+        if (stays != "") log.AppendLine("\nThe one from before is still there, because you changed its materials: " + stays);
+        Note(log, infos.Values, i => i.fur, "Fur can't work on Quest, so it's left off");
+        Picture(avatar, go, both, (int)o.first, dir + "/PC, bright, game.png"); log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside both looks");
+        AssetDatabase.SaveAssets(); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
+        Undo.RegisterCreatedObjectUndo(go, "Quest version"); Selection.activeGameObject = go; report = log.ToString(); Debug.Log("[TBRB] " + report); return go;
+    }
+
+    static void Key(Material m, string k, bool on) { if (on) m.EnableKeyword(k); else m.DisableKeyword(k); }
+    static void Note(StringBuilder log, IEnumerable<Info> all, Func<Info, bool> which, string text)
+    {
+        var n = all.Where(which).Select(i => i.src.name).ToArray(); if (n.Length > 0) log.AppendLine("\n" + text + ": " + string.Join(", ", n));
+    }
+}
+
+#if VRC_SDK_VRCSDK3
+public static partial class TBRBAvatarBuilder
+{
+    public static string UploadId(GameObject go) { var p = go ? go.GetComponent<VRC.Core.PipelineManager>() : null; return p && p.blueprintId != null ? p.blueprintId : ""; }
+    public static void ShareId(string id, GameObject to)
+    {
+        var p = to.GetComponent<VRC.Core.PipelineManager>(); if (!p) p = to.AddComponent<VRC.Core.PipelineManager>(); Undo.RecordObject(p, "Same upload ID"); p.blueprintId = id; EditorUtility.SetDirty(p); PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+    }
+
+    // VRChat takes ALL PhysBones off a Quest avatar that's over 8 of them, or over 64 bones. So the guitar and the longest locks of hair stay
+    public static string QuestLimits(GameObject go)
+    {
+        var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); if (all.Length == 0) return "";
+        Func<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone, int> size = p => (p.rootTransform ? p.rootTransform : p.transform).GetComponentsInChildren<Transform>(true).Length; int n = 0, bones = 0, off = 0;
+        foreach (var p in all.OrderByDescending(p => p.name == "Guitar").ThenByDescending(size).ThenBy(p => p.name).ToArray())
+        {
+            int s = size(p); if (n < 8 && bones + s <= 64) { n++; bones += s; continue; } UnityEngine.Object.DestroyImmediate(p); off++;
+        }
+        return off == 0 ? "" : "\nPhysBones: " + all.Length + " to " + n + ". Quest allows 8, and over that VRChat takes off every one. The guitar and the longest hair keep theirs\n";
+    }
+
+    // his Stage Lights dial can't do anything on Quest. There it's a switch between the two looks, on the same parameter, so PC and Quest stay in step
+    public static string QuestLooks(GameObject go, string dir, List<KeyValuePair<Renderer, Material[][]>> both, int first)
+    {
+        var d = go.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(); if (!d || d.baseAnimationLayers == null) return ""; var layers = d.baseAnimationLayers; string[] names = { "Bright look", "Game look" }; bool ok = false;
+        for (int i = 0; i < layers.Length; i++)
+        {
+            if (layers[i].type != VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.AnimLayerType.FX || !layers[i].animatorController) continue;
+            string at = dir + "/FX.controller"; if (!AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(layers[i].animatorController), at)) continue;
+            var fx = AssetDatabase.LoadAssetAtPath<AnimatorController>(at); var l = fx.layers.FirstOrDefault(x => x.name == "Stage lights"); if (l == null || l.stateMachine.states.Length == 0) { AssetDatabase.DeleteAsset(at); continue; }
+            var st = new AnimatorState[2]; st[0] = l.stateMachine.states[0].state; st[1] = l.stateMachine.AddState(names[1 - first]); st[1].writeDefaultValues = st[0].writeDefaultValues; st[0].name = names[first];
+            for (int k = 0; k < 2; k++)
+            {
+                var clip = new AnimationClip { name = st[k].name, hideFlags = HideFlags.HideInHierarchy };
+                foreach (var b in both)
+                {
+                    var m = b.Value[k == 0 ? first : 1 - first]; string path = AnimationUtility.CalculateTransformPath(b.Key.transform, go.transform);
+                    for (int s = 0; s < m.Length; s++) if (b.Value[0][s] != b.Value[1][s]) AnimationUtility.SetObjectReferenceCurve(clip, EditorCurveBinding.PPtrCurve(path, b.Key.GetType(), "m_Materials.Array.data[" + s + "]"), new[] { new ObjectReferenceKeyframe { time = 0, value = m[s] }, new ObjectReferenceKeyframe { time = 1 / 60f, value = m[s] } });
+                }
+                AssetDatabase.AddObjectToAsset(clip, fx); st[k].motion = clip;
+                var t = st[k].AddTransition(st[1 - k]); t.hasExitTime = false; t.duration = 0; t.AddCondition(k == 0 ? AnimatorConditionMode.Greater : AnimatorConditionMode.Less, .5f, StageParam);
+            }
+            Sweep(fx); layers[i].animatorController = fx; ok = true;
+        }
+        if (!ok) return "\nThis one has no Stage Lights entry in his menu, so he only has the look he starts with\n";
+        d.baseAnimationLayers = layers;
+        if (d.expressionsMenu)
+        {
+            string at = dir + "/Menu.asset"; if (AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(d.expressionsMenu), at))
+            {
+                foreach (var m in AssetDatabase.LoadAllAssetsAtPath(at).OfType<VRCExpressionsMenu>())
+                    foreach (var c in m.controls.Where(c => c.subParameters != null && c.subParameters.Any(p => p != null && p.name == StageParam)))
+                    {
+                        c.name = names[1 - first]; c.type = VRCExpressionsMenu.Control.ControlType.Toggle; c.parameter = new VRCExpressionsMenu.Control.Parameter { name = StageParam }; c.value = 1; c.subParameters = new VRCExpressionsMenu.Control.Parameter[0]; EditorUtility.SetDirty(m);
+                    }
+                d.expressionsMenu = AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(at);
+            }
+        }
+        EditorUtility.SetDirty(d); return "\nLooks: he starts with the " + names[first].ToLower() + ". \"" + names[1 - first] + "\" in his menu, where Stage Lights was, switches to the other\n";
+    }
+}
+#endif
+#endif

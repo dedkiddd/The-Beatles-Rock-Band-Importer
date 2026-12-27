@@ -1,6 +1,6 @@
 # Unity and VRChat avatars
 
-Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
+Made for Unity 2022.3 with the built-in render pipeline, on PC, with a baked version for [Quest](#quest). It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
 
 ## Using it
 
@@ -65,6 +65,27 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 **Hair** gets PhysBones, on the bones the game uses.
 
 How the drums know where they are: each head and cymbal is measured from the kit's own mesh (middle, tilt and size). A drum gets a ball whose top just clears the head. A cymbal gets two flat strips across the drummer's side, because a ball that wide would also reach the drums below it.
+
+## Quest
+
+**TBRB > Quest Version** makes a second, lighter avatar from the one you pick. The PC one isn't changed.
+
+1. Copy the files from [`unity/`](../unity) into the project, with `TBRBQuestBake.shader`, `TBRBQuestBake.cginc` and `TBRBCore.cginc` in one folder. It needs VRChat SDK 3.8.1 or newer.
+2. Make a small version of him first (few outfits, few instruments) and drag him into the window.
+3. Press **Make the Quest version**. It appears next to him, and its folder has a picture of the PC one beside both looks.
+4. Upload the PC one. Then press **Give it the PC one's upload ID**, switch Unity to Android and upload the Quest one. Now they're one avatar in VRChat.
+
+- **Bright look:** VRChat's Toon Standard with soft shadows, in the world's light.
+- **Game look:** the game's lights, highlights and rim baked into matcaps, in white or in the stage's yellow and purple. Always in front of him; the world decides how bright.
+- He has both. **Stage Lights** in his menu becomes the switch, on the same parameter, so a PC player's dial past the middle is the Game look on Quest.
+- **Triangles:** only points that can go without showing. None are moved, so texture coordinates, bones and face shapes stay exact. Small pieces like buttons and medals are protected, and the face keeps everything.
+- **Textures:** one sheet for everything, one for its bumps at half size, and a tiny one for see-through things.
+- **PhysBones:** VRChat takes off all of them over 8, or over 64 bones. The guitar and the longest hair keep theirs.
+- Press it again to remake it. The old one is replaced unless you changed one of its materials.
+
+What Quest can't do: fur (left off), cut-out edges (they show solid, in the colour next to the edge), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
+
+How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
 
 ## What comes out
 

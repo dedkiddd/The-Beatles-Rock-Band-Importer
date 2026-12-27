@@ -34,3 +34,5 @@ Things that cost time once already.
 - The owner sets things by hand, like the back room's floor tiling (2 x 1). Put it in the builder too, or the next build undoes it.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
+- **Some of the game's meshes have every triangle twice:** John's third Pepper trousers and shoes. It also stops any code that makes meshes lighter, because no edge has only two triangles.
+- **Quest avatars lose ALL PhysBones over 8 of them or 64 bones.** A big John has 33.
