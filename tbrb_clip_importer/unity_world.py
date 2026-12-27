@@ -52,7 +52,7 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                       # sun through the clouds: (middle, ring, lowest, highest) in metres. Sizes, lives and how many are the file's
                       'rays': ((51.3, 0, 17.9), 175, 6, 46)},
           # first try, not checked against the game yet
-          'abbeyroad01': {'room': lambda chain, x: 'Studio', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True},
+          'abbeyroad01': {'room': lambda chain, x: 'Studio', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True, 'layouts': True, 'loose': 'main_room_no_color.env'},
           # every shot fills the room with a crowd list of its own, over the same floor. crowd_main is the one that covers all of it
           'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True, 'level': True, 'wide': 10.0,
                      # its wide lamp: how bright, and how much of its length shows. And a lamp whose cone is wider and weaker than its numbers say
@@ -309,6 +309,8 @@ def export_world(root, venue, folder, log=print):
 
     chunks = {m[0]: m[1] for m in hx['meshes']}
     parts, skipped = {}, []
+    if V.get('layouts'):
+        _whose(objs, top, hx)
     lay = c.read_venue_layout(path) or {}
     lay = lay[0] if isinstance(lay, tuple) else lay
     # a song starts by putting the mics in front of the band. In the file they're parked wherever they were last left
@@ -317,6 +319,15 @@ def export_world(root, venue, folder, log=print):
         n = next((x for x in list(o.get('tbrb_chain') or []) if x in stands), None)
         if n:
             o.matrix_world = stands[n] @ o.matrix_world
+    # Abbey Road's file holds a whole room for each of its band layouts: where the mics, rugs, screens, couch and all the rest stand
+    fits, fit_of = {}, {}
+    if V.get('layouts'):
+        inst = {n: W for n, W, *_ in hx['insts']}; rest = lambda n: lay[n][0][0] if n in stands else inst[n] if n in inst else hx['nodes'][n][1]
+        moved = {n for n, v in lay.items() if n in inst or n in hx['nodes'] if not n.endswith(('.lit', '.trans', '.intr')) and any(m and (m[0].translation - rest(n).translation).length > .01 or m and (m[0].to_quaternion().rotation_difference(rest(n).to_quaternion())).angle > .001 for m in v)}
+        for o in objs:
+            w_ = tuple(dict.fromkeys(x for x in [o.get('tbrb_milo') or ''] + list(o.get('tbrb_chain') or []) if x in moved))
+            if w_:
+                fit_of[o.name] = w_; fits.setdefault(w_, len(fits))
     twin_env = {}
     for o in objs:
         chain = list(o.get('tbrb_chain') or []); e_ = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
@@ -348,6 +359,8 @@ def export_world(root, venue, folder, log=print):
                r3(s['specular_rgb']), round(s['specular_power'], 3), r3(s['rim_rgb']), round(s['rim_power'], 3),
                bool(s['rim_always_show']), bool(s['per_pixel_lit']), bool(s['proj_lights']), round(s['de_normal'], 3),
                r3(lk['uv']) if lk['gen'] == 1 and mn not in slides else (), bool(lk['repeat']), bool(s.get('environ_map')), s.get('next_pass') or '', round(s.get('emissive_multiplier') or 0, 3) if s['emissive'] else 1, round(lk['cut_at'], 3) if lk['cut'] else 0, mn in slides, n in moves, layer, drift.get(mn, 0) if layer else 0)
+        if o.name in fit_of:                                           # what moves with the layouts is drawn apart from what never does
+            key = key[:-3] + (True,) + key[-2:]
         if mn in slides:                                               # one draw call a tier: where the picture sits goes into the mesh
             key = key[:6] + (1,) + key[7:]
         # a clean copy in metres, with material colour x the mesh's own vertex colour baked into the vertices
@@ -383,8 +396,8 @@ def export_world(root, venue, folder, log=print):
         if mn in slides and lk['gen'] == 1:
             for u in me.uv_layers[0].data:
                 u.uv = (u.uv[0] + lk['uv'][9], u.uv[1] - lk['uv'][10])
-        if mn in slides or n in moves:                                 # which curve, which moving piece
-            u2 = me.uv_layers.new(name='Which'); w2 = (slide_ix.get(mn, 0), move_ix.get(n, 0))
+        if mn in slides or n in moves or o.name in fit_of:                                 # which curve, which moving piece
+            u2 = me.uv_layers.new(name='Which'); w2 = (slide_ix.get(mn, 0), fits[fit_of[o.name]] if o.name in fit_of else move_ix.get(n, 0))
             u2.data.foreach_set('uv', list(w2) * len(me.loops))
         q = bpy.data.objects.new(o.name, me); coll.objects.link(q)
         q.matrix_world = Matrix()
@@ -563,6 +576,8 @@ def export_world(root, venue, folder, log=print):
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
         _moves(hx, moves, M, folder, man)
+    if fits:
+        _layouts(fits, lay, rest, M, parts, out, folder, man)
     json.dump(man, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)
     log('%s: %d meshes, %d materials, %d textures, %d triangles, %d lamps. Left out: %s' % (
         venue, len(out), len(materials), len(tx.files), sum(p['tris'] for p in man['parts']), len(man['lamps']), ', '.join(sorted(set(skipped)))))
@@ -637,6 +652,61 @@ def _smoke(c, walk, top, mats, tex, U, D, man):
         for i in range(6):
             g['rows'] += [round(x, 4) for x in [col['pos'][0], 3.3, col['pos'][2] - 2] + [2.2, .5, 4.5] + [3.2, 34 + i, (i + rnd.random() * .8) / 6, 1]]
     man['sky'] = [kinds[k] for k in sorted(kinds)]
+
+
+def _whose(objs, top, hx):
+    """Three mics use one stand, and a board on the wall has the same name as a mic's arm. Which copy belongs to what goes by
+    where it stands, not by the name"""
+    has = {}
+    for e in top.entries:
+        d = getattr(e, 'dir', None) if e.type == 'WorldInstance' else None
+        for x in d.entries if d else ():
+            if x.type == 'Mesh':
+                has.setdefault(x.name, []).append(e.name)
+    at = {n: W.translation for n, W, *_ in hx['insts']}; room = {e.name for e in top.entries if e.type == 'Mesh'}; twins = {}
+    for o in objs:
+        n = o.get('tbrb_milo')
+        if n and len(has.get(n, ())) + (n in room) > 1:
+            twins.setdefault(n, []).append(o)
+    for n, obs in twins.items():
+        if len(obs) < 2:
+            continue
+        ways = sorted(((o.matrix_world.translation - at[i]).length, k, i) for k, o in enumerate(obs) for i in has[n] if i in at); done = set(); used = set()
+        for far, k, i in ways:
+            if k in done or i in used or far > 80:
+                continue
+            done.add(k); used.add(i); o = obs[k]; tail = [x for x in list(o.get('tbrb_chain') or []) if x.endswith('.grp') and x != 'shared.grp']; o['tbrb_chain'] = [n, i] + tail
+        for k, o in enumerate(obs):
+            if k not in done:                                          # the room's own
+                o['tbrb_chain'] = [n]
+
+
+def _layouts(fits, lay, rest, M, parts, out, folder, man):
+    """Every layout of the room, as matrices the shader stands each piece up with (one row a layout, whole numbers of 4 bytes),
+    and a box round every piece, for something to bump into"""
+    import numpy as np
+    T = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ M; Ti = T.inverted(); n = max(len(v) for v in lay.values()); rows = np.zeros((n, len(fits) * 3, 4), 'f')
+    for w, i in fits.items():
+        for k in range(n):
+            d = Matrix()
+            for x in w:                                                # from the piece itself out to the group it stands in
+                d = ((lay[x][k][0] @ rest(x).inverted()) if lay[x][k] else Matrix()) @ d
+            rows[k, i * 3:i * 3 + 3] = np.array(T @ d @ Ti)[:3]
+    rows.astype('<f4').tofile(os.path.join(folder, 'layouts.bytes')); man['moveWidth'], man['moveFrames'], man['layouts'] = len(fits) * 3, n, n
+    box = {}
+    for o in out:
+        if 'Which' in o.data.uv_layers:
+            u, W = o.data.uv_layers['Which'].data, o.matrix_world
+            for p in o.data.polygons:
+                b = box.setdefault(round(u[p.loop_indices[0]].uv[1]), [[1e9] * 3, [-1e9] * 3])
+                for v in p.vertices:
+                    c = W @ o.data.vertices[v].co; c = (-c.x, c.z, -c.y)
+                    for a in range(3):
+                        b[0][a] = min(b[0][a], c[a]); b[1][a] = max(b[1][a], c[a])
+    man['pieces'] = [{'name': '/'.join(w), 'low': [round(x, 4) for x in box[i][0]], 'high': [round(x, 4) for x in box[i][1]]} for w, i in fits.items() if i in box]
+    # where the four stand, and which way they look
+    U = lambda W: [round(x, 4) for x in (T @ W.translation)]
+    man['bands'] = [{'spots': [{'name': who, 'pos': U(lay[who][k][0]), 'dir': [round(x, 4) for x in (T.to_3x3() @ (lay[who][k][0].to_3x3() @ Vector((0, 1, 0)))).normalized()]} for who in BAND if lay[who][k]]} for k in range(n)]
 
 
 def _moves(hx, moves, M, folder, man):
