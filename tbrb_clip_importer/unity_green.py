@@ -32,6 +32,8 @@ CUES = {
     'rkaleido03': [(10, [x]) for x in ('red', 'yellow', 'teal', 'purple')],
     'lucykaleido': [(12, ['ns_start', 'lucy_cut_01', 'stars']), (12, ['lucy_cut_02', 'rainbow']), (12, ['lucy_cut_03', 'madness'])],
     'withinkaleido': [(8, ['ns_start', 'kaleid_mandala_blue']), (8, ['kaleid_mandala_orange']), (8, ['kaleid_nebula_blue']), (8, ['kaleid_nebula_red']), (8, ['kaleid_nebula_soundwave']), (8, ['kaleid_nebula_rift'])],
+    'whitebackground': [(8, ['ns_start', 'white'])] + [(8, [x]) for x in ('yellow', 'green', 'red', 'purple')],
+    'moire03': [(12, ['ns_start', 'waves_spin', 'red']), (12, ['waves_tunnel_center', 'blue']), (12, ['waves_tunnel_pan_down', 'green']), (12, ['waves_spin', 'purple'])],
     'fireworks01': [(20, ['fireworks'])],
     'fireworks02': [(10, ['ns_start', 'fireworks', 'fireworks_black']), (6, ['fireworks_blue']), (6, ['fireworks_pink']), (6, ['fireworks_yellow'])],
 }
@@ -250,6 +252,17 @@ class Play:
         return [t for t in out if t < until]
 
 
+def root_of(b, end):
+    """where the whole scene hangs in front of the camera: the directory's own Trans, before its first entry"""
+    for q in range(0, end - 130):
+        if b[q:q + 4] != b'\0\0\0\x09':
+            continue
+        f = struct.unpack_from('>24f', b, q + 4)
+        if all(v == v and abs(v) < 1e6 for v in f) and all(.2 < sum(x * x for x in f[i:i + 3]) < 30 for i in (0, 3, 6)):
+            return f[:12]
+    return (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+
 def scene(c, mi, ti, path, tx, blob, log):
     import numpy as np
     from mathutils import Matrix, Vector
@@ -263,6 +276,9 @@ def scene(c, mi, ti, path, tx, blob, log):
             t = trans(e.type, raw(e))
             if t:
                 info[e.name] = (e, t)
+
+    info[name] = (None, (root_of(bytes(w.b), min(w.spans[id(e)][0] for e in ents)), 0, '', 0))        # what hangs on the scene itself
+    filmed = {x.decode() for e in ents if e.type == 'TexRenderer' for x in re.findall(rb'[\w .-]+\.tex', raw(e))}        # pictures another camera makes
 
     def node(n, deep=0):
         if n not in info or deep > 30:
@@ -297,7 +313,7 @@ def scene(c, mi, ti, path, tx, blob, log):
     masks = hx.get('masks') or {}
     order, shown = {}, {}
     for n, (e, t) in info.items():
-        if e.type in ('Mesh', 'Group', 'ParticleSys'):
+        if e and e.type in ('Mesh', 'Group', 'ParticleSys'):
             ch = raw(e); r = Reader(ch, t[3]); r.i(); shown[n] = r.flag(); r.f(4); order[n] = r.f()
     for n, m in masks.items():
         order[n] = m['order']; shown[n] = m['showing']
@@ -307,13 +323,14 @@ def scene(c, mi, ti, path, tx, blob, log):
     def walk(n, up):
         if n in up:
             return
-        if n in groups and n in order and by[n].type == 'Group':
+        if n in groups and n in order and n in by and by[n].type == 'Group':
             for x in groups[n]:
                 if x in order and x != info[n][1][2]:
                     walk(x, up + [n])
         elif n not in holders:
             holders[n] = up; seq.append(n)
-    for n in sorted((n for n in order if n not in inside), key=lambda n: order[n]):
+    far = lambda n: -world(n).translation.y if n in info and by.get(n) is not None and by[n].type == 'Mesh' else 0.0
+    for n in sorted((n for n in order if n not in inside), key=lambda n: (order[n], far(n))):        # loose things of one order: the farthest first
         walk(n, [])
 
     mats, mat_ix = [], {}
@@ -387,6 +404,8 @@ def scene(c, mi, ti, path, tx, blob, log):
             if p['from'] in info:
                 node(p['from'])
             draws.append(dict(d, kind='part', mat=material(p['mat'], en), part=p, verts=0, at=0, tris=0)); continue
+        if filmed and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed:
+            left.append(n + ' (needs a camera of its own)'); continue
         g = geometry(n)
         if g is None:
             left.append(n); continue
