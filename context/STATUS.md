@@ -38,7 +38,7 @@ Free to take. Put your name in the table above first.
 1. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Needs studio screenshots without post-processing.
 2. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
 3. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution.
-4. **Green screens:** all 39 are in Unity with their buttons. Newest fixes, not yet tried in Unity: the second camera for Projection and Projected Bird, USSR's star, and stray shapes in Something. See [GREEN-SCREENS.md](GREEN-SCREENS.md).
+4. **Green screens:** all 39 are in Unity with their buttons. Buttons, both second cameras and the view from the control room pass in Play mode at 68 to 91 fps. Left out: the dancing woman in Something and the band's spotlight in Lights. Not tried: VR, a second player. See [GREEN-SCREENS.md](GREEN-SCREENS.md).
 5. A recording box: put your VRChat camera in it and it shows a director's camera running the game's real shots.
 
 All buttons go in the back room behind the control room. The owner adds a mirror there himself (`SimpleUdonMirror/3.0 Mirror.prefab`, his own). It had no material, Reflect Layers on "Nothing" and a depth of 0.
