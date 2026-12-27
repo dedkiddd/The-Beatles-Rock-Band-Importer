@@ -46,7 +46,7 @@ Shader "TBRB/People"
             #define TILE float2(1.6, 2.4)
             #define FEET 0.06
 
-            sampler2D _MainTex, _Film; Texture2D<float4> _Moves, _Seats;
+            sampler2D _MainTex, _Film; Texture2D_float _Moves; Texture2D_float _Seats;      // the last two are numbers: Quest has to read all of them (one name each: _float only counts for the first)
             float4 _Ambient, _AmbientDark, _P0, _C0, _K0, _P1, _C1, _K1, _C2; float _Near, _Mood, _Girls, _NearFall;
             float _UdonTBRBDark, _UdonTBRBMood, _UdonTBRBFlat;             // the world's switches: 0 = as the material says
 
