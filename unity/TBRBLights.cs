@@ -12,6 +12,8 @@ public class TBRBLights : UdonSharpBehaviour
 {
     public TBRBGreen green;
     public TBRBPlaces places;
+    public TBRBRoom room;                    // the studio's looks have their own too
+    public int[] toneSet;
     public Light[] lamps;                    // three
     public Quaternion[] turns;               // three for each set
     public int[] first, rows;                // where each set's rows start, and how many
@@ -27,7 +29,7 @@ public class TBRBLights : UdonSharpBehaviour
     void Update()
     {
         if (Time.time < _next) return; _next = Time.time + .033f; int s = 0;
-        if (places != null && places.now > 0 && placeSet[places.now] >= 0) s = placeSet[places.now] + places.look[places.now]; else if (green != null && green.shown > 0) s = greenSet[green.shown - 1];
+        if (places != null && places.now > 0 && placeSet[places.now] >= 0) s = placeSet[places.now] + places.look[places.now]; else if (green != null && green.shown > 0) s = greenSet[green.shown - 1]; else if (room != null && room.tone < toneSet.Length) s = toneSet[room.tone];
         if (s != now) { now = s; Turn(); } else if (rows[s] > 1) Paint();
     }
     void Turn() { if (now < 0) now = 0; for (int i = 0; i < 3; i++) lamps[i].transform.rotation = turns[now * 3 + i]; _row = 0; Paint(); }

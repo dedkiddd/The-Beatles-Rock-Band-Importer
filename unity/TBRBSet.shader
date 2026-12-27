@@ -38,7 +38,7 @@ Shader "TBRB/Set"
         [NoScaleOffset] _MoveTex ("Movement", 2D) = "black" {}
         [HideInInspector] _MoveStill ("", Float) = 0
         [Toggle(_SPIN)] _Spin ("Goes round (tape reels, smoke)", Float) = 0 [HideInInspector] _SpinA ("", Vector) = (0,0,0,0) [HideInInspector] _SpinB ("", Vector) = (0,0,0,0) [HideInInspector] _SpinAxis ("", Vector) = (0,1,0,0)
-        [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0)
+        [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0) [HideInInspector] _ToneIx ("", Float) = 0
         [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
         [HideInInspector] _AirKind ("", Float) = 0
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
@@ -94,7 +94,15 @@ Shader "TBRB/Set"
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _ProjX2, _ProjY2, _ProjX3, _ProjY3, _P4, _C4, _D4, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
-            float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
+            float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4]; float _ToneIx, _UdonTBRBToneOn; float4 _UdonTBRBToneAmb, _UdonTBRBTone[12];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
+
+            // the studio's looks (TBRBRoom): another light from all around for what's in the room, and the finished picture recoloured. _ToneIx: 0 = never, 1 the room, 2 mics and stands, 3 the control room
+            float3 Around() { float3 a = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark); return _UdonTBRBToneAmb.w > 0.5 && _ToneIx > 0.5 && _ToneIx < 1.5 ? _UdonTBRBToneAmb.rgb * lerp(1, a / max(_Ambient.rgb, 1e-3), _UdonTBRBDark) : a; }
+            float3 Toned(float3 c)
+            {
+                if (_UdonTBRBToneOn < 0.5 || _ToneIx < 0.5) return c;
+                int k = ((int)(_ToneIx - 0.5)) * 4; return saturate(c.r * _UdonTBRBTone[k].rgb + c.g * _UdonTBRBTone[k + 1].rgb + c.b * _UdonTBRBTone[k + 2].rgb + _UdonTBRBTone[k + 3].rgb);
+            }
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -195,7 +203,7 @@ Shader "TBRB/Set"
                     const int how = 0;
                 #endif
                 All(Surface(normalize(o.n)), o.wpos, normalize(_WorldSpaceCameraPos - o.wpos), how, o.diff, o.spec, o.rim);
-                o.diff = min(o.diff, 1 - lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark));       // light worked out per corner stops at full, as in the game
+                o.diff = min(o.diff, 1 - Around());       // light worked out per corner stops at full, as in the game
             #endif
                 return o;
             }
@@ -211,7 +219,7 @@ Shader "TBRB/Set"
                 c.a = saturate((c.a - _CutAt) / max(fwidth(c.a), 0.001) + 0.5); clip(c.a - 0.1);
             #endif
             #if defined(_LIT)
-                float3 diff, spec, rim, refl = 0, amb = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
+                float3 diff, spec, rim, refl = 0, amb = Around(), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
                 #if defined(_PIXEL)
                     float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
                     #if defined(_BUMP)
@@ -235,6 +243,7 @@ Shader "TBRB/Set"
                 s.albedo = c.rgb;
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
             #endif
+                c.rgb = Toned(c.rgb);
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
                 float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * i.flick * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
             #if defined(_AIR)

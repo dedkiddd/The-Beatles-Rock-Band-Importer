@@ -17,7 +17,7 @@ public static class TBRBWorldShow
         // the switches' numbers outlive Play mode, and would leave the lights off in the editor
         EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredEditMode) Reset(); };
     }
-    public static void Reset() { foreach (var n in new[] { "_UdonTBRBDark", "_UdonTBRBMood", "_UdonTBRBFlat", "_UdonTBRBPlain", "_UdonTBRBClear", "_UdonTBRBRoom" }) Shader.SetGlobalFloat(n, 0); }
+    public static void Reset() { foreach (var n in new[] { "_UdonTBRBDark", "_UdonTBRBMood", "_UdonTBRBFlat", "_UdonTBRBPlain", "_UdonTBRBClear", "_UdonTBRBRoom", "_UdonTBRBToneOn" }) Shader.SetGlobalFloat(n, 0); Shader.SetGlobalVector("_UdonTBRBToneAmb", Vector4.zero); }
 
     /// UdonSharp needs a program asset beside each script. True when both were already there and compiled
     public static bool Programs()
@@ -111,6 +111,8 @@ public static class TBRBWorldShow
 
     // Abbey Road's panel: the layouts and the lights. TBRBRoom does the moving
     static readonly int[] Favourites = { 5, 1, 2, 7, 11 };               // Yellow Submarine, 66-68, 69, at the back, nothing. The order of their pictures
+    [System.Serializable] class Tone { public string name; public string[] lamps; public float[] colors, ambient, tone; }
+    [System.Serializable] class Tones { public Tone[] looks; }
     static int Room(string dir, TBRBWorldBuilder.Manifest man, Transform root, Transform desk, TBRBShow show, Material panel)
     {
         var mat = Picture("TBRBPanelRoom", "Panel room"); var g = new GameObject("Layouts"); g.transform.SetParent(desk, false); var room = g.AddUdonSharpComponent<TBRBRoom>(); const int Start = TBRBWorldBuilder.First;
@@ -124,7 +126,8 @@ public static class TBRBWorldShow
         room.solidAt = at.ToArray(); room.solidTurn = turn.ToArray(); room.lamps = man.moved.Length;
         room.lampAt = Enumerable.Range(0, man.layouts).SelectMany(k => man.moved.Select(l => new Vector3(l.pos[k * 3], l.pos[k * 3 + 1], l.pos[k * 3 + 2]))).ToArray(); room.lampColor = Enumerable.Range(0, man.layouts).SelectMany(k => man.moved.Select(l => new Vector4(l.color[k * 3], l.color[k * 3 + 1], l.color[k * 3 + 2], l.range[k]))).ToArray();
 
-        int made = 0; const float Step = .42f; Quad(dir, desk, "Panel board", 31, new Vector3(0, 0, .012f), 5 * Step + .06f, .66f, 1, mat); Quad(dir, desk, "Panel room", 24, new Vector3(0, .283f, 0), .4f, .06f, .3f, mat);
+        int made = 0; const float Step = .42f; string toneFile = System.IO.Path.GetFullPath(dir + "/studio.json"); bool tones = System.IO.File.Exists(toneFile); room.toneLamp = room.toneAround = room.toneRows = new Vector4[0]; room.toneFaces = new GameObject[0];
+        Quad(dir, desk, tones ? "Panel board 6" : "Panel board", 31, new Vector3(tones ? Step / 2 : 0, 0, .012f), (tones ? 6 : 5) * Step + .06f, .66f, 1, mat); Quad(dir, desk, "Panel room", 24, new Vector3(0, .283f, 0), .4f, .06f, .3f, mat);
         System.Func<string, float, float, UdonSharpBehaviour, string, TBRBButton> button = (name, x, y, to, press) =>
         {
             var b = new GameObject("Button " + name); b.transform.SetParent(desk, false); b.transform.localPosition = new Vector3(x, y, 0); var box = b.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
@@ -137,6 +140,16 @@ public static class TBRBWorldShow
         room.pickFaces = picks.Select((b, i) => face(b, 14 + i * 2, mat, Favourites[i] != Start)).ToArray(); room.pickedFaces = picks.Select((b, i) => face(b, 15 + i * 2, mat, Favourites[i] == Start)).ToArray(); room.nextButton = next; room.previousButton = prev;
         var a = root.Find("Back room/Mixer REDD"); var c = root.Find("Back room/Mixer TG"); room.mixers = a && c ? new[] { a.gameObject, c.gameObject } : new GameObject[0];
         room.desk = Start == room.late ? 1 : 0; var swap = button("Swap the mixer", 2 * Step, .145f, room, "SwapDesk"); var more = Picture("TBRBPanelMore", "Panel more"); room.deskFaces = Enumerable.Range(0, 2).Select(i => { var q = Quad(dir, swap.transform, "More " + (24 + i), 24 + i, Vector3.zero, .4f, .2f, 1, more); q.SetActive(i == room.desk); return q; }).ToArray();
+        if (tones)
+        {
+            // the room's looks, on one button beside the others. Their faces are in what was free on its picture
+            var list = JsonUtility.FromJson<Tones>(System.IO.File.ReadAllText(toneFile)).looks; var paint = Picture("TBRBPanelPlaces2", "Panel places 2"); var tb = button("The studio's colors", 3 * Step, .145f, room, "NextTone"); Quad(dir, button("The studio's own colors", 3 * Step, -.165f, room, "NoTone").transform, "Places 59", 59, Vector3.zero, .4f, .2f, 1, paint); float[] one = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
+            room.toneFaces = list.Select((l, i) => { var q = Quad(dir, tb.transform, "Room " + (25 + i), 25 + i, Vector3.zero, .4f, .2f, 1, mat); q.SetActive(i == 0); return q; }).ToArray();
+            room.toneLamp = list.SelectMany(l => man.moved.Select(m => { int k = System.Array.IndexOf(l.lamps, m.name); return k < 0 ? Vector4.zero : new Vector4(l.colors[k * 3], l.colors[k * 3 + 1], l.colors[k * 3 + 2], 1); })).ToArray();
+            room.toneAround = list.Select(l => l.ambient.Length == 3 ? new Vector4(l.ambient[0], l.ambient[1], l.ambient[2], 1) : Vector4.zero).ToArray();
+            room.toneRows = list.SelectMany(l => Enumerable.Range(0, 12).Select(i => { var t = l.tone.Length == 36 ? l.tone : null; int k = i * 3; return t == null ? new Vector4(one[i % 4 * 3], one[i % 4 * 3 + 1], one[i % 4 * 3 + 2], 0) : new Vector4(t[k], t[k + 1], t[k + 2], i == 0 ? 1 : 0); })).ToArray();
+            TBRBWorldBuilder.Log(list.Length + " looks for the studio");
+        }
         UdonSharpEditorUtility.CopyProxyToUdon(room); return made;
     }
     // one cell of the picture. share = how much of its height, from the middle

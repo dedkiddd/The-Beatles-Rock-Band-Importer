@@ -198,7 +198,7 @@ public static class TBRBExtras
         string lightFile = Path.GetFullPath(dir + "/people.json");
         if (File.Exists(lightFile))
         {
-            var sets = JsonUtility.FromJson<LightSets>(File.ReadAllText(lightFile)).sets; var home = new GameObject("Light on people").transform; home.SetParent(root, false); var L = home.gameObject.AddUdonSharpComponent<TBRBLights>(); L.green = green; L.places = places;
+            var sets = JsonUtility.FromJson<LightSets>(File.ReadAllText(lightFile)).sets; var home = new GameObject("Light on people").transform; home.SetParent(root, false); var L = home.gameObject.AddUdonSharpComponent<TBRBLights>(); L.green = green; L.places = places; L.room = root.GetComponentInChildren<TBRBRoom>(true); L.toneSet = Enumerable.Range(0, sets.Count(q => q.place == "abbeyroad01")).Select(i => Array.FindIndex(sets, q => q.place == "abbeyroad01" && q.look == i.ToString())).ToArray();
             L.lamps = Enumerable.Range(0, 3).Select(i =>
             {
                 var l = new GameObject(i == 0 ? "Main" : "Soft " + i).AddComponent<Light>(); l.transform.SetParent(home, false); l.type = LightType.Directional; l.shadows = LightShadows.None; l.intensity = 1; l.bounceIntensity = 0; l.lightmapBakeType = LightmapBakeType.Realtime;

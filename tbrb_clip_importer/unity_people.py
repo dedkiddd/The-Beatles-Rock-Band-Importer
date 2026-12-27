@@ -4,7 +4,7 @@ performance space.
     export_people(root, folder)      root: the folder that holds world/
 
 writes <folder>/people.json: {'sets': [{'place', 'look', 'long', 'dirs': three directions the light travels in (Unity's axes), 'keys': rows of
-13 numbers: seconds, the light from all around, then three lamps' colours}]}. Colours are the game's own display colours. The first lamp is the
+13 numbers: seconds, the light from all around, then three lamps' colours}]}, and <folder>/studio.json: the studio's own looks (STUDIO). Colours are the game's own display colours. The first lamp is the
 strongest. Everything is Paul's: his lamps carry the colours, and the others' mostly borrow them from his (their directions differ a little).
 """
 import json
@@ -25,6 +25,14 @@ LOOKS = {'performancespace01': (None, None, (1, .5, .5, .5)), 'performancespace0
          'performancespace06': ('char_color.anim', (0, 40, 30, 10, 20, 50), (0,) * 6),
          # plain, Earth, Peace, Soldiers, Flowers, Fists, All right, Bombs, Factory, Marching. The pictures are mostly dark, and thrown from two lamps: their own colours, as they come out on the curtain
          'performancespace02rev': ('char_colors.anim', (4, 7, 5, 6, 0, 1, 2, 2, 7, 1), (0, (.15, .5, .45), (.45, .45, .25), (.35, .4, .4), (.6, .4, .4), (.65, .25, .12), (.45, .45, .25), (.6, .4, .2), 0, 0))}
+
+
+# Studio Two's looks, as the game's file has them: (frame of Presets.anim, the animation that recolours the finished picture and its frame, the same for the Beatles).
+# Presets.anim has three more, at 0, 4 and 10. In the room they hardly differ from the light it always has, only darker
+STUDIO = (('normal', None, None, None), ('blue', 1, None, None), ('green', 3, None, None), ('black & white', None, ('color_BW_shift.anim', 300), ('Char_colors.anim', 300)),
+          ('blue shadows', None, ('color_Blue_shift01.anim', 300), ('paul_sihllouette.anim', 575)), ('bulldog', None, ('color_Bulldog_shift.anim', 300), ('Char_colors_bulldog.anim', 1800)))
+TONED = ('main_room.env', 'main_room_no_color.env', 'control_room.env')  # which materials take the recolouring, in the order the shader counts them
+NAMES5 = ('hue', 'saturation', 'lightness', 'contrast', 'brightness', 'in_lo', 'in_hi', 'out_lo', 'out_hi')
 
 
 def D(v):
@@ -82,7 +90,7 @@ def green(c, path, name, tmp, log):
             return d
         v = ug.value([(v if isinstance(v, (tuple, list)) else (v,), x) for x, v in k], t, hold[(w, p)], ug.lerp); return list(v)
     gain = {n: 1 if lit[n]['type'] != 3 else 0 if not lit[n]['tex'] else .5 if 'stripes' in lit[n]['tex'] else FILMED for n in E['lights'] if n in lit}       # a projector without a picture throws nothing
-    names5 = ('hue', 'saturation', 'lightness', 'contrast', 'brightness', 'in_lo', 'in_hi', 'out_lo', 'out_hi'); base = E['set'] or [0] * 5 + [0] * 3 + [1] * 3 + [0] * 3 + [1] * 3; graded_ = E['set'] or any(('paul.env', p) in line for p in names5)
+    names5 = NAMES5; base = E['set'] or [0] * 5 + [0] * 3 + [1] * 3 + [0] * 3 + [1] * 3; graded_ = E['set'] or any(('paul.env', p) in line for p in names5)
     def at(t):
         M = None
         if graded_:
@@ -129,12 +137,44 @@ def space(c, path, name, log):
     return out
 
 
+def studio(c, path, sets):
+    """the looks as numbers: lamps {name: colour}, ambient, and for each of TONED 3 rows and what's added. Adds a set of lights for the people in it"""
+    hx = c.read_milo_set(path); plain = next(s for s in sets if s['place'] == 'abbeyroad01'); looks = []
+    def val(anim, w, p, f, d):
+        for what, prop, _, k, *_ in hx['propanims'].get(anim, ()):
+            if what == w and prop == p:
+                return list(ug.value([(v if isinstance(v, (tuple, list)) else (v,), t) for v, t in k], f, False, ug.lerp))
+        return d
+    def matrix(anim, w, f):
+        base = [0] * 5 + [0] * 3 + [1] * 3 + [0] * 3 + [1] * 3                # the room as it always is was matched to pictures without its environs' own settings
+        return ug.colour_matrix(*[x for j, p in enumerate(NAMES5) for x in val(anim, w, p, f, base[j:j + 1] if j < 5 else base[5 + (j - 5) * 3:8 + (j - 5) * 3])[:1 if j < 5 else 3]])
+    for i, (name, preset, tone, theirs) in enumerate(STUDIO):
+        L = {'name': name, 'lamps': [], 'colors': [], 'ambient': [], 'tone': []}
+        if preset is not None:
+            for n in ('back_wall', 'main_room_light'):
+                L['lamps'].append(n); L['colors'] += [round(x, 4) for x in val('Presets.anim', n + '.lit', 'color', preset, None)[:3]]
+            L['ambient'] = [round(x, 4) for x in val('Presets.anim', 'main_room.env', 'ambient_color', preset, None)[:3]]
+        if tone:
+            L['tone'] = [x for w in TONED for x in matrix(tone[0], w, tone[1])]
+            if name == 'bulldog':                                      # the control room's walls would be plain white all round you, too much in a headset
+                L['tone'][24:] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+        looks.append(L)
+        if i:
+            s = dict(plain, look=str(i), keys=list(plain['keys'][:13]))
+            if theirs:
+                M = matrix(theirs[0], 'paul.env', theirs[1]); k = s['keys']; amb, lamps = graded(M, k[1:4], [(j, k[4 + j * 3:7 + j * 3], None) for j in range(3)]); s['keys'] = [0, *[round(x, 4) for x in amb]] + [round(x, 4) for _, col, _ in lamps for x in col]
+            sets.append(s)
+    return looks
+
+
 def export_people(root, folder, log=print):
     c = ua._core(); home = os.path.join(root, 'world', 'dreamscape'); at = os.path.join(home, 'greenscreen', 'scene', 'gen'); sets = []; os.makedirs(folder, exist_ok=True)
     for n in ['abbeyroad01'] + sorted(LOOKS):
         p = os.path.join(home, n, 'gen', n + '.milo_xbox')
         if os.path.isfile(p):
             sets += space(c, p, n, log)
+        if n == 'abbeyroad01' and os.path.isfile(p):
+            looks = studio(c, p, sets); json.dump({'looks': looks}, open(os.path.join(folder, 'studio.json'), 'w'))
     with tempfile.TemporaryDirectory() as tmp:
         os.makedirs(os.path.join(tmp, 'Textures'), exist_ok=True)
         for f in sorted(os.listdir(at)):

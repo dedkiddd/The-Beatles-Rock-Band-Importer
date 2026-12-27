@@ -18,6 +18,8 @@ BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 
 # Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
 ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
        [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
+# the studio's looks (STUDIO in unity_people.py), behind STUDIO TWO on that picture. The button that ends them is on TBRBPanelPlaces2.png
+TONES = [('COLORS', (w,), 0, SHARED) for w in ('normal', 'blue', 'green', 'black & white', 'blue shadows', 'bulldog')] + [('NORMAL', ('studio colors',), -1, SHARED)]
 # the green screens' two pictures, TBRBPanelGreen.png and TBRBPanelGreen2.png, counted straight on from one to the other
 FAVOURITES = (('CLOUDS', 1), ('VINES', 1), ('USSR', 1), ('HELTER', 1), ('KALEIDO', 5), ('FIREWORKS', 2))
 SCREENS = ('Birds', 'Bird Wallpaper', 'Clouds', 'Dots', 'Film Grain', 'Fireworks 1', 'Fireworks 2', 'Flowers', 'Here Comes The Sun', 'Indian 1', 'Indian 2', 'Indian 3', 'Kaleido 1', 'Kaleido 2', 'Lights', 'Lucy Kaleido', 'Moire 1',
@@ -215,10 +217,10 @@ if __name__ == '__main__':
     elif kind == 'places':
         cells = [button(*x) for x in PLACES]; save(cells + [button('CAMERA', ('on', 'off'), i, MINE) for i in (0, 1)] + [button('CAMERA', ('next shot',), -1, MINE), head('CAMERA'), head('PLACES'), board()], to, game)
     elif kind == 'places2':
-        cells = [button(*x) for x in PLACES2] + [head('B TO LEAVE'), head('CAMERA')] + [button(*x) for x in SHOTS] + [keys()]; save(cells + [board()] * (32 - len(cells)), to, game)
+        cells = [button(*x) for x in PLACES2] + [head('B TO LEAVE'), head('CAMERA')] + [button(*x) for x in SHOTS] + [keys()] + [button(*x) for x in TONES[6:]]; save(cells + [board()] * (32 - len(cells)), to, game)
     elif kind == 'more':
         save([button(*x) for x in MORE] + [head('COLOR FILTERS'), head('MIRROR'), head('PLACES'), board()], to, game)
     elif kind == 'room':
-        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
+        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')] + [button(*x) for x in TONES[:6]]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:
         save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()], to, game)

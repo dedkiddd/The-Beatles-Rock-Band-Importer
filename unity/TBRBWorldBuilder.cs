@@ -338,6 +338,7 @@ public static class TBRBWorldBuilder
         On(m, "_Slide", "_SLIDE", g.slides); if (g.slides) { m.SetTexture("_SlideTex", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Meshes/slides.asset")); m.SetVector("_SlideTime", new Vector4(built.man.slideFrames, built.man.slideSeconds, 1f / built.man.slides.Length)); }
         On(m, "_Move", "_MOVE", g.moves); if (g.moves) m.SetTexture("_MoveTex", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Meshes/moves.asset")); m.SetFloat("_MoveStill", built.man.layouts > 0 ? First + 1 : 0);
         var which = Vector4.zero; for (int i = 0; built.man.moved != null && i < g.lights.Length && i < 4; i++) which[i] = Array.FindIndex(built.man.moved, x => x.name == g.lights[i].name) + 1; m.SetVector("_LampIx", which); On(m, "_Lamps", "_LAMPS", which != Vector4.zero);
+        m.SetFloat("_ToneIx", built.man.venue != "abbeyroad01" ? 0 : 1 + Array.IndexOf(new[] { "main_room.env", "main_room_no_color.env", "control_room.env" }, g.env == "pillows.env" || g.env == "spotlights.env" ? "main_room_no_color.env" : g.env));      // which of the studio's looks work on it
         m.SetVector("_DarkTint", !g.lit && g.dim < 1 ? new Vector4(g.dim, g.dim, g.dim, 1) : Vector4.one);
         m.SetFloat("_AirKind", g.blend == 2 || g.blend == 4 ? 1 : g.blend == 6 ? 2 : 0); InAir(m, built.man, at);
         BlendMode s = BlendMode.One, d = BlendMode.Zero; int q = (int)RenderQueue.Geometry;
@@ -521,7 +522,7 @@ public static class TBRBWorldBuilder
         // the same material in another place: its own lamp, and none of the studio's
         Func<string, Material, Vector3, float, Material> lit = (name, from, lamp, reach) =>
         {
-            var m = Asset(dir + "/Materials/" + name + ".mat", "TBRB/Set"); m.CopyPropertiesFromMaterial(from); m.shaderKeywords = from.shaderKeywords; m.renderQueue = from.renderQueue; m.DisableKeyword("_LAMPS"); m.SetVector("_LampIx", Vector4.zero);
+            var m = Asset(dir + "/Materials/" + name + ".mat", "TBRB/Set"); m.CopyPropertiesFromMaterial(from); m.shaderKeywords = from.shaderKeywords; m.renderQueue = from.renderQueue; m.DisableKeyword("_LAMPS"); m.SetVector("_LampIx", Vector4.zero); m.SetFloat("_ToneIx", 0);
             foreach (var c in new[] { "_Ambient", "_AmbientDark" }) m.SetVector(c, wall.GetVector(c)); foreach (int i in new[] { 0, 2, 3 }) m.SetVector("_P" + i, new Vector4(0, 0, 0, -1));
             Vector4 p = root.TransformPoint(lamp), a = wall.GetVector("_C1"), b = wall.GetVector("_K1"); p.w = wall.GetVector("_P1").w; a.w = b.w = reach; m.SetVector("_P1", p); m.SetVector("_C1", a); m.SetVector("_K1", b); m.SetVector("_D1", wall.GetVector("_D1")); EditorUtility.SetDirty(m); return m;
         };
