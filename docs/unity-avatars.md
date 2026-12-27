@@ -1,6 +1,6 @@
 # Unity and VRChat avatars
 
-Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
+Made for Unity 2022.3 with the built-in render pipeline, on PC, with a baked version for [Quest](#quest). It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
 
 ## Using it
 
@@ -65,6 +65,24 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 **Hair** gets PhysBones, on the bones the game uses.
 
 How the drums know where they are: each head and cymbal is measured from the kit's own mesh (middle, tilt and size). A drum gets a ball whose top just clears the head. A cymbal gets two flat strips across the drummer's side, because a ball that wide would also reach the drums below it.
+
+## Quest
+
+VRChat allows only its own shaders on Quest avatars, and they have no slot for a cube map of your own. **TBRB > Quest Materials** bakes the game's look into matcaps for them.
+
+1. Copy `TBRBQuest.cs`, `TBRBQuestBake.shader`, `TBRBQuestBake.cginc` and `TBRBCore.cginc` into the project with the other files. It needs VRChat SDK 3.8.1 or newer.
+2. Make a small version of him first (few outfits, few instruments). Drag him into the window.
+3. Press **Make the Quest copy**. It appears next to him. Your avatar and his materials aren't changed, only the Android size of his textures, and only where none was set.
+4. Switch Unity to Android and upload the copy. It keeps his blueprint ID, so both are the same avatar.
+
+- **Game Light:** the game's lights, always in front of him, in white or in the stage's yellow and purple. The world still decides how bright he is.
+- **World Light:** the world's light with the game's falloff, and the game's highlights on top.
+- One matcap each for clothes, skin and hair, however many outfits he has. Things with a cube map or eye reflection get their own, baked from it.
+- Press it again to redo it. Materials you changed by hand stay as you left them.
+
+What Quest can't do: fur, cut-out edges (they show solid), a highlight that follows each strand of hair, and shine that differs across one piece of clothing. Pores don't show in the shine either: that would take a second normal map.
+
+How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. Multiplying in linear light is the same as the game's multiplying in display colours. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
 
 ## What comes out
 

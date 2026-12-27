@@ -1,12 +1,13 @@
 # Status
 
-Last updated: 2026-12-26. Work happens on the branch `unity-avatars`.
+Last updated: 2026-12-27. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
 | Task | Who | Since |
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
+| Quest materials for avatars (branch `quest-shaders`) | the other one of us | 2026-12-27 |
 
 ## VRChat worlds
 
@@ -33,6 +34,7 @@ All buttons go in the back room behind the control room. The owner adds a mirror
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
 - Only John has been redone with the newest "Get everything" export.
+- **Quest materials** (`TBRB > Quest Materials`): written on branch `quest-shaders`, not run in Unity yet. An extra: it changes no PC script or material, only sets an Android size on textures that have none. Next: run it, compare on a headset, merge.
 - Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).
 
 ## Blender importer
