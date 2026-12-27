@@ -55,7 +55,7 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
           'cavern': {'room': lambda chain, x: 'Stage', 'crowds': (('crowd_main.crd', 600),), 'card': 75.0, 'film': True, 'measured': True, 'level': True, 'wide': 10.0,
                      # its wide lamp: how bright, and how much of its length shows. And a lamp whose cone is wider and weaker than its numbers say
                      'haze': (.5 / 2.65, .538), 'cones': {'floor_spot_right.lit': (2.0, .45)},
-                     'smoke': True,
+                     'smoke': True, 'mood': 0,
                      # the crowd: the game turns its lamps round with the camera, so from the stage you see faces and from the back of the
                      # room only shapes. One light from the stage does both. (way it shines, share of the lamp, all around, (from, to, how much is left))
                      'front': ((.2, -.35, .91), .62, .045, (4, 17, .4)),
@@ -899,7 +899,7 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log, b
         if lamp:                                                       # lit by the stage: bright at the front, dark from behind and at the back of the room
             way, on_, low, (near, far, least) = lamp; way = Vector(way).normalized()
             seats = [s[:9] + tuple(x * (1 + (least - 1) * min(1, max(0, (s[3] - near) / (far - near)))) for x in s[9:]) for s in seats]
-            out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[low] * 3, ambientDark=[low] * 3, color=[round(x * on_, 4) for x in L[0]['color']], dark=[round(x * on_, 4) for x in L[0]['color']], dir=[round(x, 5) for x in way]))
+            out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), mood=VENUES[man['venue']].get('mood', 1), ambient=[low] * 3, ambientDark=[low] * 3, color=[round(x * on_, 4) for x in L[0]['color']], dark=[round(x * on_, 4) for x in L[0]['color']], dir=[round(x, 5) for x in way]))
         elif watch:                                                      # their light is in their own colour already: two thirds from all around, the rest from above
             out.append(dict(write('crowd', models, rows, moves, seats), girls=len(order), ambient=[round(x * .68, 4) for x in ref], ambientDark=[round(x * .68, 4) for x in ref], mood=VENUES[man['venue']].get('mood', 1),
                             color=[round(x * .64, 4) for x in ref], dark=[round(x * .64, 4) for x in ref], dir=[-.3, -.85, -.43]))
