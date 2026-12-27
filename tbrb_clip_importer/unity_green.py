@@ -1,0 +1,623 @@
+"""The 39 green screens of the dreamscapes, for Unity (unity/TBRBGreenBuilder.cs).
+
+Each is a little scene that hangs on the game's live camera, so it's locked to the screen. Here it's written out in that camera's
+own space, with one looping timeline worked out from the game's own triggers and animations. How they work: context/GREEN-SCREENS.md
+
+    export_green(root, folder)      root: the folder that holds world/
+"""
+import json
+import math
+import os
+import re
+import struct
+
+from . import unity_avatar as ua
+from .unity_world import light
+
+SIZE = .01                                                             # Unity units an inch. Only a small camera ever sees it
+BEAT = .5                                                              # seconds. Songs drive some of it by the beat; 120 a minute here
+PER_SECOND = {0: 30.0, 1: 480 / BEAT, 2: 30.0, 3: 1 / BEAT, 4: 30.0}   # an animation's rate: frames a second, or a beat
+HOLDS = ('Mesh', 'Group', 'Trans', 'ParticleSys', 'Light', 'Cam')
+STARTS = {'Mesh': 21, 'Light': 21, 'Cam': 21, 'Group': 33, 'Trans': 17, 'ParticleSys': 46}
+
+# What plays, and for how long: (seconds, [triggers fired together]). In the game the songs do this. Anything not named here plays
+# its start trigger, then each of its own looks in turn
+CUES = {
+    'cloudy': [(19, ['ns_start'])],
+    'vines01': [(4, ['ns_start', 'vines_all_grow', 'color02'])] + [(4, [x]) for x in ('color03', 'color04', 'color05', 'color06', 'color01')] + [(2, ['vines_all_shrink', 'color02'])],
+    'russr': [(6, ['ns_start', 'background']), (6, ['skyline']), (6, ['skycircle']), (6, ['textin']), (8, ['raycircle']), (8, ['girls01']), (6, ['gear']), (6, ['plane']), (5, ['flickers']), (5, ['motion'])],
+    'rhelter': [(60, ['color_cycle'])],
+    'kaleido01': [(30, ['ns_start', 'band'])],
+    'kaleido02': [(60, ['ns_start', 'cycle_slow'])],
+    'rkaleido03': [(10, [x]) for x in ('red', 'yellow', 'teal', 'purple')],
+    'lucykaleido': [(12, ['ns_start', 'lucy_cut_01', 'stars']), (12, ['lucy_cut_02', 'rainbow']), (12, ['lucy_cut_03', 'madness'])],
+    'withinkaleido': [(8, ['ns_start', 'kaleid_mandala_blue']), (8, ['kaleid_mandala_orange']), (8, ['kaleid_nebula_blue']), (8, ['kaleid_nebula_red']), (8, ['kaleid_nebula_soundwave']), (8, ['kaleid_nebula_rift'])],
+    'fireworks01': [(30, ['fireworks'])],
+    'fireworks02': [(15, ['ns_start', 'fireworks', 'fireworks_black']), (10, ['fireworks_blue']), (10, ['fireworks_pink']), (10, ['fireworks_yellow'])],
+}
+
+
+class Reader:
+    def __init__(self, b, o=0):
+        self.b, self.o = b, o
+
+    def f(self, n=1):
+        v = struct.unpack_from('>%df' % n, self.b, self.o); self.o += 4 * n
+        return v if n > 1 else v[0]
+
+    def i(self):
+        v, = struct.unpack_from('>I', self.b, self.o); self.o += 4
+        return v
+
+    def flag(self):
+        self.o += 1
+        return bool(self.b[self.o - 1])
+
+    def s(self):
+        n = self.i()
+        if n > 200 or self.o + n > len(self.b):
+            raise ValueError('not a name')
+        self.o += n
+        return self.b[self.o - n:self.o].decode('latin1')
+
+
+def trans(kind, ch):
+    """the Trans inside an entry: (local 12 floats, constraint, parent, where it ends)"""
+    for at in [STARTS[kind]] + list(range(8, 80)):
+        try:
+            if struct.unpack_from('>I', ch, at - 4)[0] != 9 and not (kind == 'Trans' and at == 17):
+                continue
+            r = Reader(ch, at); local = r.f(12); r.f(12)
+            if max(abs(v) for v in local[:9]) < 1e-6 or max(abs(v) for v in local) > 1e7:
+                continue
+            con = r.i(); r.s(); r.flag(); parent = r.s()
+            if con < 10:
+                return local, con, parent, r.o
+        except (struct.error, ValueError, IndexError):
+            continue
+    return None
+
+
+def swap(v):
+    return (v[0], v[2], v[1])
+
+
+def split(l):
+    """a game matrix (rows = axes) as Unity's place, turn (x y z w) and size. The two spaces differ by swapping y and z"""
+    from mathutils import Matrix
+    m = Matrix(((l[0], l[3], l[6], l[9]), (l[1], l[4], l[7], l[10]), (l[2], l[5], l[8], l[11]), (0, 0, 0, 1)))
+    s = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); m = s @ m @ s; p = m.translation; a = m.to_3x3()
+    k = [a.col[i].length for i in range(3)]
+    if a.determinant() < 0:                                            # mirrored: the game turns its third axis over, which is Unity's second
+        k[1] = -k[1]
+    q = Matrix([[a[r][i] / (k[i] or 1) for i in range(3)] for r in range(3)]).to_quaternion()
+    return [round(x * SIZE, 6) for x in p], [round(x, 6) for x in (q.x, q.y, q.z, q.w)], [round(x, 6) for x in k]
+
+
+def turn(q):
+    """a game quaternion (x y z w) in Unity"""
+    return (-q[0], -q[2], -q[1], q[3])
+
+
+def plain_mesh(ch):
+    """the older kind of mesh: 80 bytes a corner"""
+    import numpy as np
+    for m in re.finditer(rb'\x00\x00\x00(.)([ -~]+?\.mesh)\x00\x00\x00.\x00\x00\x00.\x00', ch, re.S):
+        o = m.end(); n, = struct.unpack_from('>I', ch, o) if o + 5 < len(ch) else (0,)
+        if len(m.group(2)) != m.group(1)[0] or not 0 < n < 60000 or ch[o + 4] or o + 9 + 80 * n > len(ch):
+            continue
+        v = np.frombuffer(ch, '>f4', 20 * n, o + 5).reshape(n, 20).astype('f'); o += 5 + 80 * n; t, = struct.unpack_from('>I', ch, o)
+        if not t or o + 4 + 6 * t > len(ch):
+            continue
+        f = np.frombuffer(ch, '>u2', 3 * t, o + 4).reshape(t, 3).astype(int)
+        if f.max() < n:
+            return v[:, :3], v[:, 4:7], v[:, 12:14], v[:, 8:12], f
+    return None
+
+
+def mesh_mat(ch, start):
+    m = re.compile(rb'\x00\x00\x00([\x05-\x60])([ -~]+?\.mat)').search(ch, start)
+    return m.group(2).decode() if m and len(m.group(2)) == m.group(1)[0] else ''
+
+
+def particles(ch, at):
+    r = Reader(ch, at); p = {}
+    p['life'] = r.f(2); p['heightRatio'] = r.f(); p['low'] = r.f(3); p['high'] = r.f(3); p['speed'] = r.f(2); p['pitch'] = r.f(2); p['yaw'] = r.f(2); p['rate'] = r.f(2)
+    p['burst'] = r.i(); p['burstEvery'] = r.f(2); p['burstPeak'] = r.f(2); p['burstLength'] = r.f(2)
+    p['size'] = r.f(2); p['grow'] = r.f(2); p['c0'] = r.f(4); p['c1'] = r.f(4); p['e0'] = r.f(4); p['e1'] = r.f(4)
+    r.s(); p['force'] = r.f(3); p['mat'] = r.s(); p['type'] = r.i(); p['growRatio'], p['shrinkRatio'], p['midRatio'] = r.f(3); p['m0'] = r.f(4); p['m1'] = r.f(4); p['max'] = r.i()
+    p['bubblePeriod'] = r.f(2); p['bubbleSize'] = r.f(2); p['bubble'] = r.flag(); p['turns'] = r.flag(); p['spin'] = r.f(2); p['spinDrag'] = r.f(); p['spinBoth'] = r.flag(); p['drag'] = r.f()
+    r.f(4); p['align'] = r.flag(); p['stretch'] = r.flag(); r.flag(); p['stretchBy'] = r.f(); r.flag(); p['relative'] = r.f(); r.s(); p['from'] = r.s()
+    return p
+
+
+def mat_anim(ch):
+    """{'color': [(rgba, frame)], 'alpha', 'move', 'scale', 'turn', 'tex'}, the material, and whose keys it uses"""
+    r = Reader(ch, 17); r.i(); r.f(); r.i(); mat = r.s(); owner = r.s()
+    keys = lambda n: [(r.f(n) if n > 1 else (r.f(),), r.f()) for _ in range(r.i())]
+    d = {'color': keys(4), 'alpha': keys(1), 'move': keys(3), 'scale': keys(3), 'turn': keys(3)}
+    d['tex'] = [(r.s(), r.f()) for _ in range(r.i())]
+    return mat, owner, d
+
+
+def trans_anim(ch):
+    r = Reader(ch, 17); r.i(); r.f(); r.i(); who = r.s()
+    rot = [(r.f(4), r.f()) for _ in range(r.i())]; pos = [(r.f(3), r.f()) for _ in range(r.i())]; owner = r.s(); spline = r.flag(); r.flag(); sca = [(r.f(3), r.f()) for _ in range(r.i())]
+    return who, owner, {'rotation': rot, 'position': pos, 'scale': sca}
+
+
+def trigger(ch):
+    """what an EventTrigger does: anims [(name, rate, start, end, period, type, scale, delay)], shows, hides"""
+    r = Reader(ch); r.i(); r.i(); r.s(); r.flag(); r.s()
+    for _ in range(r.i()):
+        r.s()
+    anims = []
+    for _ in range(r.i()):
+        n = r.s(); r.f(); delay = r.f(); r.flag(); r.flag(); rate = r.i(); a, b, period = r.f(3); kind = r.s(); anims.append((n, rate, a, b, period, kind, r.f(), delay))
+    for _ in range(r.i()):
+        r.s()
+    shows = [r.s() for _ in range(r.i())]; hides = []
+    for _ in range(r.i()):
+        hides.append((r.s(), r.f()))
+    return anims, shows, hides
+
+
+def mesh_anim(ch):
+    """a mesh whose corners move (the vines' leaves): the mesh, whose keys, [(corners, frame)]"""
+    r = Reader(ch, 17); r.i(); r.f(); r.i(); who = r.s(); keys = []
+    for _ in range(r.i()):
+        n = r.i(); v = r.f(3 * n); keys.append((v, r.f()))
+    return who, keys
+
+
+def adjust(ch):
+    """an Environ's own colour settings: [hue, saturation, lightness, contrast, brightness], or None"""
+    m = re.search(rb'[ -~]{1,80}\.env\x01\x00{4}', ch[40:])
+    return list(struct.unpack_from('>5f', ch, 40 + m.end() + 48)) if m and 40 + m.end() + 68 <= len(ch) else None
+
+
+def colour_matrix(h, s, l, c, b):
+    """the game's sum for them (RndColorXfm): 3 rows for a row vector, and what's added"""
+    import numpy as np
+    M, v = np.eye(3), np.zeros(3)
+    def then(m, a=(0, 0, 0)):
+        nonlocal M, v
+        M, v = M @ m, v @ m + np.array(a, float)
+    x = np.zeros((3, 3)); a = (abs(h) - 120 if abs(h) >= 120 else abs(h)) / 120 * math.pi / 2; co, si = math.cos(a), math.sin(a)
+    d, p, q = (0, co, si) if h >= 120 else (co, si, 0) if h > 0 else (0, si, co) if h <= -120 else (co, 0, si) if h < 0 else (1, 0, 0)
+    for i in range(3):
+        x[i][i] = d; x[(i + 1) % 3][i] = p; x[(i + 2) % 3][i] = q
+    then(x); k = s / 100; k = k + 1 if k > 0 else 1 + k * .6666666; x = np.full((3, 3), (1 - k) / 2); np.fill_diagonal(x, k); then(x)
+    k = l / 100; then(np.eye(3) * (1 - k if k >= 0 else 1 + k), [k if k >= 0 else 0] * 3)
+    k = c / 100; k = 1 / (1 - k * .9921875) if k > 0 else 1 + k * .992126; then(np.eye(3) * k, [.5 - .5 * k] * 3)
+    then(np.eye(3), [b / 200] * 3)
+    return [round(float(x), 5) for x in M.flatten()] + [round(float(x), 5) for x in v]
+
+
+def value(keys, f, step, mix):
+    if f <= keys[0][1] or len(keys) == 1:
+        return keys[0][0]
+    for (a, fa), (b, fb) in zip(keys, keys[1:]):
+        if fa <= f < fb:
+            return a if step else mix(a, b, (f - fa) / (fb - fa))
+    return keys[-1][0]
+
+
+def lerp(a, b, u):
+    return tuple(x + (y - x) * u for x, y in zip(a, b))
+
+
+def slerp(a, b, u):
+    from mathutils import Quaternion as Q
+    p, q = Q((a[3], *a[:3])), Q((b[3], *b[:3])); r = p.slerp(q, u)
+    return (r.x, r.y, r.z, r.w)
+
+
+class Play:
+    """one animation running: which frame it is on at a time"""
+    def __init__(self, t0, rate, a, b, period, kind, scale):
+        self.t0, self.a, self.b, self.kind = t0, a, b, kind
+        fps = PER_SECOND.get(rate, 30.0) * (scale or 1)
+        unit = 1.0 if rate in (0, 2, 4) else BEAT
+        self.long = abs(b - a) / fps if not period else period * unit
+
+    def frame(self, t):
+        if self.long <= 1e-6:
+            return self.b if self.kind != 'loop' else self.a
+        u = (t - self.t0) / self.long
+        if self.kind == 'loop':
+            u = u % 1.0
+        elif self.kind == 'shuttle':
+            u = u % 2.0; u = 2 - u if u > 1 else u
+        return self.a + (self.b - self.a) * min(1.0, max(0.0, u))
+
+    def times(self, frames, until):
+        """when it passes these frames, up to a time"""
+        if self.long <= 1e-6 or self.a == self.b:
+            return []
+        us = sorted((f - self.a) / (self.b - self.a) for f in frames if min(self.a, self.b) - 1e-6 <= f <= max(self.a, self.b) + 1e-6)
+        out, n = [], 0
+        while self.t0 + n * self.long < until and n < 4000:
+            for u in us:
+                t = self.t0 + (n + (1 - u if self.kind == 'shuttle' and n % 2 else u)) * self.long
+                if t < until:
+                    out.append(t)
+            if self.kind == 'loop':                                    # the jump back
+                out += [self.t0 + (n + 1) * self.long - 1e-3, self.t0 + (n + 1) * self.long]
+            n += 1
+            if self.kind not in ('loop', 'shuttle'):
+                break
+        return [t for t in out if t < until]
+
+
+def scene(c, mi, ti, path, tx, blob, log):
+    import numpy as np
+    from mathutils import Matrix, Vector
+    name = os.path.basename(path).split('.')[0]
+    hx = c.read_milo_set(path); w = c._SetMilo(c.milo_unpack(open(path, 'rb').read())); top = w.directory(); ents = [e for e in top.entries if id(e) in w.spans]
+    raw = lambda e: (lambda b: b[:-4] if b.endswith(b'\xad\xde\xad\xde') else b)(bytes(w.b[slice(*w.spans[id(e)])]))
+    by = {e.name: e for e in ents}
+    nodes, ix, info = [], {}, {}
+    for e in ents:
+        if e.type in HOLDS and e.name not in info:
+            t = trans(e.type, raw(e))
+            if t:
+                info[e.name] = (e, t)
+
+    def node(n, deep=0):
+        if n not in info or deep > 30:
+            return -1
+        if n not in ix:
+            l, con, parent, _ = info[n][1]; p = node(parent, deep + 1) if parent != n else -1; q = split(l); ix[n] = len(nodes)
+            nodes.append({'name': n, 'parent': p, 'pos': q[0], 'rot': q[1], 'size': q[2], 'faces': con in (2, 5, 6, 7, 8)})
+        return ix[n]
+
+    def world(n):
+        l, _, parent, _ = info[n][1]; m = Matrix(((l[0], l[3], l[6], l[9]), (l[1], l[4], l[7], l[10]), (l[2], l[5], l[8], l[11]), (0, 0, 0, 1)))
+        return world(parent) @ m if parent in info and parent != n else m
+
+    # lights and environs, in camera space
+    env, lit = {}, {}
+    for (kind, n), ch in hx['fx'].items():
+        if kind == 'Light' and n in info:
+            L = light(c, ch); W = world(n); L['at'] = W.translation; L['way'] = (W.to_3x3() @ Vector((0, 1, 0))).normalized(); lit[n] = L
+        elif kind == 'Environ':
+            env[n] = c._lk_env(ch); env[n]['set'] = adjust(ch)
+    for L in lit.values():
+        if L['owner'] in lit:
+            L['color'] = lit[L['owner']]['color']
+    groups = {g: list(dict.fromkeys(v)) for g, v in hx['groups'].items()}
+    env_of = {}
+    for g, ch in (hx.get('group_chunks') or {}).items():
+        n = next((n for n in env if struct.pack('>I', len(n)) + n.encode() in ch), None)
+        if n:
+            env_of[g] = n
+
+    # what is drawn, in the game's order: loose things and groups by their own order, a group's things in its list's
+    masks = hx.get('masks') or {}
+    order, shown = {}, {}
+    for n, (e, t) in info.items():
+        if e.type in ('Mesh', 'Group', 'ParticleSys'):
+            ch = raw(e); r = Reader(ch, t[3]); r.i(); shown[n] = r.flag(); r.f(4); order[n] = r.f()
+    for n, m in masks.items():
+        order[n] = m['order']; shown[n] = m['showing']
+    inside = {x for g, v in groups.items() for x in v if x in order and not (g in info and x == info[g][1][2])}
+    seq, holders = [], {}
+
+    def walk(n, up):
+        if n in up:
+            return
+        if n in groups and n in order and by[n].type == 'Group':
+            for x in groups[n]:
+                if x in order and x != info[n][1][2]:
+                    walk(x, up + [n])
+        elif n not in holders:
+            holders[n] = up; seq.append(n)
+    for n in sorted((n for n in order if n not in inside), key=lambda n: order[n]):
+        walk(n, [])
+
+    mats, mat_ix = [], {}
+
+    def material(n, en, extra=None):
+        """a material in the light of an environ (extra: a mask's colour and place, or another picture)"""
+        key = (n, en, json.dumps(extra, sort_keys=True) if extra else '')
+        if key in mat_ix:
+            return mat_ix[key]
+        ch = hx['mats'].get(n); k = c._lk_mat(c.plain_mat(ch)) if ch else {'blend': 3, 'color': (1, 1, 1, 1), 'env': False, 'prelit': False, 'cut': False, 'cut_at': 0, 'gen': 0, 'repeat': False, 'uv': (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0), 'tex': '', 'cull': False}
+        z = struct.unpack_from('>I', c.plain_mat(ch), 39)[0] if ch else 0
+        pic = (extra or {}).get('tex') or k['tex']; uv = k['uv'] if k['gen'] == 1 else (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+        s = ti.parse_mat(ch, n) if ch else {}
+        m = {'name': n, 'env': en if k['env'] else '', 'blend': k['blend'], 'color': [round(x, 5) for x in k['color']], 'tex': picture(pic), 'z': z, 'cull': bool(k['cull']), 'cut': k['cut_at'] if k['cut'] else 0, 'prelit': k['prelit'],
+             'repeat': bool(k['repeat']), 'uv': [round(x, 5) for x in (uv[0], uv[1], uv[3], uv[4])], 'move': [round(uv[9], 5), round(uv[10], 5)], 'pixel': bool(s.get('per_pixel_lit')), 'tint': (extra or {}).get('tint', [1, 1, 1, 1]), 'ambient': [1, 1, 1], 'adjust': [], 'lights': []}
+        E = env.get(en) if k['env'] else None
+        if E:
+            m['adjust'] = colour_matrix(*E['set']) if E['set'] else []
+            m['ambient'] = [round(x, 4) for x in (env.get(E['owner']) or E)['ambient']]; names = [x for x in E['lights'] if x in lit and lit[x]['type'] in (0, 1, 2)][:3]
+            m['lights'] = [{'name': x, 'type': lit[x]['type'], 'pos': [round(v * SIZE, 5) for v in swap(lit[x]['at'])], 'dir': [round(v, 5) for v in swap(lit[x]['way'])], 'color': [round(v, 4) for v in lit[x]['color']],
+                            'range': round(lit[x]['range'] * SIZE, 5), 'fall': round(lit[x]['fall'] * SIZE, 5)} for x in names]
+        mat_ix[key] = len(mats); mats.append(m)
+        return mat_ix[key]
+
+    parsed = {}
+
+    def picture(t):
+        if not t or t not in hx['texs']:
+            return ''
+        if t not in parsed:
+            try:
+                parsed[t] = ti.parse_tex(hx['texs'][t], t)
+            except Exception as x:
+                log('  %s: no picture %s: %s' % (name, t, x)); parsed[t] = None
+        return tx.write(parsed, t, normal=False) if parsed[t] else ''
+
+    chunks = {m[0]: m for m in hx['meshes']}
+
+    def geometry(n, seen=()):
+        ch = chunks[n][1]
+        try:
+            d = mi.parse_mesh_entry(ch, n); v = d['verts']; f = np.array(d['faces'])
+            if not len(v) or not len(f):
+                raise ValueError('empty')
+            nn = next((k for k in ('normal', 'no', 'n') if k in v[0]), None)
+            return np.array([q['co'] for q in v], 'f'), np.array([q[nn] for q in v], 'f') if nn else None, np.array([(q['uv'][0], 1 - q['uv'][1]) for q in v], 'f'), None, f
+        except Exception:
+            g = plain_mesh(ch)
+            if g is None and chunks[n][3] and chunks[n][3] != n and chunks[n][3] in chunks and n not in seen:
+                return geometry(chunks[n][3], seen + (n,))             # it borrows another one's shape
+            return g
+
+    bends = {}
+    for e in ents:
+        if e.type == 'MeshAnim':
+            who, ks = mesh_anim(raw(e)); bends[who] = (e.name, ks)
+    draws, left = [], []
+    for i, n in enumerate(seq):
+        up = holders[n]; en = next((env_of[g] for g in reversed(up) if g in env_of), '')
+        if n in masks:
+            m = masks[n]
+            draws.append({'name': n, 'kind': 'mask', 'node': -1, 'mat': material(m['mat'], en, {'tint': [round(x, 5) for x in m['color']] if m['mat'] not in hx['mats'] else [1, 1, 1, 1]}), 'rect': [round(x, 5) for x in m['rect']], 'groups': up, 'shown': shown[n], 'verts': 0, 'at': 0, 'tris': 0, 'behind': m['order'] < 0})
+            continue
+        e, t = info[n]; ch = raw(e); d = {'name': n, 'node': node(n), 'groups': up, 'shown': shown[n], 'behind': True}
+        if e.type == 'ParticleSys':
+            try:
+                p = particles(ch, t[3] + 25)
+            except (struct.error, ValueError) as x:
+                left.append('%s (%s)' % (n, x)); continue
+            p = {k: ([round(float(x), 5) for x in v] if isinstance(v, tuple) else round(v, 5) if isinstance(v, float) else v) for k, v in p.items()}
+            if p['from'] in info:
+                node(p['from'])
+            draws.append(dict(d, kind='part', mat=material(p['mat'], en), part=p, verts=0, at=0, tris=0)); continue
+        g = geometry(n)
+        if g is None:
+            left.append(n); continue
+        P, N, T, C, F = g
+        a, b, k = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]
+        if N is None:
+            fn = np.cross(b - a, k - a); N = np.zeros_like(P)
+            for j in range(3):
+                np.add.at(N, F[:, j], fn)
+            N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        if C is None:
+            C = np.ones((len(P), 4), 'f')
+        mn = mesh_mat(ch, t[3])
+        of = n if n in bends else chunks[n][3] if chunks[n][3] in bends else ''; Q = P
+        if of and len(bends[of][1]) > 1 and len(bends[of][1][0][0]) == 3 * len(P):       # P: the first shape, Q: the last
+            P, Q = (np.array(bends[of][1][j][0], 'f').reshape(-1, 3) for j in (0, -1)); d['bends'] = bends[of][0]; d['bendFrames'] = [bends[of][1][0][1], bends[of][1][-1][1]]
+        V = np.concatenate([P[:, [0, 2, 1]] * SIZE, N[:, [0, 2, 1]], T, C, Q[:, [0, 2, 1]] * SIZE], 1).astype('<f4')
+        draws.append(dict(d, kind='mesh', mat=material(mn, en), verts=len(P), at=len(blob), tris=len(F))); blob += V.tobytes() + F.astype('<u2').tobytes()
+        if len(blob) % 4:
+            blob += b'\0\0'
+
+    # ---- the timeline
+    anims = {}
+    for n, ks in hx['propanims'].items():
+        anims[n] = [(what, prop, [(k if isinstance(k, (tuple, list, str, bool)) else (float(k),), f) for k, f in keys if k is not None], 'Step' in str(mode) or prop in ('showing', 'blend')) for what, prop, _, keys, mode in ks if keys]
+    owned = {}
+    for e in ents:
+        try:
+            if e.type == 'MatAnim':
+                mat, owner, d = mat_anim(raw(e)); owned[e.name] = (mat, owner, d)
+            elif e.type == 'TransAnim':
+                who, owner, d = trans_anim(raw(e)); owned[e.name] = (who, owner, d)
+        except (struct.error, ValueError) as x:
+            log('  %s: %s not read (%s)' % (name, e.name, x))
+    for n, (who, owner, d) in owned.items():
+        d = owned[owner][2] if owner in owned else d
+        anims[n] = [(who, {'move': 'tex move', 'scale': 'tex scale', 'turn': 'tex turn', 'tex': 'diffuse_tex'}.get(k, k), keys, k == 'tex') for k, keys in d.items() if keys]
+    trig = {}
+    for n, ch in hx['triggers'].items():
+        try:
+            trig[n[:-5]] = trigger(ch)
+        except (struct.error, ValueError, IndexError):
+            log('  %s: trigger %s not read' % (name, n))
+    cues = CUES.get(name)
+    if not cues:
+        own = [n for n in trig if n != 'ns_start' and not re.search(r'char|off$|hide|_out|spot|BW', n)]
+        cues = [(12, ['ns_start'])] if not own else [(10, (['ns_start'] if i == 0 else []) + [n]) for i, n in enumerate(own[:8])]
+    runs, shows, now = [], {}, 0.0                                     # runs: (when, anim, Play)
+
+    def start(n, p, seen=()):
+        if n in anims:
+            runs.append((now, n, p))
+        elif n in groups and n not in seen:
+            for x in anim_groups.get(n, ()):
+                start(x, p, seen + (n,))
+    anim_groups = {}
+    for g, ch in (hx.get('group_chunks') or {}).items():
+        anim_groups[g] = [x.decode() for x in re.findall(rb'[\w .-]+\.(?:anim|mnm|tnm)', ch) if x.decode() in anims]
+    for long, names in cues:
+        for n in names:
+            if n not in trig:
+                continue
+            a, on, hide = trig[n]
+            for an, rate, f0, f1, period, kind, scale, delay in a:
+                start(an, Play(now + delay * (1 if rate in (0, 2, 4) else BEAT), rate, f0, f1, period, kind, scale))
+            for x in on:
+                shows.setdefault(x, []).append((now, True))
+            for x, wait in hide:
+                shows.setdefault(x, []).append((now + wait, False))
+        now += long
+    total = now
+    tracks = {}
+    for i, (t0, n, p) in enumerate(runs):
+        for what, prop, keys, step in anims[n]:
+            tracks.setdefault((what, prop), []).append((t0, p, keys, step))
+    lines = []
+    for (what, prop), segs in tracks.items():
+        out = []; segs.sort(key=lambda s: s[0])
+        for j, (t0, p, keys, step) in enumerate(segs):
+            end = segs[j + 1][0] if j + 1 < len(segs) else total
+            if end <= t0:
+                continue
+            quat = prop == 'rotation' and len(keys[0][0]) == 4; mix = slerp if quat else lerp
+            marks = [f for _, f in keys]
+            if quat:
+                marks = sorted({f0 + (f1 - f0) * s / 6 for f0, f1 in zip(marks, marks[1:]) for s in range(7)} | set(marks))
+            ts = sorted({t0, max(t0, p.t0), end - 1e-3, *[t for t in p.times(marks, end) if t >= t0]})
+            if not step and isinstance(keys[0][0], (tuple, list)) or prop == 'showing':
+                pass
+            for t in ts:
+                f = p.frame(max(t, p.t0)); v = value(keys, f + (1e-4 if step else 0), step or isinstance(keys[0][0], (str, bool)), mix)
+                out.append((round(t, 4), v))
+        if out:
+            lines.append((what, prop, out, any(s[3] for s in segs) or isinstance(out[0][1], (str, bool))))
+    return {'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
+
+
+def finish(s, log):
+    """turns the timeline into plain numbers on plain things: {'on': 'node' | 'mat' | 'draw', 'ix', 'what', 'step', 'keys': [t, v...]}"""
+    out, mats, draws = [], s['mats'], s['draws']; place = {n['name']: i for i, n in enumerate(s['nodes'])}
+    mixed = lambda t, v: [round(x, 5) for x in (t, *v)]
+    lines = s['lines']
+    seen_by = lambda n: [i for i, d in enumerate(draws) if d['name'] == n]
+    # another picture or material: a second copy of the thing with it on, and only one of them shows
+    swaps = {}
+    for what, prop, keys, _ in lines:
+        if prop in ('diffuse_tex', 'mat', 'material'):
+            hit = [i for i, m in enumerate(mats) if m['name'] == what] if prop == 'diffuse_tex' else None
+            for i, d in list(enumerate(draws)):
+                if d.get('twin') is not None or (hit is not None and d['mat'] not in hit) or (hit is None and d['name'] != what):
+                    continue
+                m0 = mats[d['mat']]; pictures = list(dict.fromkeys(str(v) for _, v in keys))
+                for v in pictures:
+                    if prop == 'diffuse_tex':
+                        mi_ = s['material'](m0['name'], m0['env'] or d.get('env', ''), {'tex': v, 'tint': m0['tint']})
+                    else:
+                        mi_ = s['material'](v, m0['env'], {'tint': m0['tint']})
+                    twin = dict(d, mat=mi_, twin=i); draws.append(twin); swaps.setdefault(len(draws) - 1, (keys, v))
+                swaps[i] = (keys, None)
+    # shown or not: its own switch and every group's it is in, from animations and triggers
+    switch = {}
+    for what, prop, keys, _ in lines:
+        if prop == 'showing':
+            switch.setdefault(what, []).extend((t, bool(v[0]) if isinstance(v, (tuple, list)) else bool(v)) for t, v in keys)
+    for what, ev in s['shows'].items():
+        switch.setdefault(what, []).extend(ev)
+    for v in switch.values():
+        v.sort(key=lambda x: x[0])
+    shown0 = s['shown0']
+    for i, d in enumerate(draws):
+        names = [d['name']] + list(d['groups']); times = sorted({0.0} | {t for n in names for t, _ in switch.get(n, ())} | ({t for t, _ in swaps[i][0]} if i in swaps else set()))
+        keys = []
+        for t in times:
+            on = all(next((v for a, v in reversed(switch.get(n, [])) if a <= t + 1e-6), shown0.get(n, True)) for n in names)
+            if i in swaps:
+                on = on and swaps[i][1] is not None and swaps[i][1] == str(next((v for a, v in reversed(swaps[i][0]) if a <= t + 1e-6), swaps[i][0][0][1]))
+            if not keys or keys[-1][1] != on:
+                keys.append((t, on))
+        d['shown'] = keys[0][1]
+        if len(keys) > 1:
+            out.append({'on': 'draw', 'ix': i, 'what': 'shown', 'step': True, 'size': 1, 'keys': [x for t, v in keys for x in (round(t, 4), float(v))]})
+    unknown = set(); names5 = ('hue', 'saturation', 'lightness', 'contrast', 'brightness'); done5 = set()
+    for d in draws:
+        if d.get('bends'):
+            k = next((x for x in lines if x[0] == d['bends'] and x[1] == 'frame'), None); a, b = d['bendFrames']; i = draws.index(d); g = lambda f: round(min(1, max(0, (f - a) / max(b - a, 1e-6))), 5)
+            d['bend'] = g(k[2][0][1][0]) if k else 1
+            if k:
+                out.append({'on': 'draw', 'ix': i, 'what': 'bend', 'step': False, 'size': 1, 'keys': [x for t, v in k[2] for x in (round(t, 5), g(v[0]))]})
+    for what, prop, keys, step in lines:
+        if prop == 'frame':
+            continue
+        if prop in names5 and what in s['env']:
+            hits = [i for i, m in enumerate(mats) if m['env'] == what]
+            if hits and what not in done5:
+                done5.add(what); all5 = {p: k for w, p, k, _ in lines if w == what and p in names5}; base = s['env'][what]['set'] or [0] * 5; ts = sorted({t for k in all5.values() for t, _ in k}); many = []
+                for a, b in zip(ts, ts[1:]):
+                    n = max(1, min(24, int((b - a) / .1))); many += [a + (b - a) * j / n for j in range(n)]
+                many.append(ts[-1]); row = []
+                for t in many:
+                    now = [base[j] if p not in all5 else value(all5[p] and [(v, x) for x, v in all5[p]], t, False, lerp)[0] for j, p in enumerate(names5)]; row += [round(t, 5)] + colour_matrix(*now)
+                for i in hits:
+                    out.append({'on': 'mat', 'ix': i, 'what': 'adjust', 'step': False, 'size': 12, 'keys': row}); mats[i]['adjust'] = row[1:13]
+            continue
+        if prop in ('showing', 'diffuse_tex', 'mat', 'material', 'blend'):
+            continue
+        if what in place and prop in ('position', 'rotation', 'scale'):
+            f = {'position': lambda v: [x * SIZE for x in swap(v)], 'rotation': turn, 'scale': swap}[prop]
+            if prop == 'rotation' and len(keys[0][1]) == 3:
+                unknown.add('%s %s' % (what, prop)); continue
+            out.append({'on': 'node', 'ix': place[what], 'what': prop, 'step': step, 'size': 4 if prop == 'rotation' else 3, 'keys': [x for t, v in keys for x in mixed(t, f(v))]}); continue
+        hits = [i for i, m in enumerate(mats) if m['name'] == what]; mask = [d['mat'] for d in draws if d['name'] == what and d['kind'] == 'mask']; envs = [i for i, m in enumerate(mats) if m['env'] and m['env'] == what]
+        lamps = [(i, j) for i, m in enumerate(mats) for j, l in enumerate(m['lights']) if l['name'] == what]
+        parts = [i for i, d in enumerate(draws) if d['name'] == what and d['kind'] == 'part']
+        put = lambda i, w, n, f: out.append({'on': 'mat', 'ix': i, 'what': w, 'step': step, 'size': n, 'keys': [x for t, v in keys for x in mixed(t, f(v))]})
+        done = True
+        if hits and prop == 'color':
+            [put(i, 'color', 3, lambda v: v[:3]) for i in hits]
+        elif hits and prop == 'alpha':
+            [put(i, 'alpha', 1, lambda v: v[:1]) for i in hits]
+        elif hits and prop in ('tex move', 'tex_xfm x', 'tex_xfm y'):
+            for i in hits:
+                a = {'tex move': None, 'tex_xfm x': 'moveX', 'tex_xfm y': 'moveY'}[prop]
+                put(i, a, 1, lambda v: v[:1]) if a else put(i, 'move', 2, lambda v: v[:2])
+        elif hits and prop in ('tex turn', 'tex scale'):
+            k = next((x for x in lines if x[0] == what and x[1] == ('tex scale' if prop == 'tex turn' else 'tex turn')), None)
+            if prop == 'tex scale' and k:
+                continue                                               # done together with the turning
+            at = lambda ks, t, d: next((v for a, v in reversed(ks) if a <= t + 1e-6), d) if ks else d
+            def turned(v, t):
+                a = v[2] if prop == 'tex turn' else 0; q = at(k[2], t, (1, 1, 1)) if prop == 'tex turn' and k else v if prop == 'tex scale' else (1, 1, 1)
+                return (math.cos(a) * q[0], math.sin(a) * q[0], -math.sin(a) * q[1], math.cos(a) * q[1])
+            for i in hits:
+                many = []
+                for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
+                    n = max(1, int(abs(v1[2] - v0[2]) / .15)) if t1 - t0 > .002 else 1
+                    many += [(t0 + (t1 - t0) * j / n, lerp(v0, v1, j / n)) for j in range(n)]
+                many.append(keys[-1])
+                out.append({'on': 'mat', 'ix': i, 'what': 'uv', 'step': step, 'size': 4, 'keys': [x for t, v in many for x in mixed(t, turned(v, t))]})
+        elif mask and prop == 'color':
+            [put(i, 'tint', 3, lambda v: v[:3]) for i in mask if not mats[i]['name']]
+        elif mask and prop == 'alpha':
+            [put(i, 'tintA', 1, lambda v: v[:1]) for i in mask if not mats[i]['name']]
+        elif envs and prop == 'ambient_color':
+            [put(i, 'ambient', 3, lambda v: v[:3]) for i in envs]
+        elif lamps and prop == 'color':
+            [put(i, 'light%d' % j, 3, lambda v: v[:3]) for i, j in lamps]
+        elif parts and prop in ('emit_rate', 'emit_rate x', 'emit_rate y'):
+            for i in parts:
+                out.append({'on': 'draw', 'ix': i, 'what': prop.replace(' ', ''), 'step': step, 'size': len(keys[0][1]), 'keys': [x for t, v in keys for x in mixed(t, v)]})
+        else:
+            done = False
+        if not done and not re.match(r'(george|john|paul|ringo|char|band)', what) and 'tex_xfm' not in prop:
+            unknown.add('%s: %s' % (what, prop))
+    for d in draws:
+        d['groups'] = []
+    return {'name': s['name'], 'long': s['long'], 'nodes': s['nodes'], 'mats': mats, 'draws': draws, 'tracks': out}, unknown
+
+
+def export_green(root, folder, only=None, log=print):
+    c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
+    at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
+    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []
+    for f in sorted(os.listdir(at)):
+        n = f.split('.')[0]
+        if not f.endswith('.milo_xbox') or only and n not in only:
+            continue
+        hx_shown = {}
+        s = scene(c, mi, ti, os.path.join(at, f), tx, blob, log)
+        s['shown0'] = {d['name']: d['shown'] for d in s['draws']}
+        s['shown0'].update({k: v for k, v in (c.read_milo_set(os.path.join(at, f)).get('showing') or {}).items()})
+        r, unknown = finish(s, log); out.append(r)
+        log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
+    json.dump({'scenes': out}, open(os.path.join(folder, 'green.json'), 'w')); open(os.path.join(folder, 'green.bytes'), 'wb').write(blob)
+    return out

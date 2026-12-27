@@ -1,6 +1,6 @@
 # Green screens
 
-The game has 39, in `world/dreamscape/greenscreen/scene/gen/`. **Read, not built in Unity yet.**
+The game has 39, in `world/dreamscape/greenscreen/scene/gen/`. **All 39 export (`tbrb_clip_importer/unity_green.py`). Not in Unity yet.**
 
 ## The plan
 - All 39. The favourites get their own buttons, next and back go through the rest.
@@ -22,13 +22,24 @@ The game has 39, in `world/dreamscape/greenscreen/scene/gen/`. **Read, not built
 
 `tools/read_greenscreens.py` lists every mesh and particle system of a scene in camera space.
 
-## The older mesh format
-Milo Toolset refuses some meshes. They are plain floats, big-endian. After the mesh's own name come two ints and a byte, then:
-- corner count (u32), one zero byte
-- 80 bytes a corner: position is floats 0 to 2, uv is floats 12 and 13
-- triangle count (u32), then three u16 each
+## Rules found, checked against screenshots
+- **Triggers are the script.** An EventTrigger entry is: anim, blend, delay, two switches, rate, start, end, period, type (`range`, `loop`, `shuttle`), scale. Rates: 0 = 30 frames a second, 1 = 480 a beat, 3 = 1 a beat. Start above end plays backwards. The exporter runs a list of triggers (`CUES`) and writes one looping timeline per scene.
+- **Colour settings on an Environ** (hue, saturation, lightness, contrast, brightness) make a matrix that goes over the lit colour. `cloudy` runs at saturation 100, which is why the raw picture looks wrong. The sum is in `colour_matrix`.
+- **A ScreenMask with a material shows the material's colour**, not the mask's times it (measured on `russr`: 43 in the game, 47 here). Without one, the mask's own.
+- **Meshes: Milo Toolset turns the v of the uv over for Blender.** Turn it back, or skylines hang upside down.
+- A matrix that mirrors has its third axis turned over (Unity: the second), or animated turns come out flipped.
+- `russr`'s text fits a camera about 51 degrees wide.
 
-Checked by drawing the vine leaves. Still not reading: 22 of `birdwallpaper`'s 33 meshes, 3 of `russr`'s 44, 2 of `kaleido01`'s 4.
+## The older mesh format
+Some meshes are plain floats, 80 bytes a corner: place (0-2), normal (4-6), colour (8-11), uv (12-13), each group padded to 4. After the mesh's own name: two ints and a byte, the corner count, a zero byte, the corners, the triangle count, three u16 each. Others hold nothing because they borrow another mesh's shape (`geom_owner`). With both, every mesh reads.
+
+`MeshAnim` = a corner list per key frame. The vines' leaves have two, so they blend between them.
+
+## Still wrong or missing
+- Particles are read but not drawn in the test pictures, so `birds`, `fireworks01` and `within` look empty there.
+- `birdwallpaper`, `moire01`, `moire03`, `whitebackground`: not right yet.
+- `lightboke`, `projection`, `projectionbird`, `rsomething` need a second camera (`TexRenderer`).
+- `rkaleido03`: the lower half is flat. Not known whether the game does that.
 
 ## Each one, as far as read
 
@@ -48,5 +59,5 @@ Heavy ones: `rsomething`, `russr`, `vines01`, `birdwallpaper`, `projection`. All
 ## Seen in real screenshots
 - Vines: brown vines and white tulips over a slow pink to green gradient.
 - USSR: a city map over everything, orange and cream rays, blue skyline, a yellow screen with girls saluting.
-- Clouds: much darker and greyer than the raw picture. Our test drawing is too white, so something still darkens it (the scene has `cloud_color.env`). Not solved.
+- Clouds: grey and blue. Solved, see the colour settings above. Ours is still a little bluer.
 - Helter: flat maroon, green or teal with black ink blots.
