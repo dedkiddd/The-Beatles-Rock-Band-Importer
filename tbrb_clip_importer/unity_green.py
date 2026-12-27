@@ -26,7 +26,7 @@ STARTS = {'Mesh': 21, 'Light': 21, 'Cam': 21, 'Group': 33, 'Trans': 17, 'Particl
 CUES = {
     'cloudy': [(19, ['ns_start'])],
     'vines01': [(4, ['ns_start', 'vines_all_grow', 'color02'])] + [(4, [x]) for x in ('color03', 'color04', 'color05', 'color06', 'color01')] + [(2, ['vines_all_shrink', 'color02'])],
-    'russr': [(6, ['ns_start', 'background']), (6, ['skyline']), (6, ['skycircle']), (6, ['textin']), (8, ['raycircle']), (8, ['girls01']), (6, ['gear']), (6, ['plane']), (5, ['flickers']), (5, ['motion'])],
+    'russr': [(4, ['ns_start', 'background']), (9, ['skycircle']), (6, ['textin']), (8, ['raycircle']), (8, ['girls01']), (6, ['gear']), (9, ['plane']), (5, ['flickers']), (6, ['skycircle01']), (6, ['flickers01']), (6, ['motion'])],
     'rhelter': [(60, ['color_cycle'])],
     'kaleido01': [(30, ['ns_start', 'band'])],
     'kaleido02': [(60, ['ns_start', 'cycle_slow'])],
@@ -37,6 +37,12 @@ CUES = {
     'moire03': [(12, ['ns_start', 'waves_spin', 'red']), (12, ['waves_tunnel_center', 'blue']), (12, ['waves_tunnel_pan_down', 'green']), (12, ['waves_spin', 'purple'])],
     'projection': [(20, ['ns_start', 'color_spots']), (20, ['stripes01']), (20, ['stripes02'])],
     'projectionbird': [(20, ['ns_start', 'white', 'lights_on']), (20, ['black'])],
+    'herecomesthesun01': [(45, ['ns_start']), (35, ['trippy_transition']), (10, ['<trippy_transition'])],
+    'releanor': [(90, ['ns_start'])],
+    'dotpaths01': [(6, ['dots_01']), (6, ['dots_02']), (5, ['dots_03'])],
+    'flowersgrow01': [(30, ['ns_start', 'flowers_grow']), (3, ['flowers_shrink'])],
+    'birdwallpaper': [(20, ['ns_start'])],
+    'birds': [(15, ['ns_start', 'deepblue07']), (15, ['green07']), (15, ['green03']), (15, ['black11'])],
     'fireworks01': [(20, ['fireworks'])],
     'fireworks02': [(10, ['ns_start', 'fireworks', 'fireworks_black']), (6, ['fireworks_blue']), (6, ['fireworks_pink']), (6, ['fireworks_yellow'])],
 }
@@ -232,6 +238,8 @@ class Play:
         fps = PER_SECOND.get(rate, 30.0) * (scale or 1)
         unit = 1.0 if rate in (0, 2, 4) else BEAT
         self.long = abs(b - a) / fps if not period else period * unit
+        if kind == 'loop' and abs(b - a) <= 1.01 and self.long < .1:   # a loop of one frame: the game's way to stand still
+            self.b, self.long = a, 0.0
 
     def frame(self, t):
         if self.long <= 1e-6:
@@ -260,6 +268,22 @@ class Play:
             if self.kind not in ('loop', 'shuttle'):
                 break
         return [t for t in out if t < until]
+
+
+def turns(b, a, n, v):
+    """n times the turn from a to b, and then v"""
+    from mathutils import Quaternion as Q
+    q = lambda x: Q((x[3], *x[:3])).normalized(); d = q(b) @ q(a).inverted(); w = q(v)
+    for _ in range(n):
+        w = (d @ w).normalized()
+    return (w.x, w.y, w.z, w.w)
+
+
+def bend_to(a, b, u, v):
+    """v, with u of the turn that takes b back to a"""
+    from mathutils import Quaternion as Q
+    q = lambda x: Q((x[3], *x[:3])).normalized(); w = Q().slerp(q(a) @ q(b).inverted(), min(1.0, max(0.0, u))) @ q(v)
+    return (w.x, w.y, w.z, w.w)
 
 
 def root_of(b, end):
@@ -369,11 +393,13 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
             return mat_ix[key]
         ch = hx['mats'].get(n); k = c._lk_mat(c.plain_mat(ch)) if ch else {'blend': 3, 'color': (1, 1, 1, 1), 'env': False, 'prelit': False, 'cut': False, 'cut_at': 0, 'gen': 0, 'repeat': False, 'uv': (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0), 'tex': '', 'cull': False}
         z = struct.unpack_from('>I', c.plain_mat(ch), 39)[0] if ch else 0
-        pic = (extra or {}).get('tex') or k['tex']; uv = k['uv'] if k['gen'] == 1 else (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+        pic = (extra or {}).get('tex') or k['tex']; uv = k['uv'] if k['gen'] in (1, 4) else (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
         s = ti.parse_mat(ch, n) if ch else {}
         m = {'name': n, 'env': en if k['env'] else '', 'blend': k['blend'], 'color': [round(x, 5) for x in k['color']], 'tex': picture(pic), 'z': z, 'cull': bool(k['cull']), 'cut': k['cut_at'] if k['cut'] else 0, 'prelit': k['prelit'],
              'repeat': bool(k['repeat']), 'uv': [round(x, 5) for x in (uv[0], uv[1], uv[3], uv[4])], 'move': [round(uv[9], 5), round(uv[10], 5)], 'pixel': bool(s.get('per_pixel_lit')), 'tint': (extra or {}).get('tint', [1, 1, 1, 1]), 'ambient': [1, 1, 1], 'adjust': [], 'lights': []}
         E = env.get(en) if k['env'] else None
+        if (extra or {}).get('bits'):                                  # bits in the air have only their own colour, and the light's: the birds, the sun
+            m['color'] = [1, 1, 1, 1]; m['bits'] = True
         if E:
             m['adjust'] = colour_matrix(*E['set']) if E['set'] else []
             m['ambient'] = [round(x, 4) for x in (env.get(E['owner']) or E)['ambient']]; names = [x for x in E['lights'] if x in lit and lit[x]['type'] in (0, 1, 2)][:3]
@@ -417,6 +443,12 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         if e.type == 'MeshAnim':
             who, ks = mesh_anim(raw(e)); bends[who] = (e.name, ks)
     draws, left = [], []
+    def layers(mn):
+        """a material and the ones the game paints over it (next_pass)"""
+        out = []
+        while mn and mn not in out and len(out) < 4:
+            out.append(mn); mn = (ti.parse_mat(hx['mats'][mn], mn).get('next_pass') or '') if mn in hx['mats'] else ''
+        return out
     for i, n in enumerate(seq):
         up = holders[n]; en = next((env_of[g] for g in reversed(up) if g in env_of), own if own in env else '')
         if n in masks:
@@ -432,7 +464,7 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
             p = {k: ([round(float(x), 5) for x in v] if isinstance(v, tuple) else round(v, 5) if isinstance(v, float) else v) for k, v in p.items()}
             if p['from'] in info:
                 node(p['from'])
-            draws.append(dict(d, kind='part', mat=material(p['mat'], en), part=p, verts=0, at=0, tris=0)); continue
+            draws.append(dict(d, kind='part', mat=material(p['mat'], en, {'bits': True}), part=p, verts=0, at=0, tris=0)); continue
         if filmed and not inner and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed:
             left.append(n + ' (needs a camera of its own)'); continue
         g = geometry(n)
@@ -454,7 +486,7 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         if of and len(bends[of][1]) > 1 and len(bends[of][1][0][0]) == 3 * len(P):       # P: the first shape, Q: the last
             P, Q = (np.array(bends[of][1][j][0], 'f').reshape(-1, 3) for j in (0, -1)); d['bends'] = bends[of][0]; d['bendFrames'] = [bends[of][1][0][1], bends[of][1][-1][1]]
         V = np.concatenate([P[:, [0, 2, 1]] * SIZE, N[:, [0, 2, 1]], T, C, Q[:, [0, 2, 1]] * SIZE], 1).astype('<f4')
-        draws.append(dict(d, kind='mesh', hide=hide, mat=material(mn, en), verts=len(P), at=len(blob), tris=len(F))); blob += V.tobytes() + F.astype('<u2').tobytes()
+        draws += [dict(d, kind='mesh', hide=hide, mat=material(x, en), verts=len(P), at=len(blob), tris=len(F)) for x in layers(mn) or ['']]; blob += V.tobytes() + F.astype('<u2').tobytes()
         if len(blob) % 4:
             blob += b'\0\0'
 
@@ -483,6 +515,10 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
     cues = CUES.get(name)
     if not cues:
         own = [n for n in trig if n != 'ns_start' and not re.search(r'char|off$|hide|_out|spot|BW', n)]
+        looks = {}
+        for n in own:                                                  # black01 to black11 are one look in eleven shades
+            looks.setdefault(re.sub(r'\d+$', '', n), n)
+        own = list(looks.values()) if len(looks) > 1 else own
         cues = [(12, ['ns_start'])] if not own else [(10, (['ns_start'] if i == 0 else []) + [n]) for i, n in enumerate(own[:8])]
     if within:
         cues = [(within[0], [] if within[1] else ['ns_start'])]
@@ -491,7 +527,9 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
 
     def start(n, p, seen=()):
         if n in anims:
-            runs.append((now, n, p))
+            was = next((r[2] for r in reversed(runs) if r[1] == n), None)
+            if not (was and p.kind == was.kind == 'loop' and (p.a, p.b, p.long) == (was.a, was.b, was.long)):      # it's turning already, so it just goes on
+                runs.append((now, n, p))
         elif n in inner:
             films.append((now, n, p))
         elif n in groups and n not in seen:
@@ -504,9 +542,10 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         runs += [(0.0, n, p) for n in anims]
     for long, names in cues:
         for n in names:
+            back = n.startswith('<'); n = n.lstrip('<')                 # <name: that trigger, played backwards
             if n not in trig:
                 continue
-            a, on, hide = trig[n]
+            a, on, hide = trig[n]; a = [(q[0], q[1], q[3], q[2], *q[4:]) for q in a] if back else a
             for an, rate, f0, f1, period, kind, scale, delay in a:
                 start(an, Play(now + delay * (1 if rate in (0, 2, 4) else BEAT), rate, f0, f1, period, kind, scale))
             for x in on:
@@ -515,13 +554,23 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
                 shows.setdefault(x, []).append((now + wait, False))
         now += long
     total = now
+    # one look all the way: long enough for its slowest turn, and every loop a little faster or slower, so that they all end together
+    loops = [p for t0, _, p in runs if p.kind == 'loop' and p.long > .2 and p.a != p.b]
+    if len(cues) == 1 and not within and any(abs(total / p.long - round(total / p.long)) > .02 for p in loops):
+        total *= max(1, math.ceil(min(100, max(60, max(p.long for p in loops))) / total))
+    for t0, _, p in runs:
+        if t0 == 0 and p.kind in ('loop', 'shuttle') and p.long > .2 and p.a != p.b:
+            two = 2 if p.kind == 'shuttle' else 1; n = round(total / p.long / two); p.fit = total / max(1, n) / two; p.long = p.fit if n else p.long
     tracks = {}
     for i, (t0, n, p) in enumerate(runs):
         for what, prop, keys, step in anims[n]:
             tracks.setdefault((what, prop), []).append((t0, p, keys, step))
     lines = []
     for (what, prop), segs in tracks.items():
-        out = []; segs.sort(key=lambda s: s[0])
+        out = []; segs.sort(key=lambda s: s[0]); spin = prop == 'rotation' and len(segs[0][2][0][0]) == 4
+        slide = prop in ('tex move', 'tex_xfm x', 'tex_xfm y') and what in hx['mats'] and bool(c._lk_mat(c.plain_mat(hx['mats'][what]))['repeat']); twist = prop in ('tex turn', 'tex_xfm yaw')
+        if not (spin or slide or twist) and len(segs) == 1 and hasattr(segs[0][1], 'fit'):
+            segs[0][1].long = segs[0][1].fit                           # colours and the like have to come round to where they began
         for j, (t0, p, keys, step) in enumerate(segs):
             end = segs[j + 1][0] if j + 1 < len(segs) else total
             if end <= t0:
@@ -535,7 +584,21 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
                 pass
             for t in ts:
                 f = p.frame(max(t, p.t0)); v = value(keys, f + (1e-4 if step else 0), step or isinstance(keys[0][0], (str, bool)), mix)
+                if p.kind == 'loop' and p.long > 1e-6 and p.a != p.b and (spin or slide or twist):
+                    n = int(max(0.0, t - p.t0) / p.long + 1e-7); a, b = (value(keys, x, False, mix) for x in (p.a, p.b))       # round again from where it is, not from where it began
+                    v = turns(b, a, n, v) if spin else tuple(x + (z - y) * n for x, y, z in zip(v, a, b))
                 out.append((round(t, 4), v))
+        if len(segs) == 1 and segs[0][1].kind == 'loop' and len(out) > 1 and segs[0][0] == 0 and (spin or slide or twist):
+            # and by the end it has to look the way it did at the start: the last bit is spread over the whole time
+            a, b = out[0][1], out[-1][1]; whole = 2 * math.pi if twist else 1.0
+            if spin:
+                out = [(t, bend_to(a, b, t / total, v)) for t, v in out]
+            else:
+                off = [round((y - x) / whole) * whole - (y - x) for x, y in zip(a, b)]; out = [(t, tuple(x + o * t / total for x, o in zip(v, off))) for t, v in out]
+        if spin:                                                       # q and -q are the same turn, but not on the way between two keys
+            for i in range(1, len(out)):
+                if sum(x * y for x, y in zip(out[i - 1][1], out[i][1])) < 0:
+                    out[i] = (out[i][0], tuple(-x for x in out[i][1]))
         if out:
             lines.append((what, prop, out, any(s[3] for s in segs) or isinstance(out[0][1], (str, bool))))
     lens = None
@@ -563,7 +626,7 @@ def finish(s, log):
                 m0 = mats[d['mat']]; pictures = list(dict.fromkeys(str(v) for _, v in keys))
                 for v in pictures:
                     if prop == 'diffuse_tex':
-                        mi_ = s['material'](m0['name'], m0['env'] or d.get('env', ''), {'tex': v, 'tint': m0['tint']})
+                        mi_ = s['material'](m0['name'], m0['env'] or d.get('env', ''), dict({'tex': v, 'tint': m0['tint']}, **({'bits': True} if d['kind'] == 'part' else {})))
                     else:
                         mi_ = s['material'](v, m0['env'], {'tint': m0['tint']})
                     twin = dict(d, mat=mi_, twin=i); draws.append(twin); swaps.setdefault(len(draws) - 1, (keys, v))
@@ -619,7 +682,7 @@ def finish(s, log):
             if prop == 'rotation' and len(keys[0][1]) == 3:
                 unknown.add('%s %s' % (what, prop)); continue
             out.append({'on': 'node', 'ix': place[what], 'what': prop, 'step': step, 'size': 4 if prop == 'rotation' else 3, 'keys': [x for t, v in keys for x in mixed(t, f(v))]}); continue
-        hits = [i for i, m in enumerate(mats) if m['name'] == what]; mask = [d['mat'] for d in draws if d['name'] == what and d['kind'] == 'mask']; envs = [i for i, m in enumerate(mats) if m['env'] and m['env'] == what]
+        hits = [i for i, m in enumerate(mats) if m['name'] == what and not (m.get('bits') and prop in ('color', 'alpha'))]; mask = [d['mat'] for d in draws if d['name'] == what and d['kind'] == 'mask']; envs = [i for i, m in enumerate(mats) if m['env'] and m['env'] == what]
         lamps = [(i, j) for i, m in enumerate(mats) for j, l in enumerate(m['lights']) if l['name'] == what]
         parts = [i for i, d in enumerate(draws) if d['name'] == what and d['kind'] == 'part']
         put = lambda i, w, n, f: out.append({'on': 'mat', 'ix': i, 'what': w, 'step': step, 'size': n, 'keys': [x for t, v in keys for x in mixed(t, f(v))]})
@@ -687,7 +750,7 @@ def particles_over(s, tracks, d, ix, shapes):
     size, how much it grows, angle, turn a frame, grows until, shrinks from, middle colour at, 0, then its three colours"""
     import random
     from mathutils import Matrix, Quaternion, Vector
-    p = d['part']; rnd = random.Random(ix * 7 + 1); long = s['long']; rows = []; R = lambda v: rnd.uniform(v[0], v[1])
+    p = d['part']; rnd = random.Random(ix * 7 + 1); long = s.get('partLong') or s['long']; rows = []; R = lambda v: rnd.uniform(v[0], v[1])
     moving = {(t['ix'], t['what']): t for t in tracks if t['on'] == 'node'}; rate = {t['what']: t for t in tracks if t['on'] == 'draw' and t['ix'] == ix and 'rate' in t['what']}
 
     def world(i, t):
@@ -755,9 +818,15 @@ def export_green(root, folder, only=None, log=print):
         for d in s['draws']:
             if d['kind'] == 'mesh' and d['tris'] and any(x['kind'] == 'part' and x['part']['from'] == d['name'] for x in s['draws']):
                 V = np.frombuffer(bytes(blob[d['at']:d['at'] + 60 * d['verts']]), '<f4').reshape(-1, 15)[:, :3]; F = np.frombuffer(bytes(blob[d['at'] + 60 * d['verts']:d['at'] + 60 * d['verts'] + 6 * d['tris']]), '<u2').reshape(-1, 3); shapes[d['name']] = V[F].tolist()
+        same = {}; moves = {t['ix'] for t in r['tracks'] if t['on'] == 'node'}; up = lambda i: i >= 0 and (i in moves or up(r['nodes'][i]['parent']))
+        if r['long'] > 45 and not any('rate' in t['what'] for t in r['tracks']) and not any(d['kind'] == 'part' and up(d['node']) for d in r['draws']):
+            r['partLong'] = r['long'] / round(r['long'] / 30)           # bits in the air have a shorter loop of their own
         for i, d in enumerate(r['draws']):
             if d['kind'] == 'part':
-                d['part']['fromNode'] = at_node.get(d['part']['from'], -1); rows = particles_over(r, r['tracks'], d, i, shapes if d['part']['fromNode'] >= 0 else {}); d['at'] = len(blob); d['count'] = len(rows) // ROW; blob.extend(np.array(rows, '<f4').tobytes())
+                d['part']['fromNode'] = at_node.get(d['part']['from'], -1); twin = same.get(d['order'])
+                if twin is not None:                                   # the same bits with the next picture on: a bird's wings
+                    d.update(at=twin['at'], count=twin['count'], force=twin['force']); continue
+                rows = particles_over(r, r['tracks'], d, i, shapes if d['part']['fromNode'] >= 0 else {}); d['at'] = len(blob); d['count'] = len(rows) // ROW; blob.extend(np.array(rows, '<f4').tobytes()); same[d['order']] = d
         r['tracks'] = [t for t in r['tracks'] if 'rate' not in t['what']]
         for j, (t0, n, p) in enumerate(s['films']):                    # what its second camera films
             with tempfile.TemporaryDirectory() as tmp:

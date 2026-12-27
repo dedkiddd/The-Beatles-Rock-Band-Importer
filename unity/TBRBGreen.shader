@@ -49,14 +49,14 @@ Shader "TBRB/Green"
                 }
                 float sn, cs; sincos(turn, sn, cs); float2 q = (v.uv - .5) * size * float2(long_, 1);
                 p.xy += float2(q.x * cs - q.y * sn, q.x * sn + q.y * cs); o.pos = UnityWorldToClipPos(mul(unity_ObjectToWorld, float4(p, 1)).xyz); o.uv = float2(v.uv.x, 1 - v.uv.y);
-                o.color = (u < m ? lerp(v.d, v.e, u / max(m, 1e-5)) : lerp(v.e, v.f, (u - m) / max(1 - m, 1e-5))) * _Color; return o;
+                o.color = (u < m ? lerp(v.d, v.e, u / max(m, 1e-5)) : lerp(v.e, v.f, (u - m) / max(1 - m, 1e-5))) * _Color * float4(_Ambient.rgb, 1); return o;
             }
             v2f vert(appdata v)
             {
                 if (_Part.x > .5) return Bit(v);
                 v2f o; float3 w = mul(unity_ObjectToWorld, float4(lerp(v.vertex.xyz, v.a.xyz, _Bend), 1)).xyz; o.pos = UnityWorldToClipPos(w);
                 float3 p = w - _WorldSpaceCameraPos, n = normalize(UnityObjectToWorldNormal(v.normal) + float3(0, 1e-6, 0));       // that camera is never turned
-                o.uv = float2(v.uv.x * _UV.x + v.uv.y * _UV.z, v.uv.x * _UV.y + v.uv.y * _UV.w) + _Move.xy;
+                float2 t = v.uv - .5; o.uv = float2(t.x * _UV.x + t.y * _UV.z, t.x * _UV.y + t.y * _UV.w) + .5 + _Move.xy;      // the game turns and sizes a picture round its middle
                 o.color = _Prelit > .5 ? float4(v.color.rgb, v.color.a * _Color.a) : _Color * _Tint;
                 o.color.rgb *= min(1, _Ambient.rgb + Lamp(p, n, _L0, _C0.rgb, _R0.xy) + Lamp(p, n, _L1, _C1.rgb, _R0.zw) + Lamp(p, n, _L2, _C2.rgb, _R1.xy));
                 return o;

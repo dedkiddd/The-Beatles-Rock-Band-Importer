@@ -6,7 +6,7 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 public static class TBRBGreenBuilder
 {
     [Serializable] public class File_ { public Scene_[] scenes; }
-    [Serializable] public class Scene_ { public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; public float filmLens; public int filmNode; }
+    [Serializable] public class Scene_ { public string name; public float @long; public Node[] nodes; public Mat[] mats; public Draw[] draws; public Track[] tracks; public float filmLens, partLong; public int filmNode; }
     [Serializable] public class Node { public string name; public int parent; public float[] pos, rot, size; }
     [Serializable] public class Lamp { public int type; public float[] pos, dir, color; public float range, fall; }
     [Serializable] public class Mat { public string name, tex; public int blend, z; public bool prelit, repeat; public float cut; public float[] color, uv, move, tint, ambient, adjust; public Lamp[] lights; }
@@ -85,6 +85,13 @@ public static class TBRBGreenBuilder
         return new AnimationCurve(c);
     }
 
+    // the seconds, starting over each time the bits do
+    static AnimationCurve Clock(float whole, float bits)
+    {
+        var k = new List<Keyframe>(); int n = Mathf.Max(1, Mathf.RoundToInt(whole / bits));
+        for (int i = 0; i < n; i++) { k.Add(new Keyframe(i * whole / n, 0, i > 0 ? float.PositiveInfinity : 1, 1)); k.Add(new Keyframe((i + 1) * whole / n - .0005f, bits, 1, i + 1 < n ? float.PositiveInfinity : 1)); }
+        return new AnimationCurve(k.ToArray());
+    }
     static void Eye(GameObject g, RenderTexture to, float lens, float far, Color clear, int depth)
     {
         var c = g.AddComponent<Camera>(); c.fieldOfView = lens; c.nearClipPlane = .02f; c.farClipPlane = far; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = clear; c.targetTexture = to; c.cullingMask = 1; c.allowHDR = c.allowMSAA = c.useOcclusionCulling = false; c.depth = depth;
@@ -109,9 +116,9 @@ public static class TBRBGreenBuilder
         for (int i = 0; i < s.draws.Length; i++)
         {
             var d = s.draws[i]; var g = new GameObject("d" + i); int on = d.kind == "mesh" ? d.node : d.film ? s.filmNode : -1; g.transform.SetParent(on >= 0 ? place[on] : root.transform, false); who[i] = (on >= 0 ? path[on] + "/" : "") + g.name;
-            var mesh = Shape(s, d, b); var mat = Look(s.mats[d.mat], d, s.@long, tex); AssetDatabase.AddObjectToAsset(mesh, ctl); AssetDatabase.AddObjectToAsset(mat, ctl); g.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mesh = Shape(s, d, b); float bits = s.partLong > 0 ? s.partLong : s.@long; var mat = Look(s.mats[d.mat], d, bits, tex); AssetDatabase.AddObjectToAsset(mesh, ctl); AssetDatabase.AddObjectToAsset(mat, ctl); g.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.sortingOrder = d.order; r.enabled = d.shown; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; r.allowOcclusionWhenDynamic = false;
-            if (d.kind == "part" || i == 0) { bind.Add(EditorCurveBinding.FloatCurve(who[i], R, "material._Clock")); line.Add(AnimationCurve.Linear(0, 0, s.@long, s.@long)); }
+            if (d.kind == "part" || i == 0) { bind.Add(EditorCurveBinding.FloatCurve(who[i], R, "material._Clock")); line.Add(Clock(s.@long, bits)); }
         }
         foreach (var t in s.tracks)
         {
@@ -142,7 +149,7 @@ public static class TBRBGreenBuilder
     /// everything in dir (abbeyroad01/green), under the set. Returns how many
     public static int Add(string dir, Transform root, Pose panel, Func<string, string, Material> picture, Func<string, Transform, string, int, Vector3, float, float, float, Material, GameObject> quad)
     {
-        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 3", mark = Path.GetFullPath(dir + "/Built/made.txt");
+        string json = Path.GetFullPath(dir + "/green.json"), stamp = new FileInfo(json).Length + " " + new FileInfo(Path.GetFullPath(dir + "/green.bytes")).Length + " 4", mark = Path.GetFullPath(dir + "/Built/made.txt");
         var file = JsonUtility.FromJson<File_>(File.ReadAllText(json)); bool fresh = !File.Exists(mark) || File.ReadAllText(mark) != stamp || file.scenes.Any(s => !AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Built/" + s.name + ".prefab"));
         if (fresh)
         {
