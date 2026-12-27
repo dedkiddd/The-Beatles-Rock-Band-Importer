@@ -23,6 +23,7 @@ Shader "TBRB/Set"
         [Toggle(_LIT)] _Lit ("Uses its lights", Float) = 1
         [Toggle(_PIXEL)] _Pixel ("Lit per pixel", Float) = 1
         [Toggle(_MIXED)] _Mixed ("Only its throwing lamps per pixel", Float) = 0
+        _Bias ("Pulled forward (painted shadows on a floor)", Float) = 0
         [Toggle(_THIRD)] _Third ("A third lamp throws the picture", Float) = 0
         [Toggle(_BUMP)] _Bump ("Has a normal map", Float) = 0
         _Ambient ("Ambient", Color) = (0,0,0,1)
@@ -66,7 +67,7 @@ Shader "TBRB/Set"
         {
             Tags { "LightMode"="ForwardBase" }
             Blend [_Src] [_Dst]
-            ZWrite [_ZWrite]
+            ZWrite [_ZWrite] Offset [_Bias], [_Bias]
             Cull [_Cull]
             AlphaToMask [_A2C]
             CGPROGRAM

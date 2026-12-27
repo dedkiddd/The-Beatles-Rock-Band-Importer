@@ -338,7 +338,7 @@ public static class TBRBWorldBuilder
         BlendMode s = BlendMode.One, d = BlendMode.Zero; int q = (int)RenderQueue.Geometry;
         if (g.blend == 2) { d = BlendMode.One; } else if (g.blend == 3) { s = BlendMode.SrcAlpha; d = BlendMode.OneMinusSrcAlpha; } else if (g.blend == 4) { s = BlendMode.SrcAlpha; d = BlendMode.One; } else if (g.blend == 6) { if (Graded(built.man)) { s = BlendMode.SrcAlpha; d = BlendMode.OneMinusSrcAlpha; } else s = BlendMode.DstColor; }
         if (g.blend > 1) q = (int)RenderQueue.Transparent; if (g.back) q = (int)RenderQueue.Background + g.order;      // the game's sky is a bowl smaller than its stadium, drawn before everything
-        m.SetFloat("_Src", (float)s); m.SetFloat("_Dst", (float)d); m.SetFloat("_ZWrite", g.blend > 1 ? 0 : 1); m.SetFloat("_Cull", g.cull ? 2 : 0); m.renderQueue = q;
+        m.SetFloat("_Src", (float)s); m.SetFloat("_Dst", (float)d); m.SetFloat("_ZWrite", g.blend > 1 ? 0 : 1); m.SetFloat("_Bias", g.blend == 3 && g.name.Contains("shadow") ? -1 : 0); m.SetFloat("_Cull", g.cull ? 2 : 0); m.renderQueue = q;
         Lights(m, g, dir, at);
         return m;
     }
