@@ -839,10 +839,10 @@ def export_green(root, folder, only=None, log=print, inner_of=None, call='films'
     little scene's name: (a name to give it, the things to take out of the set, the camera that films them or None)"""
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
-    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; import tempfile
+    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; twice = {}; import tempfile
 
     def whole(path, within=None):
-        hx_shown = c.read_milo_set(path).get('showing') or {}; s = scene(c, mi, ti, path, tx, blob, log, within)
+        hx_ = c.read_milo_set(path); hx_shown = hx_.get('showing') or {}; twice.update({n: bool(ti.parse_mat(ch, n).get('intensify')) for n, ch in hx_['mats'].items()}); s = scene(c, mi, ti, path, tx, blob, log, within)
         s['shown0'] = {d['name']: d['shown'] for d in s['draws']}; s['shown0'].update(hx_shown); r, unknown = finish(s, log); import numpy as np
         shapes = {}; at_node = {q['name']: i for i, q in enumerate(r['nodes'])}
         for d in s['draws']:
@@ -880,5 +880,15 @@ def export_green(root, folder, only=None, log=print, inner_of=None, call='films'
             continue
         r, s, unknown = whole(os.path.join(at, f)); out.append(r)
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
+    if inner_of and call == 'films':                                   # 'intensify' doubles a material's colour. (The green screens were matched to pictures without it)
+        for r in out:
+            for i, m in enumerate(r['mats']):
+                ch = twice.get(m['name'])
+                if not ch:
+                    continue
+                m['color'] = [x * 2 for x in m['color'][:3]] + m['color'][3:]
+                for t in r['tracks']:
+                    if t['on'] == 'mat' and t['ix'] == i and t['what'] == 'color':
+                        t['keys'] = [x if j % 4 == 0 else x * 2 for j, x in enumerate(t['keys'])]
     nm = call if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
     return out

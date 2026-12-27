@@ -48,7 +48,7 @@ Shader "TBRB/Bits"
             }
             float4 frag(v2f i) : SV_Target
             {
-                float4 c = saturate(tex2D(_MainTex, i.uv) * i.color);
+                float4 c = saturate(tex2D(_MainTex, i.uv) * i.color); if (_Add > .5) { c.rgb *= c.a; c.a = 1; }       // the game fades display colours before it adds them
             #if defined(_AIR)
                 c.rgb = _Add > .5 ? TBRBFilmGlow(c.rgb) : GammaToLinearSpace(TBRBFilm(c.rgb));
             #endif

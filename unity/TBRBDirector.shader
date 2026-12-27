@@ -34,7 +34,7 @@ Shader "TBRB/Director"
                 float k = (_ScreenParams.x / _ScreenParams.y) / (_MainTex_TexelSize.z / _MainTex_TexelSize.w); float2 p = i.at * (k > 1 ? float2(k, 1) : float2(1, 1 / k));      // all of it, with black beside it
                 float3 c = max(abs(p.x), abs(p.y)) > 1 ? 0 : tex2Dlod(_MainTex, float4(p * .5 + .5, 0, 0)).rgb;
                 float2 h = float2(i.at.x * _ScreenParams.x / _ScreenParams.y / .5, (i.at.y + .8) / .125);        // the way out, low in the middle, on a dark strip
-                if (max(abs(h.x), abs(h.y)) < 1) c = lerp(c, tex2Dlod(_HintTex, float4(_HintAt.xy + (h * .5 + .5) * _HintAt.zw, 0, 0)).rgb, _HintOn * .9);
+                if (max(abs(h.x), abs(h.y)) < 1) c = lerp(c, GammaToLinearSpace(tex2Dlod(_HintTex, float4(_HintAt.xy + float2(h.x * .5 + .5, h.y * .25 + .5) * _HintAt.zw, 0, 0)).rgb), _HintOn * .95);
                 return float4(c, 1);
             }
             ENDCG

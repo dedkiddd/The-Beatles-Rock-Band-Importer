@@ -31,6 +31,8 @@ Things that cost time once already.
 - The syntax check in the sandbox doesn't know types. After sending scripts, check `Library/ScriptAssemblies/Assembly-CSharp-Editor.dll` is newer than your files. If not, look for `error CS` in Editor.log. Otherwise the build quietly runs the old scripts.
 - The game lights a thing at its corners unless it has a normal map. Only lamps that **throw a picture** are per pixel on it (`mixed` in the manifest, `_MIXED` in `TBRBSet`). Doing everything per pixel puts round spots on big curtains.
 - A performance space's looks are more than a picture. Their triggers (`gobo_earth.trig`...) also swap the lights (`environment.anim`), recolour the ordinary lamps (`pointlight_color.anim`) and aim **three** projectors (`light_trans01.anim`). A lamp can take its colour from another one (`owner`).
+- Some turned meshes store their normals **already turned** (Revolution's back curtain, 03's stage). Turning them again left the curtain nearly dark under its projector. The performance spaces check for it. The finished worlds don't, and were tuned to look right without: leave them.
+- What only adds light on top: the game fades display colours first, then adds. Fading with alpha in linear light comes out far too strong (fog looked like grey balls). `intensify` on a material doubles its colour.
 - A tiny camera that films a flat scene has to look down on it (`LookRotation(down, forward)`). The game's film scenes lie flat.
 - A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
 

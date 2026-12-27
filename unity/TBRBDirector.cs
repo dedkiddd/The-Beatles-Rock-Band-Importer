@@ -59,9 +59,11 @@ public class TBRBDirector : UdonSharpBehaviour
         float u = _t / seconds[_shot]; u = u * u * (3 - 2 * u);
         eye.transform.SetPositionAndRotation(Vector3.Lerp(atA[_shot], atB[_shot], u), Quaternion.Slerp(turnA[_shot], turnB[_shot], u)); eye.fieldOfView = Mathf.Lerp(fovA[_shot], fovB[_shot], u);
     }
+    // something stands right in front of it: a shot made for another layout, or for a band that isn't there
+    bool Blocked(int n) { return Physics.Raycast(atA[n], turnA[n] * Vector3.forward, 1, 1 | 1 << 11, QueryTriggerInteraction.Ignore) || Physics.Raycast(atB[n], turnB[n] * Vector3.forward, 1, 1 | 1 << 11, QueryTriggerInteraction.Ignore); }
     void Pick(int g)
     {
-        int n = from[g]; for (int i = 0; i < 12; i++) { n = from[g] + Random.Range(0, count[g]); if (n != _was1 && n != _was2 && n != _was3) break; }
+        int n = from[g]; for (int i = 0; i < 12; i++) { n = from[g] + Random.Range(0, count[g]); if (n != _was1 && n != _was2 && n != _was3 && (i > 8 || !Blocked(n))) break; }
         _was3 = _was2; _was2 = _was1; _was1 = n; _shot = n; _group = g; _t = 0;
     }
 }

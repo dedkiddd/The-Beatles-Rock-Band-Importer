@@ -80,15 +80,15 @@ GOBO = ('gobo01.mat', 'gobo02.mat', 'spotlight_mask.mat', 'white.mat')
 TURNING = tuple((n, s, 60, (0, 3600, 2.0)) for n, s in (('Stripes', 'gobo_bw_stripes01'), ('More stripes', 'gobo_bw_stripes02'), ('Rays', 'performance_space04_gobo')))
 # the last two: the frames of light_trans01.anim and of pointlight_color.anim that the look's own trigger (gobo_earth.trig...) plays
 REVOLT = (('Earth', 'rev_earth', 20, (0, 300, .5), 1, 0), ('Peace', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Soldiers', 'rev_soldier', 3.333, (0, 10, .1), 11, 1), ('Flowers', 'rev_flower', 6.667, (0, 200, 1.0), 7, 2), ('Fists', 'rev_fist', 28.571, (0, 600, .7), 3, 1),
-          ('All right', 'rev_text', 10, (0, 300, 1.0), 9, 3), ('Bombs', 'rev_bomb', 9.333, (0, 280, 1.0), 7, 3))
+          ('All right', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Bombs', 'rev_bomb', 9.333, (0, 280, 1.0), 7, 3))
 FOG = (('fog', ('fog_left.part', 'fog_middle.part', 'fog_right.part'), 30),)      # 'bits': what floats in the air, for TBRBBits.shader
 for _n, _v in {'01': {'bits': (('sparkles', ('sparkles.part',), 4),), 'films': tuple(x + ('floor_spot_drum.lit', 1, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING), 'throws': {'floor_spot_drum.lit': 'floor_spot.tex'}, 'drop': GOBO}, '02': {'bits': FOG, 'spots': True, 'drop': GOBO}, '04': {'drop': GOBO, 'films': tuple(x + ('union_jack_gobo.lit', 2.5, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING)},
-               '02rev': {'bits': FOG, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
-                         # wall.anim: other pictures straight on the curtain. The game flickers them between .58 and 1
-                         'like': {'wall_factory.mat': ('stage_curtain01.mat', 'factory.tex', (.55, .89, .39)), 'wall_soldiers.mat': ('stage_curtain01.mat', 'soldier_wall.tex', (1, 1, 1))}, 'drifts': {'wall_factory.mat': [.6, 0]}, 'cues': (('Factory', 1), ('Marching', 0)),
+               '02rev': {'bits': FOG, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) if x[0] != 'All right' else ('All right', {'stage_curtain.mesh': 'wall_text.mat'}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
+                         # wall.anim: other pictures straight on the curtain. How bright: measured in a video of the song, they are much fainter than the file says
+                         'like': {'wall_factory.mat': ('stage_curtain01.mat', 'factory.tex', (.55, .89, .39)), 'wall_soldiers.mat': ('stage_curtain01.mat', 'soldier_wall.tex', (1, 1, 1)), 'wall_text.mat': ('stage_curtain01.mat', 'allright.tex', (1, 1, 1))}, 'drifts': {'wall_factory.mat': [.6, 0]}, 'cues': (('Factory', 1), ('Marching', 0)),
                          # its second mic was left at the side of the stage. It goes in front of Paul, as far from him as John's is from John, where they stand for a song John sings
                          'beside': ('mic_budokan01', 'mic_budokan', 'paul', 'john', 4),
-                         'shown': {'stage_curtain_render.mat': .4, 'wall_factory.mat': .8, 'wall_soldiers.mat': .8},
+                         'shown': {'stage_curtain_render.mat': .4, 'wall_factory.mat': .45, 'wall_soldiers.mat': .5, 'wall_text.mat': .2},
                          'drop': GOBO + ('all.mat', 'earth.mat', 'explosion_anim.mat', 'fist01.mat', 'fist02.mat', 'flower.mat', 'light.mat', 'peace.mat', 'right.mat', 'soldier01.mat', 'stars.mat')},
                '03': {'films': (('Flowers', ('flowers', ('flower02.part', 'flower01.part', 'light_projector.mesh'), 'render_cam.cam'), 40, None, 'flower_projection01.lit', 1, None),), 'swap': (('Plain', {}), ('Flowers', {})), 'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
                       'drop': ('dancer.mat', 'light_projector.mat', 'rainbow.mat', 'renderlady.mat', 'renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat', 'stage_curtain_nopix.mat', 'render_curtain_nopix.mat')},
@@ -415,6 +415,10 @@ def export_world(root, venue, folder, log=print):
             key = key[:6] + (1,) + key[7:]
         # a clean copy in metres, with material colour x the mesh's own vertex colour baked into the vertices
         me = o.data.copy(); W3 = o.matrix_world.to_3x3(); raw = [tuple((W3 @ x.vector).normalized()) for x in me.corner_normals] if V.get('measured') else None
+        if raw and V.get('still'):                                      # some turned pieces of the performance spaces store their normals already turned: Revolution's back curtain would hardly get its picture
+            agree = lambda way: sum((W3 @ p.normal).normalized().dot(way(i)) for p in me.polygons for i in p.loop_indices) / max(1, len(me.loops))
+            if agree(lambda i: me.corner_normals[i].vector) > max(.9, agree(lambda i: Vector(raw[i])) + .2):
+                raw = [tuple(x.vector) for x in me.corner_normals]
         me.transform(o.matrix_world)
         if raw:                                                        # normals go through the same matrix as the corners, stretched and mirrored as it may be: Blender would put that right, the game doesn't
             me.normals_split_custom_set(raw)
@@ -435,7 +439,8 @@ def export_world(root, venue, folder, log=print):
         vals = []
         for l in me.loops:
             k = lk['color'] if not lamp_floor else (1, 1, 1, lk['color'][3])
-            k = (*k[:3], V['shown'][o['milo_material']]) if o.get('milo_material') in V.get('shown', {}) and 'tbrb_room' in o else k      # faded in by an animation
+            if o.get('milo_material') in V.get('shown', {}) and 'tbrb_room' in o:      # faded in by an animation. 'intensify' doubles the colour. The game fades display colours, so the fading goes into the colour
+                a_ = V['shown'][o['milo_material']]; wall = o['milo_material'] in V.get('like', {}); k = (*(min(1, x * (1 if wall else 2)) * a_ for x in k[:3]), 1) if s.get('intensify') or wall else (*k[:3], a_)
             if vc:                                                     # 'prelit': the vertices' own colours instead of the material's (measured: Shea's stage)
                 u = vc[l.vertex_index]
                 k = ((u >> 16 & 255) / 255, (u >> 8 & 255) / 255, (u & 255) / 255, k[3] * (u >> 24 & 255) / 255)
