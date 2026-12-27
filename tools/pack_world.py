@@ -14,7 +14,7 @@ import tarfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = ('Air.cginc Core.cginc Beam.shader Flare.shader Green.shader GreenSky.shader Look.shader People.shader Set.shader Sky.shader '
-         'Button.cs Green.cs Room.cs Show.cs Way.cs WorldBuilder.cs Panel.png PanelGreen.png PanelGreen2.png PanelRoom.png').split()
+         'Button.cs Green.cs Move.cs Room.cs Show.cs Way.cs WorldBuilder.cs Panel.png PanelGreen.png PanelGreen2.png PanelRoom.png').split()
 # without this Unity takes a picture for a cube map
 PICTURE = 'TextureImporter:\n  serializedVersion: 12\n  mipmaps:\n    enableMipMap: 1\n    sRGBTexture: 1\n  maxTextureSize: 2048\n  textureType: 0\n  textureShape: 1\n'
 

@@ -23,7 +23,7 @@ public static class TBRBWorldShow
     public static bool Programs()
     {
         bool ready = true;
-        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen" })
+        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBMove" })
         {
             string cs = TBRBWorldBuilder.Home + "/" + n + ".cs", at = TBRBWorldBuilder.Home + "/" + n + ".asset"; if (AssetDatabase.LoadAssetAtPath<UdonSharpProgramAsset>(at)) continue;
             var a = ScriptableObject.CreateInstance<UdonSharpProgramAsset>(); a.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(cs); AssetDatabase.CreateAsset(a, at); ready = false;
@@ -54,7 +54,8 @@ public static class TBRBWorldShow
     /// Swaps just the switches of the open scene for the newest ones, where they are. Nothing else is touched
     public static bool Update()
     {
-        Programs(); var old = Object.FindObjectOfType<TBRBShow>(true); if (!old) { TBRBWorldBuilder.Log("no switches in this scene"); return false; }
+        if (!Programs()) { TBRBWorldBuilder.Log("Unity is compiling a new kind of button. Nothing was changed yet: press it once more in a moment"); return false; }
+        var old = Object.FindObjectOfType<TBRBShow>(true); if (!old) { TBRBWorldBuilder.Log("no switches in this scene"); return false; }
         var root = old.transform.parent; if (!root || !root.name.EndsWith(" set")) { TBRBWorldBuilder.Log("the switches aren't in their set any more"); return false; }
         UdonSharpEditorUtility.CopyUdonToProxy(old); string dir = TBRBWorldBuilder.Home + "/" + root.name.Substring(0, root.name.Length - 4); var at = new Pose(old.transform.localPosition, old.transform.localRotation); var looks = old.looks; var film = old.film; if (film && old.filmPicture) film.targetTexture = old.filmPicture;
         Object.DestroyImmediate(old.gameObject); int n = Panel(dir, TBRBWorldBuilder.Read(dir), root, at, looks, film); UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
@@ -109,7 +110,18 @@ public static class TBRBWorldShow
                 var b = g.AddUdonSharpComponent<TBRBButton>(); b.show = show; b.press = k.press; UdonSharpEditorUtility.CopyProxyToUdon(b); k.button(show, b); k.faces(show, faces); made++;
             }
         }
-        UdonSharpEditorUtility.CopyProxyToUdon(show); return made;
+        UdonSharpEditorUtility.CopyProxyToUdon(show); var up = TBRBWorldBuilder.For(man.venue).up; if (up.HasValue) { Caller(dir, root, desk, up.Value, mat); made++; } return made;
+    }
+
+    // the button on the back of the drum riser that brings the panel up there. It and the spot stay where somebody dragged them
+    static void Caller(string dir, Transform root, Transform desk, Vector3 to, Material mat)
+    {
+        var spot = root.Find("Panel up here (spot)"); if (!spot) { spot = new GameObject("Panel up here (spot)").transform; spot.SetParent(root, false); spot.localPosition = to; spot.localScale = Vector3.one * .58f; }
+        var old = root.Find("Button Panel up here"); var at = old ? new Pose(old.localPosition, old.localRotation) : new Pose(to + Vector3.up * .33f, Quaternion.identity); var size = old ? old.localScale : Vector3.one * .8f; if (old) Object.DestroyImmediate(old.gameObject);
+        var g = new GameObject("Button Panel up here"); g.transform.SetParent(root, false); g.transform.localPosition = at.position; g.transform.localRotation = at.rotation; g.transform.localScale = size;
+        var box = g.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true;
+        var m = g.AddUdonSharpComponent<TBRBMove>(); m.panel = desk; m.spot = spot; m.faces = new[] { 24, 25 }.Select(n => Quad(dir, g.transform, "Panel " + n, n, Vector3.zero, .4f, .2f, 1, mat)).ToArray(); m.faces[1].SetActive(false);
+        UdonSharpEditorUtility.CopyProxyToUdon(m); var u = UdonSharpEditorUtility.GetBackingUdonBehaviour(m); u.InteractionText = "Move the buttons"; EditorUtility.SetDirty(u);
     }
     static Material Picture(string file, string name)
     {

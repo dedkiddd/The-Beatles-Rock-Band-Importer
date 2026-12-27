@@ -15,7 +15,7 @@ SHARED, MINE = 'FOR EVERYONE', 'JUST FOR YOU'
 BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 'screaming'), SHARED), ('CLAP', ('press me', 'clapping'), SHARED), ('STAGE GEAR', ('out', 'put away'), SHARED),
            ('CROWD', ('shown', 'hidden'), MINE), ('CLOSE-UPS', ('3D', 'cards'), MINE), ('PICTURE', ('film', 'plain'), MINE), ('PICTURE', ('film', 'b&w TV', 'plain'), MINE), ('SMOKE', ('on', 'off'), MINE))
 # these only do something, so they have one picture each. They come after everything else on the sheet, from cell 23
-GOES = (('TO STAGE', ('teleport',)),)
+GOES = (('TO STAGE', ('teleport',), -1), ('PANEL', ('down front', 'up here'), 0), ('PANEL', ('down front', 'up here'), 1))
 # Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
 ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
        [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
@@ -29,7 +29,7 @@ GREEN = [('PREVIOUS', ('green screen',), -1, SHARED), ('NEXT', ('green screen',)
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
-LIT = {'CLAP', 'MOOD'}                                                 # their last word doesn't mean off, so they never go dark
+LIT = {'CLAP', 'MOOD', 'PANEL'}                                                 # their last word doesn't mean off, so they never go dark
 
 
 def is_off(name, words, on):
@@ -182,4 +182,4 @@ if __name__ == '__main__':
     elif kind == 'room':
         cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:
-        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()] + [button(*x, -1, MINE) for x in GOES], to, game)
+        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()] + [button(*x, MINE) for x in GOES], to, game)

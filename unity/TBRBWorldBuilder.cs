@@ -39,14 +39,14 @@ public static class TBRBWorldBuilder
     // the switches need UdonSharp: Editor/TBRBWorldShow.cs adds them when it's there
     public class Built { public string dir; public Manifest man; public Transform root; public Camera main, film; public GameObject[] looks; public Pose? switches; public GameObject world; public List<Renderer> real = new List<Renderer>(); public List<Vector3> crew = new List<Vector3>(); }
     // what's different about each venue: where players arrive, where the switches go, and the picture the camera starts with
-    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams, turn = 180, face = -90, eyeYaw = 180; public bool smoky; public Vector3 switches; public Vector3? stage; }
+    public class Venue { public Vector3 spawn, eye; public float eyeTurn, beams, turn = 180, face = -90, eyeYaw = 180; public bool smoky; public Vector3 switches; public Vector3? stage, up; }                 // up: where the panel can be called to, with a button of its own just above
     public static Venue For(string venue)
     {
         if (venue == "shea") return new Venue { spawn = new Vector3(0, -1.55f, 24), eye = new Vector3(0, .1f, 28), eyeTurn = -4, switches = Defaults[2], beams = 2.65f };
         if (venue == "cavern") return new Venue { spawn = new Vector3(18.2f, 5.15f, 13.2f), eye = new Vector3(1.9f, .75f, 7.5f), eyeTurn = 2, switches = Defaults[6], face = 180, turn = 270, beams = .83f, smoky = true };
         if (venue == "abbeyroad01") return new Venue { spawn = new Vector3(-21.4f, 3.58f, -4.26f), eye = new Vector3(5.6f, 2.1f, -4.6f), eyeTurn = 4, switches = Defaults[10], face = 180, turn = 90, eyeYaw = -62 };
         if (venue == "rooftop") return new Venue { spawn = new Vector3(3.4f, .05f, -1.2f), eye = new Vector3(1.2f, 1.7f, 4.6f), eyeTurn = 3, switches = Defaults[3], face = 90 };
-        if (venue == "budokan") return new Venue { spawn = new Vector3(0, -4.3f, -6.9f), eye = new Vector3(0, -2.6f, -6.6f), eyeTurn = -9, switches = Defaults[11], face = 230, beams = .44f, stage = new Vector3(0, .05f, -21.4f) };
+        if (venue == "budokan") return new Venue { spawn = new Vector3(0, -4.3f, -6.9f), eye = new Vector3(0, -2.6f, -6.6f), eyeTurn = -9, switches = Defaults[11], face = 230, beams = .44f, stage = new Vector3(0, .05f, -21.4f), up = new Vector3(1.27f, 1.17f, -26.5f) };
         return new Venue { spawn = new Vector3(0, .05f, 8.2f), eye = new Vector3(0, 1.6f, 9.5f), eyeTurn = 3, switches = Defaults[0] };
     }
     public static Action<Built> After; static Built built; public static Func<bool> Ready;      // false while the switches' scripts are new here and still compiling
