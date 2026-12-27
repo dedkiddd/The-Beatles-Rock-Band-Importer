@@ -2,11 +2,17 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-27, the other Claude (branch `quest-avatars`): Game Shine, a third Quest version (the user's idea)
+- `TBRB > Quick Quest Version > Game Shine`: the game's shine maps go on a sheet of their own, as the mask of a matcap that holds only the shine. The world lights the rest through a ramp worked out from the PC shader's sums.
+- Eyes aren't shaded any more and lenses hardly darken (all three versions). They made his eyes much too dark.
+- `Mend` run and checked: the dark patches at the Pepper suit's hem and cuffs are gone.
+  Tested in Unity with John (5 outfits), measured against the PC one turned to the sun. In a world with no sun he'll look flatter, like the PC one does. Not tested: the headset, the other Beatles.
+
 ## 2026-12-27, the other Claude (branch `quest-avatars`): the PC one's look on the Matcap one
 - `TBRB > PC Look (Matcap)`: works out the scene's sun and sky the way `TBRB/Character` does, turns the PC one round if the sun is behind him (the user's tip), and bakes that. Every piece of clothing gets a matcap with its own shine, instead of one for all. More material slots (50 on John with 5 outfits), but he was Very Poor on Quest already.
 - What a matcap can't do: shadows he throws on himself, and shine that differs inside one texture (buttons, glossy spots).
   Tested in Unity with John: the difference from the PC picture went from 27-41 to 11-23 (of 255) over the five outfits.
-- Second round, compiled in Unity but not run yet: `Mend` turns the normals along where fewer triangles made dark patches (the Pepper suit's hem and sleeve), and things of one colour can have white shine (black shoes, navy trousers). Not tested either: the headset.
+- Second round (run later that day, see above): `Mend` turns the normals along where fewer triangles made dark patches (the Pepper suit's hem and sleeve), and things of one colour can have white shine (black shoes, navy trousers). Not tested either: the headset.
 
 ## 2026-12-27, the other Claude (branch `quest-avatars`): cloth without the guitars' shine
 - The Matcap version had one shine for all clothes and things, so a wool jacket got a varnished guitar's. Now it goes by the game's own numbers (shine x sharpness): satin, leather, guitars and headphones keep it, other cloth gets a matcap of its own with a tenth of the shine and softer shadows.
