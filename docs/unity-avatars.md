@@ -92,6 +92,8 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - The colours and directions of the lamps come from the venues' files. How each place's picture is graded was matched to faces in recorded gameplay. Rooftop, Field, Hillside, Good Morning and Walrus had no clean face to match, so those are close guesses.
 - The light stays on the same side of him as you walk round him. In the game's dreamscapes it does too.
 
+**Over 10 MB?** `TBRB > Shrink the Quest Avatar` packs one made before 30 December tighter. Newer ones already are. If it's still too big, leave out an outfit or pick the 2048 sheet.
+
 What Quest can't do: fur (one solid layer, as thick as the fur), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
 
 How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.

@@ -581,6 +581,44 @@ public class TBRBQuest : EditorWindow
         if (src.blendShapeCount == 0) Mend(me, src); me.RecalculateBounds(); me.Optimize(); return me;
     }
 
+    // ---------------------------------------------------------------- a smaller download
+    // Quest avatars have to stay under 10 MB. This packs what's in his folder tighter, in place: nothing on him changes that you'd see
+    [MenuItem("TBRB/Shrink the Quest Avatar")]
+    static void ShrinkOne()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return; Func<GameObject, string> home = g => { string f = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g); f = f == "" ? "" : Path.GetDirectoryName(f).Replace('\\', '/'); return f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/") ? f : ""; };
+        var pick = Selection.activeGameObject ? home(Selection.activeGameObject.transform.root.gameObject) : ""; var all = pick != "" ? new[] { pick } : UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects().Select(home).Where(f => f != "").Distinct().ToArray();
+        if (all.Length == 0) { Debug.LogWarning("[TBRB] There's no avatar in this scene that Quest Version made"); return; }
+        try { foreach (var f in all) Debug.Log("[TBRB] " + f + " is packed tighter now: " + Shrink(f)); } catch (Exception e) { Debug.LogException(e); } finally { EditorUtility.ClearProgressBar(); }
+    }
+
+    static string Shrink(string dir)
+    {
+        int meshes = 0, pictures = 0; var files = Directory.GetFiles(Path.GetFullPath(dir)).Select(f => dir + "/" + Path.GetFileName(f)).ToArray();
+        foreach (var f in files.Where(f => f.EndsWith(".asset")))
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Mesh>(f); if (!m || MeshUtility.GetMeshCompression(m) != ModelImporterMeshCompression.Off) continue; EditorUtility.DisplayProgressBar("Quest version", "Packing " + m.name, .5f); Round(m); MeshUtility.SetMeshCompression(m, ModelImporterMeshCompression.Low); EditorUtility.SetDirty(m); meshes++;
+        }
+        foreach (var f in files.Where(f => f.EndsWith(".png")))
+        {
+            bool cap = Regex.IsMatch(f, " matcap(, [^/]*)?\\.png$"), map = f.EndsWith("/Sheet shine.png"); if (!cap && !map) continue; var imp = AssetImporter.GetAtPath(f) as TextureImporter; if (!imp) continue; var a = imp.GetPlatformTextureSettings("Android");
+            if (cap ? a.maxTextureSize <= 128 : a.format == TextureImporterFormat.ASTC_8x8) continue; Android(imp, cap ? 128 : a.maxTextureSize, cap ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8); imp.SaveAndReimport(); pictures++;
+        }
+        AssetDatabase.SaveAssets(); return meshes + " meshes, " + pictures + " pictures";
+    }
+
+    // Lip sync and expressions move a corner by fractions of a hair. Rounded to 1/30 of a millimetre they pack to less than half
+    static void Round(Mesh m)
+    {
+        int n = m.blendShapeCount, nv = m.vertexCount; if (n == 0) return; var all = new List<(string, float, Vector3[], Vector3[])>();
+        Func<Vector3, float, Vector3> near = (v, k) => new Vector3(Mathf.Round(v.x * k) / k, Mathf.Round(v.y * k) / k, Mathf.Round(v.z * k) / k);
+        for (int b = 0; b < n; b++) for (int f = 0; f < m.GetBlendShapeFrameCount(b); f++)
+        {
+            var dv = new Vector3[nv]; var dn = new Vector3[nv]; m.GetBlendShapeFrameVertices(b, f, dv, dn, null); for (int i = 0; i < nv; i++) { dv[i] = near(dv[i], 32768); dn[i] = near(dn[i], 64); } all.Add((m.GetBlendShapeName(b), m.GetBlendShapeFrameWeight(b, f), dv, dn));
+        }
+        m.ClearBlendShapes(); foreach (var x in all) m.AddBlendShapeFrame(x.Item1, x.Item2, x.Item3, x.Item4.Any(v => v != Vector3.zero) ? x.Item4 : null, null);
+    }
+
     // ---------------------------------------------------------------- the whole thing
     public static GameObject Make(GameObject avatar, Options o, out string report)
     {
@@ -729,7 +767,7 @@ public class TBRBQuest : EditorWindow
         Picture(avatar, go, dir + "/PC and " + o.look + ".png");
         } finally { foreach (var x in suns) x.Key.color = x.Value; }
         log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside it");
-        AssetDatabase.SaveAssets(); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
+        Shrink(dir); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
         Undo.RegisterCreatedObjectUndo(go, "Quest version"); Selection.activeGameObject = go; report = log.ToString(); Debug.Log("[TBRB] " + report); return go;
     }
 

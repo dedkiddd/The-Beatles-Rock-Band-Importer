@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-30, the other Claude (branch `quest-avatars`): under 10 MB
+- John (6 outfits) came out at 10.51 MB, and VRChat refuses a Quest avatar over 10. `TBRB > Shrink the Quest Avatar` packs one that's already made, in place, so its upload ID and any changes stay. New ones get it by themselves (`Shrink`).
+- Meshes: mesh compression Low. Lip sync and expressions: rounded to 1/32768 m (`Round`). Matcaps: 128 px. The shine map: ASTC 8x8.
+- What the 10.51 was, unpacked: textures 9.0, meshes 8.5, animations 5.5 (3.6 of it `loops.fbx`, Play For Me), the rest 1.4. Unity writes this list in `Editor.log` after a build.
+- Worked out with LZMA here: about 1.5 MB off, so near 9. **Not tested**: a real build, a headset.
+
 ## 2026-12-30, the other Claude (branch `quest-avatars`): PC Colors, second round (shine on black, fur)
 - The owner held a black suit's satin collar next to the PC one: flat on Quest. The matcap multiplies, and black times anything is black. `Gloss` finds triangles that are dark (under .25) and shiny (over .17) and gives them a material of their own with an additive matcap, masked by the game's shine map: collars, ties, buttons, black shoes. One more material slot for each piece that has any. For Era Light too.
 - **Fur isn't left off any more.** Without it the Yellow Submarine jacket was missing on Quest, arms and all. `Skin_` keeps the innermost of the fur's layers, solid, pushed out by .6 of the fur's length.
