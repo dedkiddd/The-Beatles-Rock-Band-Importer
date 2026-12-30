@@ -67,7 +67,7 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 
 ## Quest
 PC stays the priority.
-- **PC Colors, White Light** (`TBRB > Quick Quest Version`, branch `quest-avatars`): **the look the owner asked for**: a 1:1 copy of the PC one without coloured lighting. Built and measured in Unity: on average 4 to 12 of 255 away from the PC one in the same light, the face 3. Next: a headset.
+- **PC Colors, White Light** (`TBRB > Quick Quest Version`, branch `quest-avatars`): **the look the owner asked for**: a 1:1 copy of the PC one without coloured lighting. Built and measured in Unity: on average 2 to 10 of 255 away from the PC one in the same light, the face 3. Next: a headset.
 - **Era Light** (`TBRB > Quest Version`, branch `quest-avatars`): Quest John lit the way the game lights him in each place, matched to recorded gameplay. Built and checked in Unity with John in Cavern, Pepper and Walrus outfits. Next: a headset. It took the place of the unfinished Painted look.
 - **Avatars** (`TBRB > Quest Version`, branch `quest-avatars`): a second, lighter avatar: Bright or Matcap (the two looks the owner asked for), or Game Shine (closest to PC), each its own avatar, everything on one texture sheet, and PhysBones cut to VRChat's limit. Made and checked in Unity with John (5 outfits). Next: upload it, look at it on a headset, then merge.
 - Too many triangles, meshes and material slots for any rank but Very Poor while he has several outfits. One outfit and one guitar is the way to a better one.

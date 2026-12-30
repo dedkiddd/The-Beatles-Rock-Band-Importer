@@ -2,6 +2,14 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-30, the other Claude (branch `quest-avatars`): PC Colors, second round (shine on black, fur)
+- The owner held a black suit's satin collar next to the PC one: flat on Quest. The matcap multiplies, and black times anything is black. `Gloss` finds triangles that are dark (under .25) and shiny (over .17) and gives them a material of their own with an additive matcap, masked by the game's shine map: collars, ties, buttons, black shoes. One more material slot for each piece that has any. For Era Light too.
+- **Fur isn't left off any more.** Without it the Yellow Submarine jacket was missing on Quest, arms and all. `Skin_` keeps the innermost of the fur's layers, solid, pushed out by .6 of the fur's length.
+- The grey that a matcap is worked out on goes by the strongest channel as well, or red counts as dark and loses its depth.
+- White light: .55 all round, .75 in front, nearly level. A matcap turns with the camera, so a lamp from above makes his legs dark from close by.
+- `Compared.png` is taken from 6 m instead of 1.5 m, for the same reason. Quick PC Colors keeps .85 of the clothes' triangles, so buttons stay round.
+- Measured in Unity on John (6 outfits), average difference out of 255: Cavern 4.7, Cavern 2 2.6, Pepper 8.9, Sullivan 1.9, Walrus 10.3, Yellow Submarine 6.1, face 3.6. **Not tested**: Play mode, upload and its size, a headset, another Beatle.
+
 ## 2026-12-30, the other Claude (branch `quest-avatars`): PC Colors, a copy of the PC one in white light
 - The owner didn't want the eras' coloured light on him: "copy the pc ver look 1:1", "no lighting maybe a dim white light". `Look.PC` is Era Light with one place, `White`: .58 all round and a .5 white lamp in front, no grade.
 - Cut-outs are cut out of the mesh now (`Snip`), for every look: strips with beads painted on them were solid pink ribbons on Quest. Up to 16,000 triangles more for a piece, which is only the Walrus coat on John.
