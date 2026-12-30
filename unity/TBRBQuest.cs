@@ -21,7 +21,7 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 
 public class TBRBQuest : EditorWindow
 {
-    public enum Look { Bright, Matcap, Shine, Era }
+    public enum Look { Bright, Matcap, Shine, Era, PC }
     public enum Lights { White, Stage }
     public class Options { public Look look = Look.Bright; public Lights lights = Lights.White; public float shadow = .2f, shine = 1, cloth = .1f, clothes = .6f, rest = .75f; public int sheet = 4096; public string era = ""; }
 
@@ -43,6 +43,7 @@ public class TBRBQuest : EditorWindow
     [MenuItem("TBRB/Quick Quest Version/Matcap")] static void QuickMatcap() { Quick(Look.Matcap); }
     [MenuItem("TBRB/Quick Quest Version/Game Shine")] static void QuickShine() { Quick(Look.Shine); }
     [MenuItem("TBRB/Quick Quest Version/Era Light")] static void QuickEra() { Quick(Look.Era); }
+    [MenuItem("TBRB/Quick Quest Version/PC Colors, White Light")] static void QuickPC() { Quick(Look.PC); }
     static void Quick(Look look)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -72,8 +73,8 @@ public class TBRBQuest : EditorWindow
     {
         EditorGUILayout.HelpBox("Makes a second, lighter one for Quest. The one you pick isn't changed.", MessageType.Info);
         avatar = (GameObject)EditorGUILayout.ObjectField("PC avatar", avatar, typeof(GameObject), true);
-        o.look = (Look)GUILayout.Toolbar((int)o.look, new[] { "Bright", "Matcap", "Game Shine", "Era Light" }, GUILayout.Height(26));
-        EditorGUILayout.LabelField(o.look == Look.Bright ? "VRChat's Toon Standard: bright and simple, in the world's light." : o.look == Look.Shine ? "Closest to the PC one: the world lights him, and the game's own shine maps say where he shines. Needs the scene's sun." : o.look == Look.Era ? "The lamps the game puts on him, painted on: warm from one side, cool from the other. The same whichever way the sun is." : "Closer to the game: its lights and shine are baked into matcaps.", EditorStyles.wordWrappedMiniLabel);
+        o.look = (Look)GUILayout.Toolbar((int)o.look, new[] { "Bright", "Matcap", "Game Shine", "Era Light", "PC Colors" }, GUILayout.Height(26));
+        EditorGUILayout.LabelField(o.look == Look.PC ? "The PC one's own colours and shine in a soft white light. No coloured lamps, and no light and dark side from the world's sun." : o.look == Look.Bright ? "VRChat's Toon Standard: bright and simple, in the world's light." : o.look == Look.Shine ? "Closest to the PC one: the world lights him, and the game's own shine maps say where he shines. Needs the scene's sun." : o.look == Look.Era ? "The lamps the game puts on him, painted on: warm from one side, cool from the other. The same whichever way the sun is." : "Closer to the game: its lights and shine are baked into matcaps.", EditorStyles.wordWrappedMiniLabel);
         if (o.look == Look.Matcap)
         {
             o.lights = (Lights)EditorGUILayout.EnumPopup(new GUIContent("Lights", "White, or the game's yellow and purple stage lights"), o.lights);
@@ -125,12 +126,14 @@ public class TBRBQuest : EditorWindow
         new Place("Good Morning", new Vector3(1.20f, 1.24f, 1.38f), new Vector3(.27f, .27f, .27f), new Vector3(.35f, .70f, .91f), new Vector3(-.65f, .39f, .65f), new Vector3(.78f, .64f, .20f), new Vector3(.43f, .44f, .79f), new Vector3(.06f, .20f, .23f), new Vector3(-.70f, .12f, -.70f)),
         new Place("Walrus", new Vector3(1.01f, 1.04f, 1.15f), new Vector3(.27f, .27f, .27f), new Vector3(.89f, .89f, .89f), new Vector3(-.95f, .15f, -.29f), new Vector3(.78f, .64f, .20f), new Vector3(.47f, .22f, .85f), new Vector3(.17f, .31f, .32f), new Vector3(-.73f, .22f, .64f)),
     };
+    // no lighting to speak of: his textures as they are, with a dim white lamp in front of him so he keeps his shape and his shine
+    static readonly Place White = new Place("White", Vector3.zero, Vector3.one * .58f, Vector3.one * .5f, new Vector3(0, .45f, .9f));
     public static string[] EraNames { get { return Eras.Select(e => e.name).ToArray(); } }
 
     // each outfit in the light of where he wore it. What isn't from a place of its own gets the studio's, where the game lets him wear all of them
     static Place Where(string outfit, string always)
     {
-        var e = Eras.FirstOrDefault(x => x.name == always); if (e != null) return e; string n = outfit.ToLowerInvariant();
+        if (always == White.name) return White; var e = Eras.FirstOrDefault(x => x.name == always); if (e != null) return e; string n = outfit.ToLowerInvariant();
         foreach (var k in new[] { "cavern", "sullivan", "shea", "budokan", "rooftop", "pepper", "walrus" }) if (n.Contains(k)) return Eras.First(x => x.name.ToLowerInvariant().Contains(k));
         return Eras[0];
     }
@@ -167,7 +170,7 @@ public class TBRBQuest : EditorWindow
     const float Deeper = 1.3f;
     static void Lamps(Material bake, Place e)
     {
-        string[] names = { "Key", "Fill", "Third" }; bake.SetFloat("_Ambient", 0); bake.SetVector("_AmbCol", e.around); bake.SetVector("_Print", new Vector4(e.print.x, e.print.y, e.print.z, Deeper));
+        string[] names = { "Key", "Fill", "Third" }; bake.SetFloat("_Ambient", 0); bake.SetVector("_AmbCol", e.around); bake.SetVector("_Print", new Vector4(e.print.x, e.print.y, e.print.z, e.print == Vector3.zero ? 0 : Deeper));
         for (int k = 0; k < 3; k++) { bool has = k * 2 < e.lamps.Length; bake.SetVector("_" + names[k] + "Col", has ? e.lamps[k * 2] : Vector3.zero); bake.SetVector("_" + names[k] + "Dir", has ? e.lamps[k * 2 + 1] : Vector3.forward); }
     }
 
@@ -176,6 +179,16 @@ public class TBRBQuest : EditorWindow
     {
         var s = i.spec; var s2 = i.spec2; if (i.kind == 0) { i.spec = Vector3.one * Lum(s); i.spec2 = Vector3.one * Lum(s2); }
         Set(bake, 0, i, Lights.White, 0, shine); i.spec = s; i.spec2 = s2; Lamps(bake, e); bake.SetVector("_Albedo", Vector4.one * Mathf.Clamp(Lum(i.albedo), .12f, 1)); Strongest(bake);
+    }
+
+    // The bright line along the edge of some suits. In a matcap it's thinner than a pixel, but Quest's shader can draw one
+    static void Edge(Material m, Info i, Place e)
+    {
+        var all = Vector3.zero; for (int k = 0; k < e.lamps.Length; k += 2) all += e.lamps[k]; Func<Vector3, Vector3> print = c => { if (e.print == Vector3.zero) return c; c = Vector3.Scale(c, e.print); return new Vector3(Mathf.Pow(c.x, Deeper), Mathf.Pow(c.y, Deeper), Mathf.Pow(c.z, Deeper)); };
+        var under = Vector3.Scale(i.albedo, e.around + all * .3f); var over = under + Vector3.Scale(Vector3.Scale(i.rim, i.rim) * .7f, all); under = print(under); over = print(over);
+        Func<float, float, float> add = (a, b) => Mathf.LinearToGammaSpace(Mathf.Clamp01(Mathf.GammaToLinearSpace(Mathf.Min(1, b)) - Mathf.GammaToLinearSpace(Mathf.Min(1, a))) * .8f);
+        Func<float, float> at = f => 1 - Mathf.Sqrt(1 - Mathf.Pow(f, 1 / Mathf.Max(i.rimPower, .5f))); float mid = at(.5f);
+        Key(m, "USE_RIMLIGHT", true); m.SetColor("_RimColor", new Color(add(under.x, over.x), add(under.y, over.y), add(under.z, over.z))); m.SetFloat("_RimIntensity", 1); m.SetFloat("_RimAlbedoTint", 0); m.SetFloat("_RimEnvironmental", 1); m.SetFloat("_RimRange", 1 - mid); m.SetFloat("_RimSharpness", mid - at(.05f));
     }
 
     // him in every place's light, a row each, to choose from. Only the pictures: nothing on him changes
@@ -199,7 +212,7 @@ public class TBRBQuest : EditorWindow
     // ---------------------------------------------------------------- what a material is, in the game's terms
     class Info
     {
-        public Material src; public int kind; public Texture gloss, cap; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, two, plain;
+        public Material src; public int kind; public Texture gloss, cap; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, two, plain, edge;
         public Texture main, bump, eye, cube;
         public Color tint = Color.white; public Vector3 spec, spec2, rim; public float power, rimPower = 4, rimAlways, eyeAmount, cubeAmount, bumpScale = 1; public Vector3 albedo = new Vector3(.5f, .5f, .5f);
         public Vector4 cubeAmbient = new Vector4(.357f, .357f, .357f, 1);
@@ -315,7 +328,7 @@ public class TBRBQuest : EditorWindow
         bake.SetFloat("_Mode", mode); bake.SetFloat("_Variation", i.kind); bake.SetFloat("_Ambient", amb);
         bake.SetVector("_AmbCol", Vector4.zero); bake.SetVector("_Print", Vector4.zero); bake.SetVector("_ThirdCol", Vector4.zero); bake.SetVector("_ThirdDir", Vector3.forward); bake.SetFloat("_Whole", 0); bake.SetFloat("_Gain", 1); bake.SetVector("_KeyDir", KeyDir); bake.SetVector("_FillDir", FillDir); bake.SetVector("_KeyCol", col(KeyCol)); bake.SetVector("_FillCol", col(FillCol));
         bake.SetVector("_Spec", i.spec * shine); bake.SetVector("_Spec2", i.spec2 * shine); bake.SetFloat("_Power", i.power);
-        bake.SetVector("_Rim", i.rim); bake.SetFloat("_RimPower", i.rimPower); bake.SetFloat("_RimAlways", i.rimAlways);
+        bake.SetVector("_Rim", i.edge ? Vector3.zero : i.rim); bake.SetFloat("_RimPower", i.rimPower); bake.SetFloat("_RimAlways", i.rimAlways);
         // skin and hair have one colour, so their highlights can keep the light's. Clothes come in all colours: only the brightness counts
         float grey = Mathf.Clamp(Lum(i.albedo), .2f, 1); Func<float, float> one = c => i.kind == 0 ? grey : Mathf.Clamp(c, .1f, 1);
         if (i.plain) one = c => Mathf.Clamp(c, .05f, 1);                                          // all one colour: then the shine can be white on it, as in the game
@@ -424,8 +437,41 @@ public class TBRBQuest : EditorWindow
     }
 
     // ---------------------------------------------------------------- meshes
-    class Part { public int[] tri; public Info i; public Vector2[] uv; public Cell cell; }          // uv: per triangle corner, moved into the first tile
+    class Part { public int[] tri; public Info i; public Vector2[] uv; public Cell cell; public Mix[] mix; public int[] card; }          // uv: per triangle corner, moved into the first tile
     class Shape { public Renderer r; public Mesh src, made; public List<Part> parts = new List<Part>(); public string[] sorts; public int before, after; }
+
+    struct Mix { public int a, b, c; public Vector3 w; }                  // a corner somewhere on a triangle that was there
+
+    // Quest has no see-through, so a string of beads painted on a strip shows the whole strip. This cuts the strip along the edge of the beads
+    const int Snips = 16000; const float Solid = .25f;                  // a low mark, or a thin cord breaks into dashes
+    static void Snip(Part p)
+    {
+        var f = p.i; if (!f.cut || f.see || f.kind != 0 || !f.main) return; int W = f.main.width, H = f.main.height;
+        var rt = RenderTexture.GetTemporary(W, H, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(f.main, rt); var t = Read(rt); RenderTexture.ReleaseTemporary(rt); var px = t.GetPixels32(); DestroyImmediate(t); if (!px.Any(c => c.a < 128)) return;
+        Func<int, int, float> get = (x, y) => px[(y % H + H) % H * W + (x % W + W) % W].a / 255f;
+        Func<Vector2, float> see = u => { float x = u.x * W - .5f, y = u.y * H - .5f; int a = Mathf.FloorToInt(x), b = Mathf.FloorToInt(y); x -= a; y -= b; return Mathf.Lerp(Mathf.Lerp(get(a, b), get(a + 1, b), x), Mathf.Lerp(get(a, b + 1), get(a + 1, b + 1), x), y); };
+        for (float small = 8; ; small *= 1.4f)
+        {
+            var tri = new List<int>(); var uv = new List<Vector2>(); var mix = new List<Mix>(); var card = new List<int>(); bool any = false;
+            for (int k = 0; k < p.tri.Length; k += 3)
+            {
+                Vector2 u0 = p.uv[k], u1 = p.uv[k + 1], u2 = p.uv[k + 2]; Func<Vector3, Vector2> at = w => u0 * w.x + u1 * w.y + u2 * w.z; int number = k;
+                Action<Vector3, Vector3, Vector3> put = (a, b, c) => { foreach (var w in new[] { a, b, c }) { tri.Add(p.tri[number]); uv.Add(at(w)); mix.Add(new Mix { a = p.tri[number], b = p.tri[number + 1], c = p.tri[number + 2], w = w }); card.Add(number); } };
+                var todo = new Stack<Vector3[]>(); todo.Push(new[] { Vector3.right, Vector3.up, Vector3.forward });
+                while (todo.Count > 0)
+                {
+                    var q = todo.Pop(); var len = new float[3]; for (int e = 0; e < 3; e++) len[e] = Vector2.Scale(at(q[(e + 1) % 3]) - at(q[e]), new Vector2(W, H)).magnitude; float most = Mathf.Max(len[0], Mathf.Max(len[1], len[2])); int far = Array.IndexOf(len, most), n = Mathf.Clamp(Mathf.CeilToInt(most), 2, 48); float lo = 1, hi = 0;
+                    for (int x = 0; x <= n; x++) for (int y = 0; x + y <= n; y++) { float a = see(at((q[0] * (n - x - y) + q[1] * x + q[2] * y) / n)); lo = Mathf.Min(lo, a); hi = Mathf.Max(hi, a); }
+                    if (lo >= Solid) { put(q[0], q[1], q[2]); continue; } any = true; if (hi < Solid) continue;
+                    if (most > small) { Vector3 a = q[far], b = q[(far + 1) % 3], c = q[(far + 2) % 3], h = (a + b) / 2; todo.Push(new[] { a, h, c }); todo.Push(new[] { h, b, c }); continue; }
+                    var poly = new List<Vector3>(); for (int e = 0; e < 3; e++) { Vector3 a = q[e], b = q[(e + 1) % 3]; float x = see(at(a)), y = see(at(b)); if (x >= Solid) poly.Add(a); if (x >= Solid != y >= Solid) poly.Add(Vector3.Lerp(a, b, (Solid - x) / (y - x))); }
+                    for (int e = 1; e + 1 < poly.Count; e++) put(poly[0], poly[e], poly[e + 1]);
+                }
+            }
+            if (!any) return; if (tri.Count / 3 - p.tri.Length / 3 > Snips) continue;
+            p.tri = tri.ToArray(); p.uv = uv.ToArray(); p.mix = mix.ToArray(); p.card = card.ToArray(); return;
+        }
+    }
 
     static Mesh MeshOf(Renderer r) { var s = r as SkinnedMeshRenderer; if (s) return s.sharedMesh; var f = r.GetComponent<MeshFilter>(); return f ? f.sharedMesh : null; }
 
@@ -441,7 +487,7 @@ public class TBRBQuest : EditorWindow
         int[] wb = null; float[] ww = null;
         if (bw.Length == v.Length) { wb = new int[v.Length * 4]; ww = new float[v.Length * 4]; for (int i = 0; i < v.Length; i++) { var b = bw[i]; int q = i * 4; wb[q] = b.boneIndex0; wb[q + 1] = b.boneIndex1; wb[q + 2] = b.boneIndex2; wb[q + 3] = b.boneIndex3; ww[q] = b.weight0; ww[q + 1] = b.weight1; ww[q + 2] = b.weight2; ww[q + 3] = b.weight3; } }
         var low = TBRBLowPoly.Run(P, N, U, wb, ww, tris.ToArray(), keep, target);
-        for (int i = 0; i < low.Length; i++) { if (low[i].Length == 0) continue; s.parts.Add(new Part { tri = low[i], i = who[i], uv = Tile(low[i], uv, who[i]) }); s.after += low[i].Length / 3; }
+        for (int i = 0; i < low.Length; i++) { if (low[i].Length == 0) continue; var part = new Part { tri = low[i], i = who[i], uv = Tile(low[i], uv, who[i]) }; Snip(part); s.parts.Add(part); s.after += part.tri.Length / 3; }
     }
 
     // pieces that sit in another tile of a repeating texture move to the first one. It's the same picture there
@@ -454,22 +500,30 @@ public class TBRBQuest : EditorWindow
         return tri.Select(x => { var l = lo[top(x)]; return Vector2.Scale(uv[x], sc) + of - new Vector2(Mathf.Floor(l.x + .002f), Mathf.Floor(l.y + .002f)); }).ToArray();
     }
 
+    static BoneWeight Blend(BoneWeight[] all, Mix m)
+    {
+        var sum = new Dictionary<int, float>(); Action<int, float> add = (b, w) => { if (w <= 0) return; float x; sum.TryGetValue(b, out x); sum[b] = x + w; };
+        for (int k = 0; k < 3; k++) { var x = all[k == 0 ? m.a : k == 1 ? m.b : m.c]; float w = m.w[k]; add(x.boneIndex0, x.weight0 * w); add(x.boneIndex1, x.weight1 * w); add(x.boneIndex2, x.weight2 * w); add(x.boneIndex3, x.weight3 * w); }
+        var top = sum.OrderByDescending(x => x.Value).Take(4).ToArray(); if (top.Length == 0) return all[m.a]; float t = top.Sum(x => x.Value); var r = new BoneWeight { boneIndex0 = top[0].Key, weight0 = top[0].Value / t };
+        if (top.Length > 1) { r.boneIndex1 = top[1].Key; r.weight1 = top[1].Value / t; } if (top.Length > 2) { r.boneIndex2 = top[2].Key; r.weight2 = top[2].Value / t; } if (top.Length > 3) { r.boneIndex3 = top[3].Key; r.weight3 = top[3].Value / t; } return r;
+    }
+
     static Mesh Build(Shape s, Sheet solid, Sheet clear)
     {
-        var src = s.src; var old = new List<int>(); var uv = new List<Vector2>(); var at = new Dictionary<(int, int, int), int>(); s.sorts = s.parts.Select(p => p.i.sort).Distinct().ToArray(); var tris = s.sorts.Select(x => new List<int>()).ToArray();
+        var src = s.src; var old = new List<Mix>(); var uv = new List<Vector2>(); var at = new Dictionary<(int, int, int), int>(); s.sorts = s.parts.Select(p => p.i.sort).Distinct().ToArray(); var tris = s.sorts.Select(x => new List<int>()).ToArray();
         foreach (var p in s.parts)
         {
             var c = p.cell; var sheet = p.i.see ? clear : solid; var t = tris[Array.IndexOf(s.sorts, p.i.sort)];
             for (int k = 0; k < p.tri.Length; k++)
             {
                 var a = c.Flat ? Vector2.one * .5f : new Vector2((p.uv[k].x - c.lo.x) / Mathf.Max(1e-6f, c.hi.x - c.lo.x), (p.uv[k].y - c.lo.y) / Mathf.Max(1e-6f, c.hi.y - c.lo.y)); a = new Vector2((c.x + a.x * c.w) / sheet.w, (c.y + a.y * c.h) / sheet.h);
-                var key = (p.tri[k], Mathf.RoundToInt(a.x * 65536), Mathf.RoundToInt(a.y * 65536)); int id; if (!at.TryGetValue(key, out id)) { at[key] = id = old.Count; old.Add(p.tri[k]); uv.Add(a); } t.Add(id);
+                var key = (p.mix == null ? p.tri[k] : -1 - p.card[k] - s.parts.IndexOf(p) * 10000000, Mathf.RoundToInt(a.x * 65536), Mathf.RoundToInt(a.y * 65536)); int id; if (!at.TryGetValue(key, out id)) { at[key] = id = old.Count; old.Add(p.mix == null ? new Mix { a = p.tri[k], b = p.tri[k], c = p.tri[k], w = Vector3.right } : p.mix[k]); uv.Add(a); } t.Add(id);
             }
         }
-        Func<Vector3[], Vector3[]> pick = a => old.Select(i => a[i]).ToArray(); int nv = src.vertexCount;
+        Func<Vector3[], Vector3[]> pick = a => old.Select(i => i.w.x == 1 ? a[i.a] : a[i.a] * i.w.x + a[i.b] * i.w.y + a[i.c] * i.w.z).ToArray(); int nv = src.vertexCount;
         var me = new Mesh { name = src.name, indexFormat = old.Count > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-        me.vertices = pick(src.vertices); if (src.normals.Length == nv) me.normals = pick(src.normals); var tg = src.tangents; if (tg.Length == nv) me.tangents = old.Select(i => tg[i]).ToArray(); me.uv = uv.ToArray();
-        var bw = src.boneWeights; if (bw.Length == nv) { me.boneWeights = old.Select(i => bw[i]).ToArray(); me.bindposes = src.bindposes; }
+        me.vertices = pick(src.vertices); if (src.normals.Length == nv) me.normals = pick(src.normals).Select(x => x.normalized).ToArray(); var tg = src.tangents; if (tg.Length == nv) me.tangents = old.Select(i => { if (i.w.x == 1) return tg[i.a]; var x = ((Vector3)tg[i.a] * i.w.x + (Vector3)tg[i.b] * i.w.y + (Vector3)tg[i.c] * i.w.z).normalized; return new Vector4(x.x, x.y, x.z, tg[i.a].w); }).ToArray(); me.uv = uv.ToArray();
+        var bw = src.boneWeights; if (bw.Length == nv) { me.boneWeights = old.Select(i => i.w.x == 1 ? bw[i.a] : Blend(bw, i)).ToArray(); me.bindposes = src.bindposes; }
         me.subMeshCount = tris.Length; for (int i = 0; i < tris.Length; i++) me.SetTriangles(tris[i], i);
         var dv = new Vector3[nv]; var dn = new Vector3[nv]; var dt = new Vector3[nv];
         for (int b = 0; b < src.blendShapeCount; b++)
@@ -493,14 +547,15 @@ public class TBRBQuest : EditorWindow
         var rs = avatar.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray();
         var infos = rs.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToDictionary(m => m, Look_); if (infos.Count == 0) throw new Exception("There's nothing to change on " + avatar.name);
         if (o.look == Look.Bright) foreach (var i in infos.Values) if (i.sort == "Cloth" || i.sort == "Shiny things") i.sort = "Clothes";      // no shine baked in, so one material does for both
+        bool lamps = o.look == Look.Era || o.look == Look.PC; string light = o.look == Look.PC ? White.name : o.era;
         // whose light: his clothes have their own place's, and the rest of him that of what he has on now
-        var own = new Dictionary<string, Place>(); always = o.era; var wears = rs.Where(r => r.name.StartsWith("Outfit_")).ToArray(); var first = wears.FirstOrDefault(r => r.gameObject.activeSelf) ?? wears.FirstOrDefault(); var era = Where(first ? first.name : "", o.era); var places = wears.Select(r => Where(r.name, o.era)).Concat(new[] { era }).Distinct().ToArray();
+        var own = new Dictionary<string, Place>(); always = light; var wears = rs.Where(r => r.name.StartsWith("Outfit_")).ToArray(); var first = wears.FirstOrDefault(r => r.gameObject.activeSelf) ?? wears.FirstOrDefault(); var era = Where(first ? first.name : "", light); var places = wears.Select(r => Where(r.name, light)).Concat(new[] { era }).Distinct().ToArray();
         Func<Info, Place> at_ = i => { Place e; return own.TryGetValue(i.sort, out e) ? e : era; }; Lit.Clear(); SortOf.Clear(); dressed = null;
-        if (o.look == Look.Shine || o.look == Look.Era)
+        if (o.look == Look.Shine || lamps)
         {
             // every piece of clothing shines its own way, so each is a material. Guitars and the rest share one
-            foreach (var r in rs) foreach (var m in r.sharedMaterials) { Info i; if (m && infos.TryGetValue(m, out i) && !i.see && !i.fur && (i.sort == "Cloth" || i.sort == "Shiny things")) { bool worn = r.name.StartsWith("Outfit_"); i.sort = worn ? Clean(m.name) : "Things"; if (worn) { Plain(i); if (!own.ContainsKey(i.sort)) own[i.sort] = Where(r.name, o.era); } } }
-            foreach (var g in infos.Values.Where(i => !i.see && !i.fur && !i.Mirror).GroupBy(i => i.sort)) { float top = Mathf.Max(.02f, g.Max(i => Top(i))); foreach (var i in g) { i.glossTop = top; if (o.look == Look.Era) i.cap = Texture2D.whiteTexture; } }
+            foreach (var r in rs) foreach (var m in r.sharedMaterials) { Info i; if (m && infos.TryGetValue(m, out i) && !i.see && !i.fur && (i.sort == "Cloth" || i.sort == "Shiny things")) { bool worn = r.name.StartsWith("Outfit_"); i.sort = worn ? Clean(m.name) : "Things"; if (worn) { Plain(i); i.edge = i.kind == 0 && i.rimAlways > .5f && Lum(Vector3.Scale(i.rim, i.rim)) > .06f; if (!own.ContainsKey(i.sort)) own[i.sort] = Where(r.name, light); } } }
+            foreach (var g in infos.Values.Where(i => !i.see && !i.fur && !i.Mirror).GroupBy(i => i.sort)) { float top = Mathf.Max(.02f, g.Max(i => Top(i))); foreach (var i in g) { i.glossTop = top; if (lamps) i.cap = Texture2D.whiteTexture; } }
         }
         var shapes = new List<Shape>();
         for (int k = 0; k < rs.Length; k++) { EditorUtility.DisplayProgressBar("Quest version", "Fewer triangles: " + rs[k].name, (float)k / rs.Length); var s = new Shape { r = rs[k], src = MeshOf(rs[k]) }; Lower(s, infos, o); shapes.Add(s); }
@@ -513,7 +568,7 @@ public class TBRBQuest : EditorWindow
         }
 
         // the one this made of him before is replaced, but it stays if you've changed one of its materials
-        string name = avatar.name + " (Quest " + o.look + ")"; Vector3 spot = avatar.transform.position + Vector3.right * (o.look == Look.Bright ? 1.6f : o.look == Look.Matcap ? 3.2f : o.look == Look.Shine ? 4.8f : 6.4f); string id = "", stays = "";
+        string name = avatar.name + " (Quest " + o.look + ")"; Vector3 spot = avatar.transform.position + Vector3.right * (o.look == Look.Bright ? 1.6f : o.look == Look.Matcap ? 3.2f : o.look == Look.Shine ? 4.8f : o.look == Look.Era ? 6.4f : 8); string id = "", stays = "";
         foreach (var g in avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().Where(g => g.name == name).ToArray() : new GameObject[0])
         {
             string pf = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g), f = pf == "" ? "" : Path.GetDirectoryName(pf).Replace('\\', '/'); if (!f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/")) continue;
@@ -526,7 +581,7 @@ public class TBRBQuest : EditorWindow
 
         string dir = AssetDatabase.GenerateUniqueAssetPath(Folder(TBRBAvatarBuilder.Home + "/Quest") + "/" + Clean(avatar.name + " " + o.look)); dir = Folder(dir); var bake = new Material(bakeShader); bake.SetVector("_Rect", new Vector4(0, 0, 1, 1));
         var caps_ = new Dictionary<string, Texture2D>(); var capOf = new Dictionary<string, Info>(); var gains = new Dictionary<string, float>();
-        if (o.look == Look.Era) foreach (var g in shapes.SelectMany(s => s.parts).Select(p => p.i).Distinct().Where(i => i.cap).GroupBy(i => i.sort).ToArray())
+        if (lamps) foreach (var g in shapes.SelectMany(s => s.parts).Select(p => p.i).Distinct().Where(i => i.cap).GroupBy(i => i.sort).ToArray())
         {
             var i = g.Count() == 1 ? g.First() : Shared(g.ToArray(), g.Key); Cap(bake, i, at_(i.sort == null ? new Info { sort = g.Key } : i), o.shine); capOf[g.Key] = i; gains[g.Key] = bake.GetFloat("_Gain"); var t = Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256); caps_[g.Key] = t; foreach (var x in g) x.cap = t;
         }
@@ -559,16 +614,17 @@ public class TBRBQuest : EditorWindow
                     if (all.Length == 1) i = all[0]; float l = Mathf.Max(Lum(i.spec), .001f), top = all[0].glossTop; var was = i.spec; i.spec = i.spec / l * top; i.spec2 = i.spec2 / l * top; Set(bake, 7, i, Lights.White, 0, o.shine); SceneLight(bake, avatar); i.spec = was;
                     n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " shine.png", 256, 256)); caps++; n.SetInt("_MatcapType", 0); n.SetFloat("_MatcapStrength", 1); n.SetTexture("_MatcapMask", solid.shine); n.SetFloat("_MatcapMaskChannel", 0); Key(n, "USE_MATCAP", true);
                 }
-                if (o.look == Look.Era && !mirror)
+                if (lamps && !mirror)
                 {
                     // nearly white from dark to lit: the light is in the matcap, so it doesn't matter where the sun is
                     if (!pale) { var t = new Texture2D(256, 4, TextureFormat.RGBA32, false); for (int x = 0; x < 256; x++) for (int y = 0; y < 4; y++) { float v = Mathf.Lerp(.906f, 1, x / 255f); t.SetPixel(x, y, new Color(v, v, v)); } t.Apply(); pale = Keep(t, dir + "/Soft ramp.png", 256, false, false, TextureWrapMode.Clamp); }
                     { float v = Mathf.LinearToGammaSpace(Room); n.SetColor("_Color", new Color(v, v, v)); } n.SetTexture("_Ramp", pale); n.SetFloat("_ShadowBoost", 0); n.SetFloat("_MinBrightness", .02f); n.SetTexture("_Matcap", caps_[g.Key]); n.SetInt("_MatcapType", 1); n.SetFloat("_MatcapStrength", 1); n.SetTexture("_MatcapMask", solid.shine); n.SetFloat("_MatcapMaskChannel", 0); Key(n, "USE_MATCAP", true); caps++;
+                    if (all.Length == 1 && all[0].edge) Edge(n, all[0], at_(all[0]));
                 }
                 if (mirror) { Set(bake, 1, i, Lights.White, 0, o.shine); n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " reflection.png", 256, 256)); caps++; n.SetInt("_MatcapType", 0); n.SetFloat("_MatcapStrength", 1); }
             }
             AssetDatabase.CreateAsset(n, dir + "/" + g.Key + ".mat"); mats[g.Key] = n;
-            if (o.look == Look.Era && capOf.ContainsKey(g.Key) && !own.ContainsKey(g.Key) && places.Length > 1) foreach (var e in places)
+            if (lamps && capOf.ContainsKey(g.Key) && !own.ContainsKey(g.Key) && places.Length > 1) foreach (var e in places)
             {
                 var v = n; if (e != era)
                 {
@@ -604,18 +660,19 @@ public class TBRBQuest : EditorWindow
         if (Lit.Count > 0) { int n = Switches(go, dir); log.AppendLine("\nHis face, hands, hair and things change light with " + n + " outfits"); }
         dressed = go;
 #endif
-        Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Cut-outs don't exist on Quest, so these show solid. Look at beads and lace");
+        Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Quest has no see-through edges, so these are cut out of the mesh instead. Look at beads and lace");
         if (stays != "") log.AppendLine("\nThe one from before is still there, because you changed its materials: " + stays);
         Note(log, infos.Values, i => i.fur, "Fur can't work on Quest, so it's left off");
         // Unity's own sun is yellow, and most worlds' light isn't: the pictures of this one are taken in white light
-        var suns = o.look == Look.Era ? FindObjectsOfType<Light>().Where(x => x.type == LightType.Directional).ToDictionary(x => x, x => x.color) : new Dictionary<Light, Color>(); foreach (var x in suns.Keys) x.color = Color.white;
+        var suns = lamps ? FindObjectsOfType<Light>().Where(x => x.type == LightType.Directional).ToDictionary(x => x, x => x.color) : new Dictionary<Light, Color>(); foreach (var x in suns.Keys) x.color = Color.white;
         try {
-        if (o.look == Look.Shine || o.look == Look.Era)
+        if (o.look == Look.PC) { Rows(dir + "/Compared.png", InWhite(avatar, false), Outfits(go, false)); Rows(dir + "/Compared, face.png", InWhite(avatar, true), Outfits(go, false, null, null, true)); }
+        else if (o.look == Look.Shine || lamps)
         {
-            var lit = new Material(Shader.Find("Hidden/TBRB/QuestBake")); bool turn = SceneLight(lit, avatar); DestroyImmediate(lit); var old = avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().FirstOrDefault(g => g.name == avatar.name + (o.look == Look.Era ? " (Quest Shine)" : " (Quest Matcap)")) : null;
+            var lit = new Material(Shader.Find("Hidden/TBRB/QuestBake")); bool turn = SceneLight(lit, avatar); DestroyImmediate(lit); var old = avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().FirstOrDefault(g => g.name == avatar.name + (lamps ? " (Quest Shine)" : " (Quest Matcap)")) : null;
             Rows(dir + "/Compared.png", Outfits(avatar, turn), old ? Outfits(old, turn) : Outfits(go, !turn), Outfits(go, turn)); Rows(dir + "/Compared, face.png", Outfits(avatar, turn, null, null, true), old ? Outfits(old, turn, null, null, true) : Outfits(go, !turn, null, null, true), Outfits(go, turn, null, null, true));
         }
-        if (o.look == Look.Era) { EditorUtility.DisplayProgressBar("Quest version", "Every era's light", .9f); Sheet_(go, bake, capOf, gains, o.shine, dir + "/Eras"); log.AppendLine("\nLight: " + string.Join(", ", wears.Select(r => r.name.Replace("Outfit_", "") + " = " + Where(r.name, o.era).name)) + ". Eras.png has him in all of them, from the top: " + string.Join(", ", EraNames)); }
+        if (o.look == Look.Era) { EditorUtility.DisplayProgressBar("Quest version", "Every era's light", .9f); Sheet_(go, bake, capOf, gains, o.shine, dir + "/Eras"); log.AppendLine("\nLight: " + string.Join(", ", wears.Select(r => r.name.Replace("Outfit_", "") + " = " + Where(r.name, light).name)) + ". Eras.png has him in all of them, from the top: " + string.Join(", ", EraNames)); }
         DestroyImmediate(bake);
         Picture(avatar, go, dir + "/PC and " + o.look + ".png");
         } finally { foreach (var x in suns) x.Key.color = x.Value; }
@@ -848,6 +905,20 @@ public class TBRBQuest : EditorWindow
     {
         int W = rows[0].width, H = rows[0].height, n = rows.Length; var all = new Texture2D(W, H * n, TextureFormat.RGB24, false); for (int i = 0; i < n; i++) { all.SetPixels32(0, (n - 1 - i) * H, W, H, rows[i].GetPixels32()); DestroyImmediate(rows[i]); }
         all.Apply(); File.WriteAllBytes(Path.GetFullPath(path), all.EncodeToPNG()); DestroyImmediate(all); AssetDatabase.ImportAsset(path);
+    }
+
+    // the PC one in the same white light as White, so the two can be held side by side
+    static Texture2D InWhite(GameObject pc, bool face)
+    {
+        var mode = RenderSettings.ambientMode; var probe = RenderSettings.ambientProbe; var sun = RenderSettings.sun ? RenderSettings.sun : FindObjectsOfType<Light>().FirstOrDefault(l => l.type == LightType.Directional && l.enabled); if (!sun) return Outfits(pc, false, null, null, face);
+        var turn = sun.transform.rotation; var colour = sun.color; float bright = sun.intensity; var shadows = sun.shadows; var kelvin = sun.useColorTemperature;
+        try
+        {
+            var sh = new UnityEngine.Rendering.SphericalHarmonicsL2(); sh.AddAmbientLight(Color.white * Mathf.GammaToLinearSpace(White.around.x)); RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Custom; RenderSettings.ambientProbe = sh;
+            var from = White.lamps[1].normalized; sun.transform.rotation = Quaternion.LookRotation(-(pc.transform.forward * from.z + Vector3.up * from.y)); sun.useColorTemperature = false; sun.color = Color.white; sun.shadows = LightShadows.None; float v = Mathf.GammaToLinearSpace(White.lamps[0].x); sun.intensity = UnityEngine.Rendering.GraphicsSettings.lightsUseLinearIntensity ? v : White.lamps[0].x;
+            return Outfits(pc, false, null, null, face);
+        }
+        finally { sun.transform.rotation = turn; sun.color = colour; sun.intensity = bright; sun.shadows = shadows; sun.useColorTemperature = kelvin; RenderSettings.ambientMode = mode; RenderSettings.ambientProbe = probe; }
     }
 
     // everything he can wear, side by side. The PC one is turned round, because a scene's sun usually comes from behind him

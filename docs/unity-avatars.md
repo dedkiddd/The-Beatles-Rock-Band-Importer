@@ -72,7 +72,7 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 1. Copy the files from [`unity/`](../unity) into the project, with `TBRBQuestBake.shader`, `TBRBQuestBake.cginc` and `TBRBCore.cginc` in one folder. It needs VRChat SDK 3.8.1 or newer.
 2. Make a small version of him first (few outfits, few instruments) and drag him into the window.
-3. Pick **Era Light** (looks most like the game), **Bright**, **Matcap** or **Game Shine** and press the button. It appears next to him, and its folder has a picture of the PC one beside it. `TBRB > Quick Quest Version` does the same without the window.
+3. Pick **PC Colors** (closest to the PC one, in plain white light), **Era Light** (the game's own coloured light), **Bright**, **Matcap** or **Game Shine** and press the button. It appears next to him, and its folder has a picture of the PC one beside it. `TBRB > Quick Quest Version` does the same without the window.
 4. Upload the PC one. Then press **Give it the PC one's upload ID**, switch Unity to Android and upload the Quest one. Now they're one avatar in VRChat. Only one of the two can go with a PC avatar: the last one uploaded.
 
 - **Bright:** VRChat's Toon Standard with soft shadows, in the world's light.
@@ -84,13 +84,15 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - **PhysBones:** VRChat takes off all of them over 8, or over 64 bones. The guitar and the longest hair keep theirs.
 - Press it again to remake it. The old one is replaced unless you changed one of its materials.
 
+**PC Colors** is the PC one's own colours, shine and bright suit edges in a dim white light. No coloured lamps, and the world's sun doesn't give him a light and a dark side. How bright the world is still counts. `Compared.png` in his folder has the PC one in the same white light above him.
+
 **Era Light** puts the game's own light on him:
 - Each outfit gets the lamps of where he wore it: Cavern, Ed Sullivan, Shea, Budokan, the rooftop, Sgt. Pepper and Walrus. Outfits without a place of their own get Studio Two's. His face, hands, hair and guitars switch along when he changes clothes.
 - **Light of** in the window gives everything one place's light instead. There's also Field, Hillside and Good Morning. `Eras.png` in his folder shows him in all eleven.
 - The colours and directions of the lamps come from the venues' files. How each place's picture is graded was matched to faces in recorded gameplay. Rooftop, Field, Hillside, Good Morning and Walrus had no clean face to match, so those are close guesses.
 - The light stays on the same side of him as you walk round him. In the game's dreamscapes it does too.
 
-What Quest can't do: fur (left off), cut-out edges (they show solid, in the colour next to the edge), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
+What Quest can't do: fur (left off), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
 
 How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
 

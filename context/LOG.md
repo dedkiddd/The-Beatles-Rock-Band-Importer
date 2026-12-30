@@ -2,6 +2,14 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-30, the other Claude (branch `quest-avatars`): PC Colors, a copy of the PC one in white light
+- The owner didn't want the eras' coloured light on him: "copy the pc ver look 1:1", "no lighting maybe a dim white light". `Look.PC` is Era Light with one place, `White`: .58 all round and a .5 white lamp in front, no grade.
+- Cut-outs are cut out of the mesh now (`Snip`), for every look: strips with beads painted on them were solid pink ribbons on Quest. Up to 16,000 triangles more for a piece, which is only the Walrus coat on John.
+- The bright line along the edge of some suits (Pepper's yellow one) is Toon Standard's rim light (`Edge`), because in a matcap it's thinner than a pixel.
+- To compare, `InWhite` puts the PC one in the same white light for the picture and sets the scene's sun and ambient back after.
+- Measured in Unity on John, whole body, average difference out of 255: Cavern 6.6, Cavern 2 3.6, Pepper 11.7, Pepper 3 4.6, Walrus 10.7, face 3.4. It was 13 to 37 before, against the PC one in the scene's own sun. **Not tested**: Play mode, upload, a headset, another Beatle.
+- If Unity is the window you're working in, a refresh from outside is refused, and a build then runs the old code.
+
 ## 2026-12-30, the other Claude (branch `quest-avatars`): Era Light, the Quest avatar in the game's own light
 - The owner's idea: look at gameplay of each era and match it. `TBRB > Quick Quest Version > Era Light` replaces Painted, and is built the same way: a nearly white ramp and a multiply matcap per piece of clothing, with the light in the matcap.
 - `Eras` in `TBRBQuest.cs`: John's lamps in eleven places, read from each venue's `john.env` (ambient from the environ it borrows from). In the dreamscapes the lamps hang on `world.cam`, so their directions are taken inside the camera, and a matcap copies them exactly. Pepperland uses frame 0 of `char_lights.anim`. The others' directions differ a little from John's: not done.
