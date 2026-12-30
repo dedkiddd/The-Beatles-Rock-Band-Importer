@@ -2,6 +2,15 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-30, the other Claude (branch `quest-avatars`): Swap Arms
+- Asked for by the owner: a toggle in the outfits for his short and long arms. `unity/TBRBArms.cs`. The arms left the "Wear ..." clips and have an FX layer of their own, "Arms", with one transition per outfit and switch position, so nothing overlaps. One synced bool, `TBRB/SwapArms`, 1 bit.
+- `TBRB > Add Swap Arms` adds it to the Beatles already in the scene, in place. Doing it twice changes nothing. New ones from the Beatle Maker have it, so trimming keeps both pairs of arms now.
+- **Found on the way: the Cavern vest had no forearms.** Its sleeves are rolled up, and the exporter gives every outfit before 1967 the short arms. Now an outfit whose sleeves stop before the short arms start gets the long ones (`Bare` in Unity, `bare_arms` in the add-on, both for new exports and for ones already made).
+- Blender add-on 2.7.0: a song's band brings both pairs, and the TBRB tab has a button per Beatle. The pair he isn't wearing sits in a hidden collection inside his, because camera shots key `hide_viewport` on every object.
+- Long sleeves cover the difference: on John's other five outfits both pairs look the same, apart from a sliver at Pepper's cuff. The switch shows on the Cavern vest, where the short ones are hands on their own.
+- Tested: Blender 5.1 with John in Cavern and Cavern 2, both ways. In Unity on the owner's John (6 outfits), PC and Quest: all six outfits, both switch positions, read back from the saved controllers. **Not tested**: Play mode, upload, a headset, a new one from the Beatle Maker, a new "Get everything" export, the other three.
+- John (6 outfits) for Quest came out at 8.8 MB in a real build after the packing below.
+
 ## 2026-12-30, the other Claude (branch `quest-avatars`): under 10 MB
 - John (6 outfits) came out at 10.51 MB, and VRChat refuses a Quest avatar over 10. `TBRB > Shrink the Quest Avatar` packs one that's already made, in place, so its upload ID and any changes stay. New ones get it by themselves (`Shrink`).
 - Meshes: mesh compression Low. Lip sync and expressions: rounded to 1/32768 m (`Round`). Matcaps: 128 px. The shine map: ASTC 8x8.

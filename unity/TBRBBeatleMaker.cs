@@ -243,9 +243,10 @@ public static partial class TBRBAvatarBuilder
         // value 0 is what he wears to begin with (and what a menu toggle falls back to): the Ed Sullivan suit if it's there
         int first = First(suits); var value = Values(suits);
         Param(r.fx, Out, it); Synced(r, Out, VRCExpressionParameters.ValueType.Int, 0, true);
-        Paged(r, SubMenu(r, r.menu, "Clothes"), suits.Select((s, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, s.label, Out, value[i]))).ToList());
+        bool two = r.b.ContainsKey(Short) && r.b.ContainsKey(Long); var list = suits.Select((s, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, s.label, Out, value[i]))).ToList(); if (two) { list.Insert(0, m => Toggle(m, "Swap Arms", Swap)); Synced(r, Swap, VRCExpressionParameters.ValueType.Bool, 0, true); }
+        Paged(r, SubMenu(r, r.menu, "Clothes"), list);
 
-        var all = suits.SelectMany(s => s.pieces).Distinct().ToArray();
+        var all = suits.SelectMany(s => s.pieces).Distinct().Where(p => !two || p != Short && p != Long).ToArray();      // his arms have a layer of their own
         var sm = Layer(r.fx, "Clothes");
         for (int i = 0; i < suits.Length; i++)
         {
@@ -254,6 +255,11 @@ public static partial class TBRBAvatarBuilder
             var st = State(sm, suits[i].label, Const(r, "Wear " + suits[i].label, q.ToArray()));
             if (i == first) { sm.defaultState = st; foreach (var p in all) Rest(r, p, suits[i].pieces.Contains(p)); }
             Any(sm, st, 0, false).Eq(Out, value[i]);
+        }
+        if (two)
+        {
+            Func<int, bool> longer = i => suits[i].pieces.Contains(Long) || Bare(r.go, "Outfit_" + suits[i].name); ArmsLayer(r.fx, r.Path(r.b[Short]), r.Path(r.b[Long]), Enumerable.Range(0, suits.Length).ToDictionary(i => value[i], longer), longer(first));
+            Rest(r, Short, !longer(first)); Rest(r, Long, longer(first));
         }
 
         // the rest follows the outfit until you pick something: 0 = as the outfit has it, 1 = none, 2.. = this one

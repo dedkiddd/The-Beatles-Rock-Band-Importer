@@ -106,6 +106,7 @@ DLC songs go in there the same way.
 3. Click **Import a song's band** in the same tab, or use *File > Import > TBRB Band for a Song (.mid)*, and pick a song's `.mid`.
 4. Wait. Blender looks frozen while it builds, usually for a few minutes.
 5. Press play in camera view. For different camera shots, use *Object > Reshuffle TBRB Camera Shots*.
+6. Each Beatle comes with the game's two pairs of arms: short (only hands) and long (with forearms). The **TBRB** tab has a button per Beatle to swap them.
 
 **Want sound?** Put an `.mp3` named like the song (`iamthewalrus.mp3`) next to its `.mid`, or choose an audio folder in the import options.
 

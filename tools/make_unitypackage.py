@@ -39,6 +39,7 @@ INCLUDE = """ShaderIncludeImporter:
 """
 KIND = {'.cs': SCRIPT, '.shader': SHADER, '.cginc': INCLUDE}
 MAKER = {
+    'TBRBArms.cs': ('7f22e98ff19a4ea4c863fbc32b661807', 'TBRB Avatars'),
     'TBRBAvatarBuilder.cs': ('ba636ee127115db48b8e98f21570e22a', 'TBRB Avatars'),
     'TBRBBeatle.cs': ('6d8e0612b409044459272fc9516d567c', 'TBRB Avatars'),
     'TBRBBeatleMaker.cs': ('90e08b292aeb3a143891319771d0054f', 'TBRB Avatars'),

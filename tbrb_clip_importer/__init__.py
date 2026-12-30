@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 6, 0),
+    "version": (2, 7, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -8118,6 +8118,75 @@ def pick_outfit(char, member, prefs):
     return sorted(have)[0] if have else None
 
 
+# The game has two pairs of arms for each Beatle: 'short' is only the hands, for long sleeves, and 'long' has the forearms too.
+# The pair he isn't wearing waits in a hidden collection inside his own. Not hidden object by object: camera shots and song
+# scenes key hide_viewport on everything he wears, which would show both pairs at once.
+def is_hand(o):
+    n = o.name.lower()
+    return o.type == 'MESH' and ('hand' in n or 'nail' in n)
+
+
+def bare_arms(clothes, hands):
+    """do the sleeves stop before these arms start? (the Cavern vest's are rolled up, and the game's rule by year gives it
+    the short ones, which leaves him without forearms)"""
+    reach = lambda obs, f: f([abs((o.matrix_world @ v.co).x) for o in obs if o.type == 'MESH' for v in o.data.vertices] or [0.0])
+    return bool(clothes and hands) and reach(clothes, max) < reach(hands, min)
+
+
+def spare_arms(coll):
+    return next((c for c in coll.children if c.get('tbrb_arms')), None)
+
+
+def swap_arms(coll, long_ones):
+    """the long or the short pair on this Beatle (his collection)"""
+    spare = spare_arms(coll)
+    if spare is None:
+        return
+    for o in [o for o in coll.objects if o.get('tbrb_arms')] + list(spare.objects):
+        to, fr = (coll, spare) if (o['tbrb_arms'] == 'long') == bool(long_ones) else (spare, coll)
+        if o.name not in to.objects:
+            to.objects.link(o)
+        if o.name in fr.objects:
+            fr.objects.unlink(o)
+
+
+def _long_arms_get(self):
+    return any(o.get('tbrb_arms') == 'long' for o in self.objects)
+
+
+def _long_arms_set(self, v):
+    swap_arms(self, v)
+
+
+def add_spare_arms(member, gen, worn, arm, coll, opts, log):
+    """brings in the other pair. Returns whether his sleeves are too short for the pair he has"""
+    other = 'long' if worn == 'short' else 'short'
+    p = os.path.join(gen, '%s_headhands_%s.milo_xbox' % (member, other))
+    mine = [o for o in coll.objects if is_hand(o)]
+    if not mine or not os.path.exists(p):
+        return False
+    clothes = [o for o in coll.objects if o.type == 'MESH' and o.get('tbrb_clothes')]
+    _activate(arm)
+    with _NoBindFix(PM_AS_STORED.get(member)):
+        objs = _new_objects(lambda: bpy.ops.import_scene.tbrb_meshes(
+            filepath=p, import_file_bones=True, import_textures=opts.get('textures', True), parent_to_armature=True))
+    objs = _drop_blend_meshes(objs, log, member)
+    _place_file_bone_meshes(arm, p, objs, member, log)
+    spare = bpy.data.collections.new('%s, the other arms' % member.capitalize())
+    spare['tbrb_arms'] = True
+    coll.children.link(spare)
+    for o in list(objs):
+        if is_hand(o):
+            o['tbrb_arms'] = other
+            _into([o], spare)
+        else:
+            bpy.data.objects.remove(o, do_unlink=True)
+    for o in mine:
+        o['tbrb_arms'] = worn
+    spare.hide_viewport = spare.hide_render = True
+    return worn == 'short' and bare_arms(clothes, mine)
+
+
 def build_member(member, char, prefs, opts, scene_coll, log):
     era = 'early' if prefs.get('Venue', '') in EARLY_VENUES else 'dream'
     coll = bpy.data.collections.new(member.capitalize())
@@ -8162,11 +8231,19 @@ def build_member(member, char, prefs, opts, scene_coll, log):
                 fur_outfit(p, objs, log)
             except Exception as e:
                 log("%s: fur skipped (%s)" % (member, e))
-        if set_:
-            for o in objs:
-                if o.type == 'MESH':
+        for o in objs:
+            if o.type == 'MESH' and p != paths[0][0]:
+                o['tbrb_clothes'] = True
+                if set_:
                     o['tbrb_outfit_set'] = set_
         _into(objs, coll)
+    if opts.get('both_arms'):
+        try:
+            if add_spare_arms(member, gen, parts[0].rsplit('_', 1)[1], arm, coll, opts, log):
+                swap_arms(coll, True)
+                log("%s: long arms, because this outfit's sleeves are short" % member)
+        except Exception as e:
+            log("%s: the other pair of arms skipped (%s)" % (member, e))
     if len(sets) > 1 and opts.get('_outfit_ops'):
         try:
             apply_outfit_script(member, arm, coll, char, opts['_outfit_ops'], opts.get('_song_dir', ''),
@@ -8411,7 +8488,7 @@ class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
             log("scene set to 30 fps")
         band = bpy.data.collections.new("%s band" % song)
         context.scene.collection.children.link(band)
-        opts = dict(outfit=self.outfit.strip(), textures=self.textures, visemes=self.visemes)
+        opts = dict(outfit=self.outfit.strip(), textures=self.textures, visemes=self.visemes, both_arms=True)
         built = []
         try:
             opts['_director'] = director_props(milo_unpack(open(song_file(song_dir, song, song + '.milo_xbox'), 'rb').read()))
@@ -14234,6 +14311,12 @@ class VIEW3D_PT_tbrb_start(bpy.types.Panel):
 
     def draw(self, context):
         draw_setup(self.layout)
+        them = [c for c in bpy.data.collections if spare_arms(c)]
+        if them:
+            self.layout.label(text="Long arms (off: short)")
+            r = self.layout.row(align=True)
+            for c in them:
+                r.prop(c, 'tbrb_long_arms', text=c.name, toggle=True)
 
 
 class TBRBPreferences(bpy.types.AddonPreferences):
@@ -14251,6 +14334,9 @@ def menu_func(self, context):
 
 
 def register():
+    bpy.types.Collection.tbrb_long_arms = BoolProperty(
+        name="Long arms", description="Which of the game's two pairs of arms he has on: long with forearms, or short with only the hands",
+        get=_long_arms_get, set=_long_arms_set)
     for c in _SETUP_CLASSES:
         bpy.utils.register_class(c)
     bpy.utils.register_class(IMPORT_OT_tbrb_clips)
@@ -14277,6 +14363,7 @@ _SETUP_CLASSES = (TBRB_OT_get_toolset, TBRB_OT_toolset_zip, VIEW3D_PT_tbrb_start
 
 
 def unregister():
+    del bpy.types.Collection.tbrb_long_arms
     for c in reversed(_SETUP_CLASSES):
         bpy.utils.unregister_class(c)
     bpy.types.TOPBAR_MT_file_import.remove(menu_func)

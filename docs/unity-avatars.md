@@ -34,7 +34,7 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 
 ## His menu
 
-- **Clothes:** the outfits.
+- **Clothes:** the outfits, and **Swap Arms**: the game has two pairs of arms for him, short (only hands, for long sleeves) and long (with forearms). Each outfit comes with the pair that fits it, and this puts on the other one. An avatar made before this gets it with **TBRB > Add Swap Arms**, PC and Quest, and keeps its upload ID.
 - **Hair & Extras:** hairstyles, facial hair, glasses, hats and masks, headphones, jewellery. Each one follows the outfit until you pick something else.
 - **Face:** ready-made faces, and sliders to mix your own. Both are made from the game's own face shapes.
 - **Guitars** or **Drums**, below.

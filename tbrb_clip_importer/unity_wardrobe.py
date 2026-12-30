@@ -253,6 +253,8 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         log("  %s: %s (%.0f s)" % (outfit_label(of), 'new clothes' if suits and suits[-1][0] == of else 'same clothes, extras only', time.time() - t0))
     for of, _, clothes, auto in suits:
         hh = 'short' if c._pm_outfit_key(of)[0] < late else 'long'
+        if hh == 'short' and 'long' in hands and c.bare_arms(clothes, hands.get('short')):
+            hh = 'long'                                   # rolled-up sleeves: the short ones would leave him without forearms
         cats['Outfit'].append({'name': of, 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + (['Hands_' + hh] if hh in hands else ['Hands_' + k for k in hands][:1]),
                                'auto': [{'category': k, 'option': v} for k, v in auto.items()]})
 

@@ -109,6 +109,7 @@ public static partial class TBRBAvatarBuilder
                 var body = by["Body"].GetComponent<SkinnedMeshRenderer>(); int i = body.sharedMesh.GetBlendShapeIndex(p); if (i >= 0) body.SetBlendShapeWeight(i, on.Contains(p) ? 0 : 100);
             }
         }
+        if (by.ContainsKey(Short) && by.ContainsKey(Long)) { bool far = suit.pieces.Contains(Long) || Bare(b.gameObject, "Outfit_" + suit.name); by[Short].gameObject.SetActive(!far); by[Long].gameObject.SetActive(far); }
     }
 
     static bool Kept(TBRBBeatle b, Category c, int i, Option[] suits)
@@ -156,7 +157,7 @@ public static partial class TBRBAvatarBuilder
         string name = Nice(b.member) + " (" + (on.Length == total ? "every outfit" : on.Length > 3 ? on.Length + " outfits" : string.Join(", ", on)) + ")"; if (title.Trim() != "") name = title.Trim(); name = string.Concat(name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '-' : ch));
         string dir = AssetDatabase.GenerateUniqueAssetPath(at + "/" + name); AssetDatabase.CreateFolder(at, Path.GetFileName(dir)); name = Path.GetFileName(dir);
         if (PrefabUtility.IsPartOfPrefabInstance(go)) PrefabUtility.UnpackPrefabInstance(PrefabUtility.GetOutermostPrefabInstanceRoot(go), PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-        try { Log(Trim(b, dir)); } catch { UnityEngine.Object.DestroyImmediate(go); AssetDatabase.DeleteAsset(dir); throw; }
+        try { Log(Trim(b, dir)); Log(ArmSwap(go)); } catch { UnityEngine.Object.DestroyImmediate(go); AssetDatabase.DeleteAsset(dir); throw; }
         go.name = name; PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + name + ".prefab", InteractionMode.AutomatedAction);
         Undo.RegisterCreatedObjectUndo(go, "Make " + name); Selection.activeGameObject = go; UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go.scene);
         return go;
@@ -181,6 +182,7 @@ public static partial class TBRBAvatarBuilder
             string prm = P + c.name.Replace(" ", "").Replace("&", "And");
             for (int i = 0; i < c.options.Length; i++) { bool k = Kept(b, c, i, suits); foreach (var p in c.options[i].pieces) (k ? stay : lose).Add(p); if (!k) menuOff(prm, i + 2); }
         }
+        stay.Add(Short); stay.Add(Long);               // both pairs of arms, for Swap Arms
         lose.ExceptWith(stay);
         foreach (var p in lose) if (!p.StartsWith("hide_") && by.ContainsKey(p)) UnityEngine.Object.DestroyImmediate(by[p].gameObject);
         said.Add(suits.Count(s => !HasSuit(b, s)) + " outfits");
@@ -330,6 +332,11 @@ public static partial class TBRBAvatarBuilder
             {
                 Func<int, AnimatorState> of = v => sm.anyStateTransitions.First(t => t.conditions.Any(c => c.parameter == P + "Outfit" && (int)c.threshold == v)).destinationState;
                 of(0).motion = of(value[start]).motion;
+            }
+            else if (l.name == "Arms")
+            {
+                Func<int, bool, AnimatorStateTransition> of = (v, other) => sm.anyStateTransitions.FirstOrDefault(t => t.conditions.Any(c => c.parameter == P + "Outfit" && (int)c.threshold == v) && t.conditions.Any(c => c.parameter == Swap && c.mode == (other ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot)));
+                foreach (var other in new[] { false, true }) { var a = of(0, other); var b = of(value[start], other); if (a != null && b != null) { a.destinationState = b.destinationState; if (!other) sm.defaultState = b.destinationState; } }
             }
             else if (man.wardrobe.Any(c => c.name == l.name))
             {

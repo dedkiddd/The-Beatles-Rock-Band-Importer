@@ -1024,6 +1024,9 @@ public class TBRBQuest : EditorWindow
         for (int k = 0; k < Mathf.Max(1, wear.Length); k++)
         {
             for (int i = 0; i < wear.Length; i++) { wear[i].gameObject.SetActive(i == k); wear[i].enabled = true; }
+#if VRC_SDK_VRCSDK3
+            var arms = wear.Length > 0 ? TBRBAvatarBuilder.ArmsOf(go, wear[k].name) : null; if (arms != null) { var a = go.transform.Find("Hands_short"); var b = go.transform.Find("Hands_long"); if (a && b) { a.gameObject.SetActive(arms == false); b.gameObject.SetActive(arms == true); } }
+#endif
             if (who == dressed && wear.Length > 0) Dress(go, Where(wear[k].name, always));
             c.Render(); var old = RenderTexture.active; RenderTexture.active = rt; all.ReadPixels(new Rect(0, 0, W, H), k * W, 0); RenderTexture.active = old;
         }
