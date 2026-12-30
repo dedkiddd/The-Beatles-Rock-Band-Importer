@@ -5,6 +5,14 @@
 #ifndef TBRB_QUEST_BAKE_INCLUDED
 #define TBRB_QUEST_BAKE_INCLUDED
 
+// The game grades its finished picture, each place its own way. _Print: a tint, and in w how much deeper the darks get. w = 0: nothing
+float3 TBRBGrade (float3 c)
+{
+    if (_Print.w < 0.01) return clamp(c, 0.0, 1.0);
+    c = pow(max(c * _Print.rgb, 0.0), _Print.www);
+    return lerp(c, 0.8 + 0.2 * (1.0 - exp(-(c - 0.8) / 0.2)), step(0.8, c));      // bright things bend towards white, so a face keeps its colour
+}
+
 float3 TBRBQuestPart (float2 uv, float whole)
 {
     if (_Mode > 1.5 && _Mode < 6.5) return TBRBDiffuse(_Variation, uv.x * 2.0 - 1.0);
@@ -33,6 +41,7 @@ float3 TBRBQuestPart (float2 uv, float whole)
     float3 dif = float3(0.0, 0.0, 0.0), spe = float3(0.0, 0.0, 0.0), rim = float3(0.0, 0.0, 0.0);
     TBRBLight(s, V, normalize(_KeyDir.xyz * float3(-1.0, 1.0, 1.0)), _KeyCol.rgb, dif, spe, rim);
     TBRBLight(s, V, normalize(_FillDir.xyz * float3(-1.0, 1.0, 1.0)), _FillCol.rgb, dif, spe, rim);
+    if (dot(_ThirdCol.rgb, float3(1.0, 1.0, 1.0)) > 0.0) TBRBLight(s, V, normalize(_ThirdDir.xyz * float3(-1.0, 1.0, 1.0)), _ThirdCol.rgb, dif, spe, rim);
     float3 amb = float3(1.0, 1.0, 1.0) * _Ambient + _AmbCol.rgb;
 
     // _Mode 7: only what the shine adds, on this colour in this light, as display colours with and without it. The shader file takes the difference
@@ -47,7 +56,7 @@ float3 TBRBQuestPart (float2 uv, float whole)
         // shine is added in the game, but this picture multiplies, so it's divided by the usual colour of the texture.
         // It can't hold more than white, so it's stored _Gain times darker and the material's colour makes up for it
         s.albedo = _Albedo.rgb;
-        if (whole > 0.5) return clamp(TBRBCombine(s, amb, float3(0.0, 0.0, 0.0), dif, spe, rim), 0.0, 1.0);      // the finished colour. The shader file divides it, in real light
+        if (whole > 0.5) return TBRBGrade(TBRBCombine(s, amb, float3(0.0, 0.0, 0.0), dif, spe, rim));      // the finished colour. The shader file divides it, in real light
         return clamp(TBRBCombine(s, amb, float3(0.0, 0.0, 0.0), dif, spe, rim) / (_Albedo.rgb * _Gain), 0.0, 1.0);
     }
 

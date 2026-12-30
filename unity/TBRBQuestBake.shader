@@ -26,8 +26,8 @@ Shader "Hidden/TBRB/QuestBake"
             sampler2D _MainTex, _EyeTex, _BumpMap, _SpecTex, _CapTex;
             samplerCUBE _Cube;
             // All colours come in as display (gamma) values, so they're plain vectors: a Color would be turned to linear
-            float4 _Spec, _Spec2, _Rim, _Tint, _KeyCol, _FillCol, _KeyDir, _FillDir, _CubeAmbient, _Albedo, _Rect, _AmbCol, _SpecTint, _Spec2Tint;
-            float _Mode, _Variation, _Power, _RimPower, _RimAlways, _Ambient, _Gain, _CubeAmount, _EyeAmount, _BumpScale, _Whole, _PowerMax, _Room, _Grey;
+            float4 _Spec, _Spec2, _Rim, _Tint, _KeyCol, _FillCol, _KeyDir, _FillDir, _ThirdDir, _ThirdCol, _CubeAmbient, _Albedo, _Rect, _AmbCol, _SpecTint, _Spec2Tint, _Print;
+            float _Mode, _Variation, _Power, _RimPower, _RimAlways, _Ambient, _Gain, _CubeAmount, _EyeAmount, _BumpScale, _Whole, _PowerMax, _Room;
 
             float3 ToGame (float3 c)   { return LinearToGammaSpace(max(c, 0.0)); }
             float3 FromGame (float3 c) { return GammaToLinearSpace(max(c, 0.0)); }
@@ -36,18 +36,18 @@ Shader "Hidden/TBRB/QuestBake"
 
             #include "TBRBQuestBake.cginc"
 
-            // Painted: Quest shows texture x lerp(1, matcap, mask). This finds the texture colour (a) and mask (m) that come closest to the game's own light
+            // Era Light: Quest shows texture x lerp(1, matcap, mask). This finds the texture colour (a) and mask (m) that come closest to the game's own light
             // on this spot, over all the ways it can face you. So a button gets a button's shine and wool gets wool's, from one matcap
             void Paint (float3 albedo, float3 spec, float3 spec2, float power, out float3 a, out float m)
             {
                 TBRBSurface s; s.variation = _Variation; s.albedo = albedo; s.specular = spec; s.power = power; s.specular2 = spec2; s.rim = _Rim.rgb; s.rimPower = _RimPower; s.rimAlways = _RimAlways;
-                float3 V = float3(0, 0, 1), kd = normalize(_KeyDir.xyz * float3(-1, 1, 1)), fd = normalize(_FillDir.xyz * float3(-1, 1, 1)), sT = 0, sM = 0, sMM = 0, sMT = 0; float n = 0;
+                float3 V = float3(0, 0, 1), kd = normalize(_KeyDir.xyz * float3(-1, 1, 1)), fd = normalize(_FillDir.xyz * float3(-1, 1, 1)), td = normalize(_ThirdDir.xyz * float3(-1, 1, 1) + float3(0, 0, 1e-5)), sT = 0, sM = 0, sMM = 0, sMT = 0; float n = 0;
                 [loop] for (int k = 0; k < 64; k++)
                 {
                     float z = sqrt((k + 0.5) / 64.0), ang = k * 2.3999632, q = sqrt(1 - z * z); float3 N = float3(q * cos(ang), q * sin(ang), z);      // as much of each as you see of a ball
                     s.nDiffuse = N; s.nDetail = N; s.strand = normalize(float3(0, 1, 0) - N * N.y + float3(1e-4, 0, 0)); float3 d = 0, e = 0, r = 0;
-                    TBRBLight(s, V, kd, _KeyCol.rgb, d, e, r); TBRBLight(s, V, fd, _FillCol.rgb, d, e, r);
-                    float3 T = FromGame(saturate(TBRBCombine(s, _Ambient.xxx, 0, d, e, r))), M = tex2Dlod(_CapTex, float4(N.xy * 0.5 + 0.5, 0, 0)).rgb;
+                    TBRBLight(s, V, kd, _KeyCol.rgb, d, e, r); TBRBLight(s, V, fd, _FillCol.rgb, d, e, r); TBRBLight(s, V, td, _ThirdCol.rgb, d, e, r);
+                    float3 T = FromGame(TBRBGrade(TBRBCombine(s, _Ambient.xxx + _AmbCol.rgb, 0, d, e, r))), M = tex2Dlod(_CapTex, float4(N.xy * 0.5 + 0.5, 0, 0)).rgb;
                     sT += T; sM += M; sMM += M * M; sMT += M * T; n += 1;
                 }
                 // the material's colour makes the texture up to _Room times brighter, which leaves space for bright cloth with a brighter shine. Try each amount of shine with the best colour that fits, and keep the closest, with the overall colour counting most
@@ -94,8 +94,6 @@ Shader "Hidden/TBRB/QuestBake"
                 }
                 // _Whole: Quest multiplies real light, the game display colours. Those only agree near white, so for strong shine on dark things this divides
                 // real light by real light. _Gain is in real light then too
-                // _Grey: how bright, without the hue. One matcap serves every colour on a piece, and blue shine times red cloth would be black
-                if (_Grey > 0.5) { float3 l = float3(0.2126, 0.7152, 0.0722); return float4((dot(FromGame(TBRBQuestPixel(i.uv)), l) / (max(dot(FromGame(_Albedo.rgb), l), 0.0005) * _Gain)).xxx, 1); }
                 if (_Whole > 0.5) return float4(FromGame(TBRBQuestPixel(i.uv)) / (max(FromGame(_Albedo.rgb), 0.0005) * _Gain), 1);
                 return float4(FromGame(TBRBQuestPixel(i.uv)), 1);
             }

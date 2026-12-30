@@ -59,7 +59,7 @@ Not tried: VR, a second player. In a headset the kaleidoscope filters only do th
 
 ## Quest
 PC stays the priority.
-- **Painted** (a fourth Quest avatar look, branch `quest-avatars`): paused, not finished. See the top of [LOG.md](LOG.md).
+- **Era Light** (`TBRB > Quest Version`, branch `quest-avatars`): Quest John lit the way the game lights him in each place, matched to recorded gameplay. Built and checked in Unity with John in Cavern, Pepper and Walrus outfits. Next: a headset. It took the place of the unfinished Painted look.
 - **Avatars** (`TBRB > Quest Version`, branch `quest-avatars`): a second, lighter avatar: Bright or Matcap (the two looks the owner asked for), or Game Shine (closest to PC), each its own avatar, everything on one texture sheet, and PhysBones cut to VRChat's limit. Made and checked in Unity with John (5 outfits). Next: upload it, look at it on a headset, then merge.
 - Too many triangles, meshes and material slots for any rank but Very Poor while he has several outfits. One outfit and one guitar is the way to a better one.
 - Worlds: not started.

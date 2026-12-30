@@ -2,6 +2,14 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-30, the other Claude (branch `quest-avatars`): Era Light, the Quest avatar in the game's own light
+- The owner's idea: look at gameplay of each era and match it. `TBRB > Quick Quest Version > Era Light` replaces Painted, and is built the same way: a nearly white ramp and a multiply matcap per piece of clothing, with the light in the matcap.
+- `Eras` in `TBRBQuest.cs`: John's lamps in eleven places, read from each venue's `john.env` (ambient from the environ it borrows from). In the dreamscapes the lamps hang on `world.cam`, so their directions are taken inside the camera, and a matcap copies them exactly. Pepperland uses frame 0 of `char_lights.anim`. The others' directions differ a little from John's: not done.
+- Lamps alone came out too pale and too flat. The game grades its finished picture, so each place also has a tint and one shared contrast (`_Print`, `Deeper`), fitted to skin in gameplay frames of Studio Two, the Cavern, Sullivan, Shea, Budokan and Pepperland. The five others use the average of those corrections.
+- Every outfit gets its own place's matcaps. Skin, Hair and Things exist once per place, and the "Wear ..." clips in the copied FX controller swap them.
+- Don't judge colours under Unity's default sun: it's yellow (FFF4D6). `Compared.png` and `Eras.png` are taken in white light for this look.
+- Checked in Unity: builds without errors, `Compared.png`, `Eras.png`, faces beside gameplay, all five Wear clips hold their swaps. **Not tested**: switching outfits in Play mode, upload, a headset, another Beatle.
+
 ## 2026-12-27, the other Claude (branch `quest-avatars`): Painted, a fourth Quest version. PAUSED, not finished
 - `TBRB > Quick Quest Version > Painted`: made the way the user's own Paul is. A nearly white ramp, and a multiply matcap per piece of clothing that holds the light, so it doesn't matter where the sun is. The baker picks each texture spot's colour and matcap mask so it comes closest to the game's light.
 - First build: face, hair and lenses look good. Bright clothes came out flat or dull, because the matcap had the shine's hue (cyan on the red trousers, and cyan x red is black) and the texture couldn't be bright enough.
