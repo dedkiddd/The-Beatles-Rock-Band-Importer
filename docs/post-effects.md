@@ -67,3 +67,4 @@ An effect that names no noise texture shows no grain, whatever its noise strengt
 
 ## Not everything is a post effect
 Come Together uses black and white `PostProc`s, but its set changes color too. Its `scenetrigger` track fires `cometogether_BW_normal` and `cometogether_contrastgrey`, and Abbey Road holds animations such as `color_BW_shift.anim`. Those are separate from the post effects.
+The stripes and spots of its second half are in `world/dreamscape/abbeyroad01wallfade`, and the band's own `Char_colors.anim` turns them into black and white ink. The Unity exporter reads both (`context/GREEN-SCREENS.md`). The Blender importer doesn't yet.

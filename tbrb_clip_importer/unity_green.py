@@ -1,4 +1,4 @@
-"""The 39 green screens of the dreamscapes, for Unity (unity/TBRBGreenBuilder.cs).
+"""The 39 green screens of the dreamscapes and the two of Come Together, for Unity (unity/TBRBGreenBuilder.cs).
 
 Each is a little scene that hangs on the game's live camera, so it's locked to the screen. Here it's written out in that camera's
 own space, with one looping timeline worked out from the game's own triggers and animations. How they work: context/GREEN-SCREENS.md
@@ -9,9 +9,11 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
 
 from . import unity_avatar as ua
+from . import unity_dancer
 from .unity_world import light
 
 FILM = '@film'                                                         # the picture a scene's second camera makes
@@ -46,6 +48,17 @@ CUES = {
     'fireworks01': [(20, ['fireworks'])],
     'fireworks02': [(10, ['ns_start', 'fireworks', 'fireworks_black']), (6, ['fireworks_blue']), (6, ['fireworks_pink']), (6, ['fireworks_yellow'])],
 }
+
+# Come Together's backdrops aren't with the others: Studio Two itself fades into them (dreamscape/abbeyroad01wallfade). The first is its stripes and spots in
+# the order of the song's second half, the second the plain white it has behind "hold you in his armchair"
+FADES = {'cometogether': [(8, ['ctanim04']), (9, ['ctanim02']), (5, ['ctanim08']), (4, ['ctanim03']), (5, ['ctdee03']), (9, ['ctdee01']), (9, ['ctdee02']), (9, ['ctdee01'])],
+         'cometogether2': [(10, ['cometogether_contrastgrey'])]}
+CUES.update(FADES)
+# With them everybody and everything in the room turns to ink (Char_colors.anim and color_BW_highconstrast.anim, their last frame): hue, saturation, lightness,
+# contrast, brightness, then the levels. And the film over all of it: the song slides from the first of a pair to the second. (how far along it is here)
+INK = (0, -100, 20, 100, 0, 0, 0, 0, .6314, .6314, .6314, 0, 0, 0, .0706, .0706, .0863)
+FILM_OVER = {'cometogether': ('film_sepia_ink2.pp', 'film_sepia_inksat01.pp', .6), 'cometogether2': ('film_b+w_dark.pp', 'film_b+w_dark.pp', 0)}
+BLENDS = {'kBlendDest': 0, 'kBlendSrc': 1, 'kBlendAdd': 2, 'kBlendSrcAlpha': 3, 'kBlendSrcAlphaAdd': 4, 'kBlendSubtract': 5, 'kBlendMultiply': 6}
 
 
 class Reader:
@@ -308,7 +321,8 @@ def inner_scenes(b):
 
 
 def scene(c, mi, ti, path, tx, blob, log, within=None):
-    """within: for a little scene that another camera films: (how long, [Play] for all its animations, or None for its own start)"""
+    """within: for a little scene that another camera films: (how long, [Play] for all its animations, or None for its own start, and to take
+    only some things out of a whole set: their names, and the camera that films them or None)"""
     import numpy as np
     from mathutils import Matrix, Vector
     name = os.path.basename(path).split('.')[0]
@@ -386,6 +400,9 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
     for n in sorted((n for n in order if n not in inside), key=lambda n: (order[n], far(n))):        # loose things of one order: the farthest first
         walk(n, [])
 
+    keep = within[2] if within and len(within) > 2 else None
+    if keep:
+        seq = [n for n in seq if n in keep]
     mats, mat_ix = [], {}
 
     def material(n, en, extra=None):
@@ -399,6 +416,8 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         s = ti.parse_mat(ch, n) if ch else {}
         m = {'name': n, 'env': en if k['env'] else '', 'blend': k['blend'], 'color': [round(x, 5) for x in k['color']], 'tex': picture(pic), 'z': z, 'cull': bool(k['cull']), 'cut': k['cut_at'] if k['cut'] else 0, 'prelit': k['prelit'],
              'repeat': bool(k['repeat']), 'uv': [round(x, 5) for x in (uv[0], uv[1], uv[3], uv[4])], 'move': [round(uv[9], 5), round(uv[10], 5)], 'pixel': bool(s.get('per_pixel_lit')), 'tint': (extra or {}).get('tint', [1, 1, 1, 1]), 'ambient': [1, 1, 1], 'adjust': [], 'lights': []}
+        if pic in dancer:
+            m['flip'] = dancer[pic]
         E = env.get(en) if k['env'] else None
         if (extra or {}).get('bits'):                                  # bits in the air have only their own colour, and the light's: the birds, the sun
             m['color'] = [1, 1, 1, 1]; m['bits'] = True
@@ -410,9 +429,15 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         mat_ix[key] = len(mats); mats.append(m)
         return mat_ix[key]
 
-    parsed = {}
+    parsed = {}; dancer = {}
+    if name in unity_dancer.CLIPS and 'renderlady.tex' in filmed and not within:
+        flip = unity_dancer.film(c, os.path.abspath(os.path.join(os.path.dirname(path), *['..'] * 5)), name, bytes(w.b), os.path.join(tx.folder, 'dancer.png'), log)
+        if flip:
+            dancer['renderlady.tex'] = flip; tx.files.add('dancer.png')
 
     def picture(t):
+        if t in dancer:
+            return 'dancer.png'
         if t in filmed and inner:
             return FILM
         if not t or t not in hx['texs']:
@@ -467,7 +492,7 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
             if p['from'] in info:
                 node(p['from'])
             draws.append(dict(d, kind='part', mat=material(p['mat'], en, {'bits': True}), part=p, verts=0, at=0, tris=0)); continue
-        if filmed and not inner and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed:
+        if filmed and not inner and hx['mats'].get(mesh_mat(ch, t[3])) and c._lk_mat(c.plain_mat(hx['mats'][mesh_mat(ch, t[3])]))['tex'] in filmed - set(dancer):
             left.append(n + ' (needs a camera of its own)'); continue
         g = geometry(n)
         if g is None:
@@ -496,6 +521,15 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
     anims = {}
     for n, ks in hx['propanims'].items():
         anims[n] = [(what, prop, [(k if isinstance(k, (tuple, list, str, bool)) else (float(k),), f) for k, f in keys if k is not None], 'Step' in str(mode) or prop in ('showing', 'blend')) for what, prop, _, keys, mode in ks if keys]
+        # a picture's turn (in degrees here) and size come one number at a time: put together, they are the same thing as a MatAnim's
+        for mat in {x[0] for x in anims[n] if x[1] in ('tex_xfm yaw', 'tex_xfm x_scale', 'tex_xfm y_scale') and x[0] in hx['mats']}:
+            got = {x[1]: x for x in anims[n] if x[0] == mat}; k = c._lk_mat(c.plain_mat(hx['mats'][mat]))['uv']; was = (math.hypot(k[0], k[1]), math.hypot(k[3], k[4]))
+            yaw = got.get('tex_xfm yaw'); sx, sy = got.get('tex_xfm x_scale'), got.get('tex_xfm y_scale')
+            fs = sorted({f for x in (sx, sy) if x for _, f in x[2]}) or [0.0]; size = lambda x, i, f: value(x[2], f, False, lerp)[0] if x else was[i]
+            if yaw and (len({v for v, _ in yaw[2]}) > 1 or abs(yaw[2][0][0][0]) > .01):
+                anims[n].append((mat, 'tex turn', [((0.0, 0.0, math.radians(v[0])), f) for v, f in yaw[2]], yaw[3]))
+            if sx or sy or yaw:
+                anims[n].append((mat, 'tex scale', [((size(sx, 0, f), size(sy, 1, f), 1.0), f) for f in fs], False))
     owned = {}
     for e in ents:
         try:
@@ -523,7 +557,7 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         own = list(looks.values()) if len(looks) > 1 else own
         cues = [(12, ['ns_start'])] if not own else [(10, (['ns_start'] if i == 0 else []) + [n]) for i, n in enumerate(own[:8])]
     if within:
-        cues = [(within[0], [] if within[1] else ['ns_start'])]
+        cues = [(within[0], [] if within[1] or keep else ['ns_start'])]
     films = []                                                         # (from when, which little scene, how it plays)
     runs, shows, now = [], {}, 0.0                                     # runs: (when, anim, Play)
 
@@ -617,7 +651,11 @@ def scene(c, mi, ti, path, tx, blob, log, within=None):
         if e.type == 'TexRenderer' and inner:
             ch = raw(e); cam = next(n for n in info if n.endswith('.cam') and n.encode() in ch); lens = math.degrees(struct.unpack_from('>f', raw(by[cam]), info[cam][1][3] + 8)[0])
             films = films or [(0.0, n, None) for n in inner if n.encode() in ch]
-    return {'films': films, 'inner': inner, 'lens': lens, 'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
+    eye = None
+    if keep and within[3]:
+        W = world(within[3]); lens = math.degrees(struct.unpack_from('>f', raw(by[within[3]]), info[within[3]][1][3] + 8)[0]); R3 = W.to_3x3()
+        eye = {'pos': [round(x * SIZE, 5) for x in swap(W.translation)], 'dir': [round(x, 5) for x in swap(R3 @ Vector((0, 1, 0)))], 'up': [round(x, 5) for x in swap(R3 @ Vector((0, 0, 1)))], 'lens': round(lens, 3)}
+    return {'eye': eye, 'films': [] if keep else films, 'inner': inner, 'lens': lens, 'name': name, 'long': round(total, 3), 'nodes': nodes, 'mats': mats, 'draws': draws, 'left': left, 'lines': lines, 'shows': shows, 'env': env, 'material': material, 'picture': picture, 'owner_mat': lambda i: mats[i]['name'], 'lit': lit}
 
 
 def finish(s, log):
@@ -686,7 +724,13 @@ def finish(s, log):
                 for i in hits:
                     out.append({'on': 'mat', 'ix': i, 'what': 'adjust', 'step': False, 'size': 12, 'keys': row}); mats[i]['adjust'] = row[1:13]
             continue
-        if prop in ('showing', 'diffuse_tex', 'mat', 'material', 'blend'):
+        if prop == 'blend':                                            # one for the whole loop: no scene changes it as it plays
+            k = keys[0][1]; k = k[0] if isinstance(k, (tuple, list)) else k
+            for m in mats:
+                if m['name'] == what:
+                    m['blend'] = BLENDS.get(k, m['blend'])
+            continue
+        if prop in ('showing', 'diffuse_tex', 'mat', 'material'):
             continue
         if what in place and prop in ('position', 'rotation', 'scale'):
             f = {'position': lambda v: [x * SIZE for x in swap(v)], 'rotation': turn, 'scale': swap}[prop]
@@ -817,13 +861,15 @@ def film(r, k, spans):
     r['tracks'] += tracks
 
 
-def export_green(root, folder, only=None, log=print):
+def export_green(root, folder, only=None, log=print, inner_of=None, call='films'):
+    """inner_of: (a set's file, [(little scene inside it, seconds, [Play])]) makes just those, for the pictures its lamps throw. Instead of a
+    little scene's name: (a name to give it, the things to take out of the set, the camera that films them or None)"""
     c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     at = os.path.join(root, 'world', 'dreamscape', 'greenscreen', 'scene', 'gen'); os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
-    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; import tempfile
+    tx = ua.Textures(os.path.join(folder, 'Textures'), log); blob = bytearray(); out = []; twice = {}; import tempfile
 
     def whole(path, within=None):
-        hx_shown = c.read_milo_set(path).get('showing') or {}; s = scene(c, mi, ti, path, tx, blob, log, within)
+        hx_ = c.read_milo_set(path); hx_shown = hx_.get('showing') or {}; twice.update({n: bool(ti.parse_mat(ch, n).get('intensify')) for n, ch in hx_['mats'].items()}); s = scene(c, mi, ti, path, tx, blob, log, within)
         s['shown0'] = {d['name']: d['shown'] for d in s['draws']}; s['shown0'].update(hx_shown); r, unknown = finish(s, log); import numpy as np
         shapes = {}; at_node = {q['name']: i for i, q in enumerate(r['nodes'])}
         for d in s['draws']:
@@ -845,11 +891,42 @@ def export_green(root, folder, only=None, log=print):
                 k, _, _ = whole(f, (r['long'], [p] if p else None))
             film(r, k, [(t0 if j else 0, s['films'][j + 1][0] if j + 1 < len(s['films']) else r['long'])]); r['filmLens'] = round(s['lens'], 4)
         return r, s, unknown
-    for f in sorted(os.listdir(at)):
+    if inner_of:
+        inside = inner_scenes(bytes(c._SetMilo(c.milo_unpack(open(inner_of[0], 'rb').read())).b))
+        for n, long, plays in inner_of[1]:
+            if isinstance(n, tuple):
+                r, s, unknown = whole(inner_of[0], (long, None, n[1], n[2])); r['name'] = n[0]; r['eye'] = s['eye'] or {}; out.append(r); log('  %s: %d draws, %d bits%s' % (n[0], len(r['draws']), sum(d.get('count', 0) for d in r['draws']), '. Not read: ' + ', '.join(s['left']) if s['left'] else ''))
+                continue
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, n + '.milo_xbox'); body = inside[n]; open(f, 'wb').write((struct.pack('<5I', 0xCABEDEAF, 2064, 1, len(body), len(body))).ljust(2064, b'\0') + body)
+                r, s, unknown = whole(f, (long, plays)); out.append(r)
+            log('  %s: %d draws, %d tracks%s' % (n, len(r['draws']), len(r['tracks']), '. Not used: ' + ', '.join(sorted(unknown)) if unknown else ''))
+    fade = os.path.join(root, 'world', 'dreamscape', 'abbeyroad01wallfade', 'gen', 'abbeyroad01wallfade.milo_xbox')
+    for f in sorted(os.listdir(at) + ([n + '.milo_xbox' for n in FADES] if os.path.isfile(fade) else [])) if not inner_of else ():
         n = f.split('.')[0]
         if not f.endswith('.milo_xbox') or only and n not in only:
             continue
-        r, s, unknown = whole(os.path.join(at, f)); out.append(r)
+        if n in FADES:
+            with tempfile.TemporaryDirectory() as tmp:
+                r, s, unknown = whole(shutil.copy(fade, os.path.join(tmp, f)))
+            pp, _ = c.post_effects(root); a, b, u = FILM_OVER[n]; rows = lambda m: [round(m[j * 3 + i], 5) for i in range(3) for j in range(4)]       # for each colour that comes out: how much of each, and what's added
+            r['ink'] = rows(colour_matrix(*INK)); r['look'] = rows([x + (y - x) * u for x, y in zip(pp[a]['xfm'], pp[b]['xfm'])])
+        else:
+            r, s, unknown = whole(os.path.join(at, f))
+        out.append(r)
         log('%-16s %5.1f s, %2d nodes, %2d materials, %2d draws, %3d tracks%s%s' % (n, r['long'], len(r['nodes']), len(r['mats']), len(r['draws']), len(r['tracks']), '. Not read: ' + ', '.join(s['left']) if s['left'] else '', '. Not used: ' + ', '.join(sorted(unknown)[:12]) if unknown else ''))
-    json.dump({'scenes': out}, open(os.path.join(folder, 'green.json'), 'w')); open(os.path.join(folder, 'green.bytes'), 'wb').write(blob)
+    if inner_of and call == 'films':                                   # 'intensify' doubles a material's colour. (The green screens were matched to pictures without it)
+        for r in out:
+            for i, m in enumerate(r['mats']):
+                ch = twice.get(m['name'])
+                if not ch:
+                    continue
+                m['color'] = [x * 2 for x in m['color'][:3]] + m['color'][3:]
+                for t in r['tracks']:
+                    if t['on'] == 'mat' and t['ix'] == i and t['what'] == 'color':
+                        t['keys'] = [x if j % 4 == 0 else x * 2 for j, x in enumerate(t['keys'])]
+    if inner_of and call == 'bits':                                    # the fog hardly shows in the owner's videos of the game; as the file has it, it stands there in grey balls
+        for m in (m for r in out for m in r['mats'] if m['name'].startswith('fog_')):
+            m['color'] = [1, 1, 1, .35]
+    nm = call if inner_of else 'green'; json.dump({'scenes': out}, open(os.path.join(folder, nm + '.json'), 'w')); open(os.path.join(folder, nm + '.bytes'), 'wb').write(blob)
     return out

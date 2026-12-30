@@ -22,6 +22,9 @@ Shader "TBRB/Set"
         _DeNormal ("Flatten normal map", Float) = 0
         [Toggle(_LIT)] _Lit ("Uses its lights", Float) = 1
         [Toggle(_PIXEL)] _Pixel ("Lit per pixel", Float) = 1
+        [Toggle(_MIXED)] _Mixed ("Only its throwing lamps per pixel", Float) = 0
+        _Bias ("Pulled forward (painted shadows on a floor)", Float) = 0
+        [Toggle(_THIRD)] _Third ("A third lamp throws the picture", Float) = 0
         [Toggle(_BUMP)] _Bump ("Has a normal map", Float) = 0
         _Ambient ("Ambient", Color) = (0,0,0,1)
         _Bright ("Brightness", Range(0, 2)) = 1
@@ -35,7 +38,7 @@ Shader "TBRB/Set"
         [NoScaleOffset] _MoveTex ("Movement", 2D) = "black" {}
         [HideInInspector] _MoveStill ("", Float) = 0
         [Toggle(_SPIN)] _Spin ("Goes round (tape reels, smoke)", Float) = 0 [HideInInspector] _SpinA ("", Vector) = (0,0,0,0) [HideInInspector] _SpinB ("", Vector) = (0,0,0,0) [HideInInspector] _SpinAxis ("", Vector) = (0,1,0,0)
-        [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0)
+        [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0) [HideInInspector] _ToneIx ("", Float) = 0
         [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
         [HideInInspector] _AirKind ("", Float) = 0
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
@@ -53,7 +56,7 @@ Shader "TBRB/Set"
         [HideInInspector] _K0 ("", Vector) = (0,0,0,1) [HideInInspector] _K1 ("", Vector) = (0,0,0,1)
         [HideInInspector] _K2 ("", Vector) = (0,0,0,1) [HideInInspector] _K3 ("", Vector) = (0,0,0,1)
         _ProjTex ("Projected picture", 2D) = "white" {}
-        [HideInInspector] _ProjX ("", Vector) = (1,0,0,1) [HideInInspector] _ProjY ("", Vector) = (0,0,1,1)
+        [HideInInspector] _ProjX ("", Vector) = (1,0,0,1) [HideInInspector] _ProjY ("", Vector) = (0,0,1,1) [HideInInspector] _ProjX2 ("", Vector) = (1,0,0,1) [HideInInspector] _ProjY2 ("", Vector) = (0,0,1,1)
         [HideInInspector] _Src ("", Float) = 1 [HideInInspector] _Dst ("", Float) = 0
         [HideInInspector] _ZWrite ("", Float) = 1 [Enum(Off,0,Front,1,Back,2)] _Cull ("Cull", Float) = 2
     }
@@ -64,7 +67,7 @@ Shader "TBRB/Set"
         {
             Tags { "LightMode"="ForwardBase" }
             Blend [_Src] [_Dst]
-            ZWrite [_ZWrite]
+            ZWrite [_ZWrite] Offset [_Bias], [_Bias]
             Cull [_Cull]
             AlphaToMask [_A2C]
             CGPROGRAM
@@ -73,6 +76,8 @@ Shader "TBRB/Set"
             #pragma target 4.0
             #pragma shader_feature_local _LIT
             #pragma shader_feature_local _PIXEL
+            #pragma shader_feature_local _MIXED
+            #pragma shader_feature_local _THIRD
             #pragma shader_feature_local _BUMP
             #pragma shader_feature_local _REFLECT
             #pragma shader_feature_local _CUT
@@ -87,9 +92,17 @@ Shader "TBRB/Set"
             #include "TBRBAir.cginc"
 
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
-            float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
+            float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _ProjX2, _ProjY2, _ProjX3, _ProjY3, _P4, _C4, _D4, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
-            float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
+            float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4]; float _ToneIx, _UdonTBRBToneOn; float4 _UdonTBRBToneAmb, _UdonTBRBTone[12];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
+
+            // the studio's looks (TBRBRoom): another light from all around for what's in the room, and the finished picture recoloured. _ToneIx: 0 = never, 1 the room, 2 mics and stands, 3 the control room
+            float3 Around() { float3 a = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark); return _UdonTBRBToneAmb.w > 0.5 && _ToneIx > 0.5 && _ToneIx < 1.5 ? _UdonTBRBToneAmb.rgb * lerp(1, a / max(_Ambient.rgb, 1e-3), _UdonTBRBDark) : a; }
+            float3 Toned(float3 c)
+            {
+                if (_UdonTBRBToneOn < 0.5 || _ToneIx < 0.5) return c;
+                int k = ((int)(_ToneIx - 0.5)) * 4; return saturate(c.r * _UdonTBRBTone[k].rgb + c.g * _UdonTBRBTone[k + 1].rgb + c.b * _UdonTBRBTone[k + 2].rgb + _UdonTBRBTone[k + 3].rgb);
+            }
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float2 which : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
@@ -106,16 +119,16 @@ Shader "TBRB/Set"
 
             // one of the game's lights: P = place and kind (-1 none, 0 / 2 point, 1 straight, 3 projected), C = colour and
             // range, D = direction and where it starts to fade. Projected: _ProjX/_ProjY = its axes, and the cone's two radii
-            void One(TBRBSurface s, float3 p, float3 V, float4 P, float4 C, float4 D, bool pixel, inout float3 diff, inout float3 spec, inout float3 rim)
+            void One(TBRBSurface s, float3 p, float3 V, float4 P, float4 C, float4 D, int thrower, int how, inout float3 diff, inout float3 spec, inout float3 rim)
             {
-                if (P.w < -0.5) return;
+                if (P.w < -0.5 || (how == 2 && P.w > 2.5) || (how == 3 && P.w < 2.5)) return; bool pixel = how == 1 || how == 3;
                 float3 L = -D.xyz, col = C.rgb, to = P.xyz - p; float d = length(to);
                 if (P.w < 0.5 || (P.w > 1.5 && P.w < 2.5)) L = to / max(d, 1e-4);
                 if ((P.w < 0.5 || P.w > 1.5) && !(P.w > 2.5 && D.w >= C.w)) col *= saturate((C.w - d) / max(C.w - D.w, 0.0254));
                 if (P.w > 2.5)
                 {
-                    float far = dot(-to, D.xyz); float r = max(lerp(_ProjX.w, _ProjY.w, far / C.w), 1e-3);
-                    float2 uv = float2(dot(-to, _ProjX.xyz), dot(-to, _ProjY.xyz)) / r;
+                    float4 X = thrower == 0 ? _ProjX : thrower == 1 ? _ProjX2 : _ProjX3, Y = thrower == 0 ? _ProjY : thrower == 1 ? _ProjY2 : _ProjY3; float far = dot(-to, D.xyz); float r = max(lerp(X.w, Y.w, far / C.w), 1e-3);
+                    float2 uv = float2(dot(-to, X.xyz), dot(-to, Y.xyz)) / r;
                     col *= pixel ? tex2Dlod(_ProjTex, float4(uv * 0.5 + 0.5, 0, 0)).rgb : 1.0;
                     col *= step(0.0, far) * step(max(abs(uv.x), abs(uv.y)), 1.0);
                     if (D.w < C.w) L = to / max(d, 1e-4);      // one that doesn't fade shines the same way everywhere, like the sun (measured on the Cavern's amps)
@@ -131,12 +144,17 @@ Shader "TBRB/Set"
             #endif
                 C = now;
             }
-            void All(TBRBSurface s, float3 p, float3 V, bool pixel, out float3 diff, out float3 spec, out float3 rim)
+            // how: 0 at the corners, 1 per pixel, 2 at the corners without those that throw a picture, 3 per pixel and only those
+            void All(TBRBSurface s, float3 p, float3 V, int how, out float3 diff, out float3 spec, out float3 rim)
             {
                 diff = 0; spec = 0; rim = 0; float4 P0 = _P0, P1 = _P1, P2 = _P2, P3 = _P3, C0 = _C0, C1 = _C1, C2 = _C2, C3 = _C3;
                 Moved(_LampIx.x, P0, C0, _K0); Moved(_LampIx.y, P1, C1, _K1); Moved(_LampIx.z, P2, C2, _K2); Moved(_LampIx.w, P3, C3, _K3);
-                One(s, p, V, P0, C0, _D0, pixel, diff, spec, rim); One(s, p, V, P1, C1, _D1, pixel, diff, spec, rim);
-                One(s, p, V, P2, C2, _D2, pixel, diff, spec, rim); One(s, p, V, P3, C3, _D3, pixel, diff, spec, rim);
+                int a = P0.w > 2.5 ? 1 : 0, b = a + (P1.w > 2.5 ? 1 : 0), c = b + (P2.w > 2.5 ? 1 : 0);
+                One(s, p, V, P0, C0, _D0, 0, how, diff, spec, rim); One(s, p, V, P1, C1, _D1, a, how, diff, spec, rim);
+                One(s, p, V, P2, C2, _D2, b, how, diff, spec, rim); One(s, p, V, P3, C3, _D3, c, how, diff, spec, rim);
+            #if defined(_THIRD)
+                One(s, p, V, _P4, _C4, _D4, 2, how, diff, spec, rim);
+            #endif
             }
             TBRBSurface Surface(float3 n)
             {
@@ -179,8 +197,13 @@ Shader "TBRB/Set"
                 o.t = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
             #endif
             #if defined(_LIT) && !defined(_PIXEL)
-                All(Surface(normalize(o.n)), o.wpos, normalize(_WorldSpaceCameraPos - o.wpos), false, o.diff, o.spec, o.rim);
-                o.diff = min(o.diff, 1 - lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark));       // light worked out per corner stops at full, as in the game
+                #if defined(_MIXED)
+                    const int how = 2;
+                #else
+                    const int how = 0;
+                #endif
+                All(Surface(normalize(o.n)), o.wpos, normalize(_WorldSpaceCameraPos - o.wpos), how, o.diff, o.spec, o.rim);
+                o.diff = min(o.diff, 1 - Around());       // light worked out per corner stops at full, as in the game
             #endif
                 return o;
             }
@@ -196,7 +219,7 @@ Shader "TBRB/Set"
                 c.a = saturate((c.a - _CutAt) / max(fwidth(c.a), 0.001) + 0.5); clip(c.a - 0.1);
             #endif
             #if defined(_LIT)
-                float3 diff, spec, rim, refl = 0, amb = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
+                float3 diff, spec, rim, refl = 0, amb = Around(), N = normalize(i.n); float4 sm = tex2D(_SpecMap, i.uv);
                 #if defined(_PIXEL)
                     float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
                     #if defined(_BUMP)
@@ -204,12 +227,15 @@ Shader "TBRB/Set"
                         TBRBNormals(0, b, TBRBNormalZ(b), 0, 0, 0, _DeNormal, T, B, N, nd, ns); N = nd;
                     #endif
                     TBRBSurface s = Surface(N); s.specular *= sm.rgb; s.power *= sm.a;
-                    All(s, i.wpos, V, true, diff, spec, rim);
+                    All(s, i.wpos, V, 1, diff, spec, rim);
                     #if defined(_REFLECT)
                         refl = Mirror(reflect(-V, N)) * amb * _ReflectAmount;       // the game's: the picture times the ambient light
                     #endif
                 #else
                     TBRBSurface s = Surface(N); diff = i.diff; spec = i.spec * sm.rgb; rim = i.rim;
+                    #if defined(_MIXED)
+                        float3 td, ts, tr; TBRBSurface st = s; st.specular *= sm.rgb; st.power *= sm.a; All(st, i.wpos, normalize(_WorldSpaceCameraPos - i.wpos), 3, td, ts, tr); diff += td; spec += ts; rim += tr;
+                    #endif
                     #if defined(_REFLECT)
                         refl = Mirror(reflect(normalize(i.wpos - _WorldSpaceCameraPos), N)) * amb * _ReflectAmount * _CornerReflect;
                     #endif
@@ -217,6 +243,7 @@ Shader "TBRB/Set"
                 s.albedo = c.rgb;
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
             #endif
+                c.rgb = Toned(c.rgb);
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);
                 float4 glow = tex2D(_GlowMap, i.uv); c.rgb = saturate((c.rgb + glow.rgb * i.flick * _GlowTint.rgb * lerp(1, glow.a, _GlowTint.a)) * _Bright);
             #if defined(_AIR)

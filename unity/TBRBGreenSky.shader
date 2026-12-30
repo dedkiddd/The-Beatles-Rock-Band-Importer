@@ -2,10 +2,11 @@
 // as in the game. In a headset that would be sickening, so there it's a still dome round the room, the picture going round it mirrored.
 Shader "TBRB/Green Sky"
 {
-    Properties { [NoScaleOffset] _MainTex ("Picture", 2D) = "black" {} _Middle ("Middle of the dome, and how wide", Vector) = (-2, 1.6, -1, 9) [Toggle] _Dome ("Show the dome here too", Float) = 0 }
+    Properties { [NoScaleOffset] _MainTex ("Picture", 2D) = "black" {} _Middle ("Middle of the dome, and how wide", Vector) = (-2, 1.6, -1, 9) [Toggle] _Dome ("Show the dome here too", Float) = 0
+        [HideInInspector] _Film ("A film over it", Float) = 0 [HideInInspector] _FilmR ("", Vector) = (1,0,0,0) [HideInInspector] _FilmG ("", Vector) = (0,1,0,0) [HideInInspector] _FilmB ("", Vector) = (0,0,1,0) }
     SubShader
     {
-        Tags { "Queue"="Geometry+400" "IgnoreProjector"="True" }          // after what stands in front of it, so nothing is painted twice
+        Tags { "Queue"="Geometry+480" "IgnoreProjector"="True" }          // after what stands in front of it, so nothing is painted twice
         Pass
         {
             Cull Off ZWrite Off ZTest LEqual
@@ -15,7 +16,7 @@ Shader "TBRB/Green Sky"
             #pragma target 3.5
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
-            sampler2D _MainTex; float4 _Middle; float _Dome, _VRChatCameraMode, _VRChatMirrorMode;
+            sampler2D _MainTex; float4 _Middle, _FilmR, _FilmG, _FilmB; float _Film, _Dome, _VRChatCameraMode, _VRChatMirrorMode;
             struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f { float4 pos : SV_POSITION; float3 way : TEXCOORD0; float4 at : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
             v2f vert(appdata v)
@@ -53,7 +54,8 @@ Shader "TBRB/Green Sky"
                     float2 t = float2(atan2(p.x, p.z) / (UNITY_PI * 2) * 4, (asin(clamp(p.y / length(p), -1, 1)) / UNITY_PI * 180 + 12) / 51);     // four pictures round, 51 degrees tall
                     uv = abs(frac(t * .5) * 2 - 1);
                 }
-                return float4(GammaToLinearSpace(tex2Dlod(_MainTex, float4(uv, 0, 0)).rgb), 1);
+                float4 c = float4(tex2Dlod(_MainTex, float4(uv, 0, 0)).rgb, 1); if (_Film > .5) c.rgb = saturate(float3(dot(c, _FilmR), dot(c, _FilmG), dot(c, _FilmB)));
+                return float4(GammaToLinearSpace(c.rgb), 1);
             }
             ENDCG
         }

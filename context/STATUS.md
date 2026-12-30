@@ -37,19 +37,27 @@ Free to take. Put your name in the table above first.
 
 ### Abbey Road, what's there
 - The studio with 11 layouts, the control room (mixer swaps, tape reels turn), the back room with every button, and the ashtray's smoke turning.
-- **Green screens:** all 39, with loops that close and birds and sun like the game's videos.
-- **Color filters:** 31 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Left out: gradient maps, bloom, trails and ripples.
-- **Empty box:** no props, green when no green screen is up, with its own panels. It stands at x 1500, out of everybody's view.
+- **Green screens:** all 39 and Come Together's own two (41), with loops that close and birds and sun like the game's videos.
+- **Color filters:** 37 of the game's screen effects as buttons, just for who presses. `TBRBFilter`, numbers from `filters.json` (`FILTERS` in `unity_world.py`). Three of them move (Color Split, Ripples, Crazy Ripples). F takes a filter off from anywhere, and so does holding jump, for VR. A sign over the buttons says so (`TBRBSign.png`). Left out: gradient maps, bloom and trails.
+- **Come Together:** its stripes and spots come from `abbeyroad01wallfade`. While they're up, everybody and everything in the room turns to black ink and paper (`TBRBInk`), on any avatar. Pressing again gives the plain white one. In the control room you stay in colour.
+- **The filmed dancer:** the woman in Something's wall and the flower stage's hula girls (the FLOWERS button's third look). Danced and filmed ahead of time by `unity_dancer.py`, drawn by `TBRBDancer.cginc`.
+- **Empty box:** no props, green when no green screen is up, with its own panels. It stands above the studio, at y 100.
+- **Performance spaces:** 01, 02, 02rev (Revolution), 03, 04 and 06, stacked above the studio (y 200 to 700). There is no 05. Their looks change with a button for everyone. `TBRBPlaces` shows only the one you're in.
+- **What's in the performance spaces:** sparkles on 01's curtain, fog in 02 and 02rev, moving flowers in 03 (from Hello Goodbye), a spotlight for each Beatle in 02, nine pictures in Revolution's, and a button that puts the mics away. Curtains, mics and stands have no colliders, so every button can be reached. 03's main floor is .6 m under its stage, with two ramps up.
+- **Lights on people:** every green screen and every look of a space lights the players with the game's own Beatle lights (Vines: pink and green, changing as it goes). `TBRBLights`, numbers from `people.json` (`unity_people.py`). Works on any avatar.
+- **Studio colors:** a COLORS button for everyone with six looks from the game's file (normal, blue, green, black & white, blue shadows, bulldog), and NORMAL to end them. `TBRBRoom` tells the shader, numbers from `studio.json` (`STUDIO` in `unity_people.py`).
+- **The game's camera:** `TBRBDirector` cuts between the game's real shots for the place and layout you're in (`shots.json`). Just for who switches it on. B or jump goes back to your own view. Next, last, hold, wide or close, zoom, and aim at you: as buttons in the back room and every space, and on a screen as keys (N M H G X T).
+- **Camera boxes:** put your own VRChat camera in one and it gets the game's camera, while you keep your own eyes. Can't be tested in the simulator, so it needs a real try in VRChat.
+- **The scene:** the owner saved the remake over his old `Assets/dreamscapes.unity`, with its world ID. That is the real scene now. The builder works in whatever open scene holds the set.
 - **Mirror:** the owner's own mirror (`3.0 Mirror.prefab`), with new buttons on the wall beside it (`TBRBMirror`).
 
 ### Abbey Road, what's left, in order
-1. **Performance spaces** 01, 02, 02rev, 03, 04, 06, with teleports. There is no 05. 02rev is Revolution. Put them out along x like the empty box; the back room's end wall has room for the buttons beside EMPTY BOX.
-2. **Studio light.** The game's walls are about 1.2 to 1.6 times brighter than ours. Dark filters show it most. Needs studio screenshots without post-processing.
-3. The band's own amps. The game's colour presets (`Presets.anim`) as looks.
-4. A recording box: a director's camera running the game's real shots (the owner: "maybe").
-5. Left out of the green screens: the dancing woman in Something and the band's spotlight in Lights.
+1. Uploading. All five scenes hold their world IDs and open as the right world in VRChat's panel (2026-12-27). The owner has to press OK on VRChat's copyright box himself.
+2. For a later update: the band's spotlight in Lights.
 
-Not tried: VR, a second player. In a headset the kaleidoscope filters only do their colours, since bending the view makes people sick.
+Dropped by the owner: the band's own amps. Players bring their own as world drops.
+
+Not tried: VR, a second player. The kaleidoscope filters bend the view in a headset too. The owner is fine with that.
 
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
@@ -63,6 +71,7 @@ PC stays the priority.
 - **Avatars** (`TBRB > Quest Version`, branch `quest-avatars`): a second, lighter avatar: Bright or Matcap (the two looks the owner asked for), or Game Shine (closest to PC), each its own avatar, everything on one texture sheet, and PhysBones cut to VRChat's limit. Made and checked in Unity with John (5 outfits). Next: upload it, look at it on a headset, then merge.
 - Too many triangles, meshes and material slots for any rank but Very Poor while he has several outfits. One outfit and one guitar is the way to a better one.
 - Worlds: not started.
+- The owner's **live** worlds already have an old Android version each. Uploading only for Windows leaves that one up for Quest players.
 
 ## Blender importer
 - Works: band, sets, cameras, lighting, post effects (`README.md`).

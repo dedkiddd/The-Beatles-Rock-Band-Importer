@@ -43,7 +43,26 @@ Newest first. Date, who, what changed, what was tested, what wasn't.
 - **Quest materials:** bakes the game's lighting, highlights, cube maps and eye reflections into shared matcaps for VRChat's Toon Standard. New files only: `TBRBQuest.cs`, `TBRBQuestBake.shader`, `TBRBQuestBake.cginc`. How to use it is in `docs/unity-avatars.md`.
   Tested outside Unity: the bake maths compiled and compared with `TBRBCore.cginc` on made-up clothes, skin and hair colours, and the C# compiled against stand-ins for Unity's classes. Not tested: Unity itself, a real Beatle, a Quest.
 
+## 2026-12-27, dedkiddd's Claude
+- **Come Together:** its stripes, spots and plain white as two more green screens, everybody turned to ink with them, and six of the song's screen effects as color filters. Read from the song's own file and compared with the owner's video.
+- **Green screens fixed:** Stripes 1 to 5, Indian 1 and 3 had the wrong colours (see GREEN-SCREENS, blend 5).
+- **Way out of a filter:** F, or holding jump. A sign over the buttons says so.
+- **The filmed dancer:** the woman in Something and the flower stage's hula girls. The song never switches the hula girls on, so nobody can compare those with a video.
+  Tested in Play mode: all of the above, 88 to 94 fps, the hold-jump way through its timer. Not tested: the F key, a real held jump, VR, a second player.
+- **Studio colors:** six looks on one button. Tested in Play mode: all of them, with a green screen, another layout and Revolution in between, 88 to 93 fps. Left out: three of the five colour presets, which only make the room darker.
+- **Upload prep:** world IDs put into the Shea, Rooftop and Cavern scenes. Sullivan, Shea, Rooftop and Cavern opened, played and every panel button pressed: no errors, 80 to 97 fps. Nothing was uploaded.
+- **Lights on people:** the other 29 green screens looked at one by one too.
+- **Lights on people:** `unity_people.py` reads the Beatles' own lights out of every green screen and every look of a space, `TBRBLights` puts them on the players. The light probes are gone from `dreamscapes.unity`, lamps do it now. Tested in Play mode with one of the owner's Georges and two white balls: 10 of the 39 green screens and all six spaces, 89 to 92 fps. Not tested: VR, a second player.
+- **Performance spaces, the owner's list:** effects, spotlights, mics on a button, reachable buttons, 03's main floor, a way out of the camera, camera boxes. Built in `dreamscapes.unity`. Tested in Play mode: every place and look, 87 to 94 fps. Not tested: VR, a second player, the camera boxes with a real VRChat camera.
+- **Camera controls:** last shot, hold, wide or close, zoom, aim at you, with a strip on the screen that lists the keys. Tested in Play mode through the buttons' events. Not tested: the keys themselves, VR.
+- **Revolution against the owner's videos:** the pictures are painted on the curtain like in the game, in the right place, size and colours (compared from the video's own camera), ALL RIGHT together with the peace hands, softer fog in 02 and 02rev. The game's camera leaves the panels out and skips blocked shots. Tested in Play mode, 89 to 92 fps.
+
 ## 2026-12-26, dedkiddd's Claude
+- **Performance spaces:** all six, stacked above the studio, with a panel in the back room and a look button for everyone. `TBRBPlaces` shows only the one you're in. Tested in Play mode: every teleport and look, about 90 fps. Not tested: VR, a second player.
+- **Drift fixed:** people slid sideways in the empty box because it stood at x 1500. See GOTCHAS.
+- **The game's camera:** `TBRBDirector` and `shots.json`, 306 real shots. Tested in Play mode: it cuts and follows the place. Its picture was upside down in that test. The fix isn't tested yet.
+- **Revolution from the owner's videos:** three projectors, lamp colours per picture, curtain lit at its corners. Not tested in Unity yet.
+- **Builder keeps hand edits on materials.** Not tested in Unity yet.
 - **Abbey Road extras:** 31 color filters, mirror buttons, the empty box, a mixer swap, turning tape reels and smoke. New: `TBRBFilter`, `TBRBMirror`, `Editor/TBRBExtras.cs`, two button pictures (`make_panel.py looks` and `more`).
   Tested in Play mode: buttons, there and back, about 90 fps, once 42 with the high mirror. Not tested: VR, a second player.
 - **Green screens:** the clouds move (a trigger with a speed below 0), and jumps hidden inside loops are gone.

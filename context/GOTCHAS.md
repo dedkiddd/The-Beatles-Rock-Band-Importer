@@ -27,11 +27,24 @@ Things that cost time once already.
 - Don't add an AssetPostprocessor to someone's project. It re-imports every texture.
 - Look at a picture as well as the numbers. A test once said "0.0 mm off" while the legs were backwards.
 
-- Anything more than 1000 m away is past the players' view and costs nothing to draw. The empty box is at x 1500. A full-screen card or dome needs bounds that reach that far, but not down to the green screens' cameras at y -3000.
+- **Players slide sideways when they stand far from the middle of the world**, without touching anything: 3 mm a second at 100 m, 6 at 200 m, a lot more at 1500 m. Height is held by the floor. So put extra places **above** each other (Abbey Road's are at y 100 to 700), never beside. A full-screen card or dome needs bounds that reach that far, but not down to the green screens' cameras at y -3000.
+- The syntax check in the sandbox doesn't know types. After sending scripts, check `Library/ScriptAssemblies/Assembly-CSharp-Editor.dll` is newer than your files. If not, look for `error CS` in Editor.log. Otherwise the build quietly runs the old scripts.
+- The game lights a thing at its corners unless it has a normal map. Only lamps that **throw a picture** are per pixel on it (`mixed` in the manifest, `_MIXED` in `TBRBSet`). Doing everything per pixel puts round spots on big curtains.
+- A performance space's looks are more than a picture. Their triggers (`gobo_earth.trig`...) also swap the lights (`environment.anim`), recolour the ordinary lamps (`pointlight_color.anim`) and aim **three** projectors (`light_trans01.anim`). A lamp can take its colour from another one (`owner`).
+- **Revolution's pictures are painted flat on the curtain** (`stage_curtain_render.mat`, seen again and again along it). The three projectors light only the floor and the riser, not the curtain or the amps (`dry`). Found by solving the camera of the owner's video from the amps and the riser, then reading where each fist sits.
+- A material's stretch and turn go round the **middle** of the picture (.5, .5), not its corner. Only the performance spaces do this so far. Everywhere else a repeating texture may sit a little off, which nobody can see.
+- What a video shows has the song's colour filter in it. Revolution's fists are white and pink in the files, yellow and red on screen (`tint`, `hue`, `inside`).
+- **Light on people that changes:** light probes can't change while playing, so Abbey Road has none (`Lightmapping.lightingDataAsset = null`). Three directional lamps that only touch the player layers (9, 10, 18) do it, one `ForcePixel` and two `ForceVertex` (those end up in the same place as probes and cost almost nothing), plus `RenderSettings.ambientLight`. Udon may change all of that. Everybody sees the light of the place **they** are in.
+- A Beatle's `.env` often takes its colour from another one (`owner`), and his lamps from Paul's. Reading `paul.env` alone gives black. The other venues' `people` in the manifest still ignore the owner. Fixing that changes finished worlds, so ask first.
+- A new Udon script goes in the list in `TBRBWorldShow.Programs()`, or adding it fails. The first build after that only makes its program asset. Build once more.
+- What only adds light on top: the game fades display colours first, then adds. Fading with alpha in linear light comes out far too strong (fog looked like grey balls). `intensify` on a material doubles its colour.
+- The colours of floating bits are baked into their corners (`bits.bytes`). To make fog weaker, change its material's colour, not the numbers in `bits.json`.
+- A tiny camera that films a flat scene has to look down on it (`LookRotation(down, forward)`). The game's film scenes lie flat.
 - A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
 
 **Rebuilding**
-- The owner sets things by hand, like the back room's floor tiling (2 x 1). Put it in the builder too, or the next build undoes it.
+- The owner sets things by hand. The builder keeps what's changed on a set's **materials** (it compares with `_made~`, a copy from the last build). Anything else, like moved objects or removed colliders, still has to go in the builder.
+- The control room's window and mixer have no colliders on purpose. The owner asked.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
 - **Some of the game's meshes have every triangle twice:** John's third Pepper trousers and shoes. It also stops any code that makes meshes lighter, because no edge has only two triangles.

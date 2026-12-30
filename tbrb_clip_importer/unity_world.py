@@ -53,6 +53,8 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                       'rays': ((51.3, 0, 17.9), 175, 6, 46)},
           # first try, not checked against the game yet
           'abbeyroad01': {'room': lambda chain, x: 'Studio', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True, 'layouts': True, 'loose': 'main_room_no_color.env',
+                          # the film look on top of the lamps, measured on Here Comes The Sun: the same room is (50, 36, 30) there and (45, 27, 21) without it
+                          'look': ([.92, .04, .04, .027], [.04, .92, .04, .034], [.04, .04, .92, .029]),
                           # lights off: about twice the light the game dims this room to for its spots, so that people can still find their way. The control room stays on behind its window
                           'dim': (.06, .42, ('control_room_main_light.lit',), ('control_room.env',)),
                           'scroll': ('ashtray_smoke.mat',), 'lend': {'white_wall.mat': 'control_room.env'}, 'undimmed': ('altec.mat',),
@@ -71,6 +73,31 @@ VENUES = {'sullivan': {'room': _sullivan, 'crowds': (('crowd_low_all.crd', 700),
                      'moves': ((('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04'), ('c_idle_02', 'c_tapfoot_78_01', 'c_dance_mel_78_04')),
                                (('c_dance_mel_112_01', 'c_dance_mel_78_03', 'c_clap_112_01'), ('c_dance_mellow_112_01', 'c_dance_mel_78_03', 'c_clap_112_01')),
                                (('c_dance_int_112_02', 'c_excited_01', 'c_applause_03'), ('c_dance_int_112_03', 'c_dance_excited_112_01', 'c_applause_03')))}}
+# The performance spaces (there is no 05; 02rev is Revolution's). 'drop': what belongs to the little pictures other cameras film. 'throws': the picture a lamp
+# throws when a song begins. 'swap': looks of the same place, each with other materials on some meshes; 'pics' and 'scroll' come from the animation that runs then
+GOBO = ('gobo01.mat', 'gobo02.mat', 'spotlight_mask.mat', 'white.mat')
+# 'films': looks whose lamp throws a moving picture: (name, little scene, its seconds and (first, last frame, speed), lamp, how much brighter, frame of the lamp's own animations)
+TURNING = tuple((n, s, 60, (0, 3600, 2.0)) for n, s in (('Stripes', 'gobo_bw_stripes01'), ('More stripes', 'gobo_bw_stripes02'), ('Rays', 'performance_space04_gobo')))
+# the last two: the frames of light_trans01.anim and of pointlight_color.anim that the look's own trigger (gobo_earth.trig...) plays
+REVOLT = (('Earth', 'rev_earth', 20, (0, 300, .5), 1, 0), ('Peace', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Soldiers', 'rev_soldier', 3.333, (0, 10, .1), 11, 1), ('Flowers', 'rev_flower', 6.667, (0, 200, 1.0), 7, 2), ('Fists', 'rev_fist', 28.571, (0, 600, .7), 3, 1),
+          ('All right', 'rev_peace', 14.286, (0, 300, .7), 3, 1), ('Bombs', 'rev_bomb', 9.333, (0, 280, 1.0), 7, 3))
+FOG = (('fog', ('fog_left.part', 'fog_middle.part', 'fog_right.part'), 30),)      # 'bits': what floats in the air, for TBRBBits.shader
+for _n, _v in {'01': {'bits': (('sparkles', ('sparkles.part',), 4),), 'films': tuple(x + ('floor_spot_drum.lit', 1, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING), 'throws': {'floor_spot_drum.lit': 'floor_spot.tex'}, 'drop': GOBO}, '02': {'bits': FOG, 'spots': True, 'drop': GOBO}, '04': {'drop': GOBO, 'films': tuple(x + ('union_jack_gobo.lit', 2.5, None) for x in TURNING), 'swap': (('Plain', {}),) + tuple((x[0], {}) for x in TURNING)},
+               '02rev': {'bits': FOG, 'away': 1.3057, 'dry': ('stage_curtain', 'super_beatle'), 'hue': {'fist01.mat': (1.0, .315, .4), 'fist02.mat': (1.0, 1.0, 1.0)}, 'inside': {'fist01.mat': (1, 1, 1), 'fist02.mat': (1, .51, .58)},
+                         'tint': {'Fists': (3.2, 2.3, 1.0), 'Peace': (2.0, 1.2, .55), 'All right': (2.0, 1.2, .55), 'Flowers': (2.0, 1.4, .55), 'Bombs': (1.7, 1.5, .65)}, 'films': tuple(x[:4] + ('projection01.lit', 1, x[4], x[5]) for x in REVOLT), 'swap': (('Plain', {}),) + tuple((x[0], {'stage_curtain.mesh': 'stage_curtain_render.mat'}) if x[0] != 'All right' else ('All right', {'stage_curtain.mesh': ('wall_text.mat', 'stage_curtain_render.mat')}) for x in REVOLT) + (('Factory', {'stage_curtain.mesh': 'wall_factory.mat'}), ('Marching', {'stage_curtain.mesh': 'wall_soldiers.mat'})),
+                         # wall.anim: other pictures straight on the curtain. How bright: measured in a video of the song, they are much fainter than the file says
+                         'like': {'wall_factory.mat': ('stage_curtain01.mat', 'factory.tex', (.55, .89, .39)), 'wall_soldiers.mat': ('stage_curtain01.mat', 'soldier_wall.tex', (1, 1, 1)), 'wall_text.mat': ('stage_curtain01.mat', 'allright.tex', (1, 1, 1))}, 'drifts': {'wall_factory.mat': [.6, 0]}, 'cues': (('Factory', 1), ('Marching', 0)),
+                         # its second mic was left at the side of the stage. It goes in front of Paul, as far from him as John's is from John, where they stand for a song John sings
+                         'beside': ('mic_budokan01', 'mic_budokan', 'paul', 'john', 4),
+                         'shown': {'stage_curtain_render.mat': .4, 'wall_factory.mat': .45, 'wall_soldiers.mat': .5, 'wall_text.mat': .2},
+                         'drop': GOBO + ('all.mat', 'earth.mat', 'explosion_anim.mat', 'fist01.mat', 'fist02.mat', 'flower.mat', 'light.mat', 'peace.mat', 'right.mat', 'soldier01.mat', 'stars.mat')},
+               '03': {'films': (('Flowers', ('flowers', ('flower02.part', 'flower01.part', 'light_projector.mesh'), 'render_cam.cam'), 40, None, 'flower_projection01.lit', 1, None),), 'swap': (('Plain', {}), ('Flowers', {}), ('Hula girls', {})), 'throws': {'flower_projection01.lit': 'light_projector.tex', 'flower_projection02.lit': 'light_projector.tex'},
+                      'drop': ('dancer.mat', 'light_projector.mat', 'rainbow.mat', 'renderlady.mat', 'renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat', 'stage_curtain_nopix.mat', 'render_curtain_nopix.mat')},
+               '06': {'shown': {'clouds.mat': 1.0, 'zig_zags.mat': 1.0}, 'hide': ('curtain_render.mesh', 'curtain_mask.mesh'), 'pics': {'point_lines.mat': 'point_lines_spin.tex', 'dots.mat': 'dots_spin.tex', 'blocks.mat': 'blocks_spin.tex'},
+                      'scroll': ('point_lines.mat', 'dots.mat', 'blocks.mat', 'clouds.mat', 'cloud_mask.mat', 'zig_zags.mat', 'zig_zag_mask.mat'), 'scroll_in': 'curtain_mat_spins.anim',
+                      'swap': (('Plain', {}), ('Lines', {'curtain_render.mesh': 'point_lines.mat'}), ('Dots', {'curtain_render.mesh': 'dots.mat'}), ('Blocks', {'curtain_render.mesh': 'blocks.mat'}),
+                               ('Clouds', {'curtain_render.mesh': 'clouds.mat', 'curtain_mask.mesh': 'cloud_mask.mat'}), ('Zig zags', {'curtain_render.mesh': 'zig_zags.mat', 'curtain_mask.mesh': 'zig_zag_mask.mat'}))}}.items():
+    VENUES['performancespace' + _n] = dict({'room': lambda chain, x: 'Mics' if any(c.startswith('mic_') for c in chain) else 'Stage', 'crowds': (), 'card': 75.0, 'film': True, 'measured': True, 'still': True}, **_v)
 BAND = ('george', 'john', 'paul', 'ringo')
 
 
@@ -231,6 +258,8 @@ def export_world(root, venue, folder, log=print):
         o = lit.get(L['owner'])
         if o and o is not L:
             L['color'] = o['color']
+    for n, t in V.get('throws', {}).items():
+        lit[n]['tex'] = t
     was = {n: e['ambient'] for n, e in env.items()}
     for e in env.values():
         if not V.get('measured'):
@@ -265,6 +294,10 @@ def export_world(root, venue, folder, log=print):
         s = ti.parse_mat(ch, n); s['lk'] = c._lk_mat(c.plain_mat(ch)); mats[key or n] = s
     for n, ch in hx['mats'].items():
         material(n, ch)
+    for n, t in V.get('pics', {}).items():
+        mats[n]['diffuse'] = t
+    for n, (src, t, col) in V.get('like', {}).items():
+        mats[n] = dict(mats[src], diffuse=t, color=(*col, 1.0), lk=dict(mats[src]['lk'], color=(*col, 1.0), env=False))
     # Props come from different files that may use one name for different materials: most of the rooftop's are called '01 - Default'
     own = {}; from_file = {getattr(e.obj, 'file_path', ''): e.dir for e in top.entries if e.type == 'WorldInstance' and getattr(e, 'dir', None)}
     for e in top.entries:
@@ -294,12 +327,12 @@ def export_world(root, venue, folder, log=print):
         objs.append(o)
 
     # ---- what moves: pictures that slide (Shea's crowd) and pieces that shake (its banners)
-    scroll = {}; slides, moves, hidden = {}, {}, {n for n, v in hx['showing'].items() if not v} - set(V.get('show', ())) | set(V.get('hide', ()))
+    scroll = dict(V.get('drifts', {})); slides, moves, hidden = {}, {}, {n for n, v in hx['showing'].items() if not v} - set(V.get('show', ())) | set(V.get('hide', ()))
     for an, ks in hx['propanims'].items():
         for what, prop, _, keys, *_ in ks:
-            if what in V.get('scroll', ()) and prop in ('tex_xfm x', 'tex_xfm y'):
+            if V.get('scroll_in', an) == an and what in V.get('scroll', ()) and prop in ('tex_xfm x', 'tex_xfm y'):
                 scroll.setdefault(what, [0, 0])['xy'.index(prop[-1])] = round((keys[-1][0] - keys[0][0]) / (keys[-1][1] - keys[0][1]) * 30, 4)
-            elif prop == 'tex_xfm y':
+            elif prop == 'tex_xfm y' and not V.get('still'):
                 slides.setdefault(what, keys)
     slide_ix = {n: i for i, n in enumerate(sorted(slides))}
     for an, ks in hx['propanims'].items():
@@ -325,6 +358,9 @@ def export_world(root, venue, folder, log=print):
     lay = lay[0] if isinstance(lay, tuple) else lay
     # a song starts by putting the mics in front of the band. In the file they're parked wherever they were last left
     stands = {n: lay[n][0][0] @ W.inverted() for n, W, *_ in hx['insts'] if lay.get(n) and ('mic' in n or 'km54' in n) and lay[n][0][0].translation.length > 0}
+    if V.get('beside'):
+        stray, like, who, him, i = V['beside']; at = {n: W for n, W, *_ in hx['insts']}
+        stands[stray] = Matrix.Translation(lay[who][i][0].translation - lay[him][i][0].translation) @ at[like] @ at[stray].inverted()
     for o in objs:
         n = next((x for x in list(o.get('tbrb_chain') or []) if x in stands), None)
         if n:
@@ -338,6 +374,11 @@ def export_world(root, venue, folder, log=print):
             w_ = tuple(dict.fromkeys(x for x in [o.get('tbrb_milo') or ''] + list(o.get('tbrb_chain') or []) if x in moved))
             if w_:
                 fit_of[o.name] = w_; fits.setdefault(w_, len(fits)); blocks.append((w_, o.name, o.matrix_world.copy(), [Vector(x) for x in o.bound_box]))
+    # the looks: copies of a few meshes, each wearing that look's material
+    for i, (nm, wear) in enumerate(V.get('swap', ())):
+        for o in [o for o in objs if o.get('tbrb_milo') in wear and 'tbrb_room' not in o]:
+            for m_ in (lambda x: x if isinstance(x, tuple) else (x,))(wear[o['tbrb_milo']]):      # one picture, or some on top of each other
+                q = o.copy(); coll.objects.link(q); q['milo_material'] = m_; q['tbrb_room'] = 'Look %d %s' % (i, nm); objs.append(q)
     twin_env = {}
     for o in objs:
         chain = list(o.get('tbrb_chain') or []); e_ = o.get('tbrb_env') or next((grp_env[x] for x in chain if x in grp_env), None)
@@ -350,7 +391,7 @@ def export_world(root, venue, folder, log=print):
         if o.type != 'MESH' or not o.data.polygons:
             continue
         mn = next((own[(x, mn)] for x in chain if (x, mn) in own), mn)
-        if (n in cans and 'tbrb_env' not in o) or mn not in mats or n in hidden or mn.startswith('cop_bone') or 'Crowd_mesh.grp' in chain or 'Crowd_mesh_street.grp' in chain:
+        if (n in cans and 'tbrb_env' not in o) or mn not in mats or mn in V.get('drop', ()) or n in hidden and 'tbrb_room' not in o or mn.startswith('cop_bone') or 'Crowd_mesh.grp' in chain or 'Crowd_mesh_street.grp' in chain:
             skipped.append(o.name); continue
         s = mats[mn]
         lk = s['lk']
@@ -363,7 +404,7 @@ def export_world(root, venue, folder, log=print):
         if en is None and V.get('loose') and any(x[0] in chain for x in hx['insts']):
             en = V['loose']
         x = sum((o.matrix_world @ Vector(b)).x for b in o.bound_box) / 8
-        room = V['room'](chain, x)
+        room = o.get('tbrb_room') or V['room'](chain, x)
         r3 = lambda v: tuple(round(x, 4) for x in v)
         sky = hx['groups'].get('skybox.grp', []); layer = sky.index(n) + 1 if n in sky and V.get('rays') else 0
         key = (room, en if lk['env'] else '', s['diffuse'], s['normal'], s['specular'], s['emissive'], lk['blend'], lk['cull'],
@@ -396,6 +437,8 @@ def export_world(root, venue, folder, log=print):
         vals = []
         for l in me.loops:
             k = lk['color'] if not lamp_floor else (1, 1, 1, lk['color'][3])
+            if o.get('milo_material') in V.get('shown', {}) and 'tbrb_room' in o:      # faded in by an animation
+                k = _painted(V, o['milo_material'], room, s, k)[0]
             if vc:                                                     # 'prelit': the vertices' own colours instead of the material's (measured: Shea's stage)
                 u = vc[l.vertex_index]
                 k = ((u >> 16 & 255) / 255, (u >> 8 & 255) / 255, (u & 255) / 255, k[3] * (u >> 24 & 255) / 255)
@@ -512,7 +555,7 @@ def export_world(root, venue, folder, log=print):
         if len(ls) > 4:
             log('  %s has %d lights, only 4 are kept' % (en, len(ls)))
         dif_file = tex(dif, 'diffuse')
-        if blend == 3 and not base.startswith('sky') and not layer:
+        if blend == 3 and not base.startswith('sky') and not layer and not room.startswith('Look '):
             hole = cut or solid(dif, obs)
             if hole is not None:
                 blend, cut = 1, hole
@@ -528,7 +571,8 @@ def export_world(root, venue, folder, log=print):
                           'ambientDark': [round(x, 4) for x in (e['ambient'] if own_ else off['env'].get(e_amb(en), e['ambient']))] if e else [0, 0, 0],
                           'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and reflect.get(obs[0][1], bytes(cubes[0])) != bytes(cubes[0])),
                           'emissive': glow, 'glowColor': gcol, 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
-                          'cut': cut, 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': ppx, 'deNormal': deno, 'tiling': [uv[0], uv[4], uv[9], uv[10]] if uv else [1, 1, 0, 0], 'repeat': rep})
+                          'cut': cut, 'bright': _painted(V, obs[0][1], key[0], mats[obs[0][1]], mats[obs[0][1]]['lk']['color'])[1] if obs[0][1] in V.get('shown', {}) and key[0].startswith('Look') else 0, 'dry': any(k.startswith(x) for x in V.get('dry', ())), 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': bool(ppx), 'mixed': bool(not ppx and V.get('still') and any(l['type'] == 3 for l in ls)), 'deNormal': deno, 'tiling': [uv[0], uv[4], round(uv[9] + (.5 - .5 * uv[0] if V.get('still') else 0), 5), round(uv[10] + (.5 - .5 * uv[4] if V.get('still') else 0), 5)] if uv else [1, 1, 0, 0],      # the game turns and stretches a picture round its middle
+                           'repeat': rep})
         for q, _ in obs:
             q.data.transform(M)
             for what, lo, hi in V.get('cutout', ()):
@@ -560,6 +604,13 @@ def export_world(root, venue, folder, log=print):
                                   'lights': [{'color': [round(x, 4) for x in lit[n]['color']],
                                               'dir': D((lit[n]['world'].to_3x3() @ Vector((0, 1, 0))).normalized())}
                                              for n in e['lights'] if n in lit and max(lit[n]['color']) > 0]})
+    if V.get('spots'):
+        # a spotlight for each Beatle, off until somebody asks for one. The game's follow them about, so here they hang over their places the way Ringo's hangs over his
+        r = next(l for l in man['lamps'] if l['name'] == 'ringo'); man['lamps'] = [l for l in man['lamps'] if l['name'] not in BAND]; man['spots'] = []
+        place = {n: Vector(U(lay[n][0][0].translation)) for n in BAND}
+        for n in BAND:
+            feet = place[n]; up = Vector((feet.x, r['pos'][1], feet.z + (r['pos'][2] - place['ringo'].z))); way = (feet - up).normalized(); side = Vector((1, 0, 0)); side = (side - way * side.dot(way)).normalized()
+            man['spots'].append({'name': n, 'type': 3, 'pos': [round(x, 4) for x in up], 'dir': [round(x, 4) for x in way], 'right': [round(x, 4) for x in side], 'up': [round(x, 4) for x in way.cross(side)], 'color': [2.6, 2.6, 2.6], 'range': r['length'], 'fall': r['length'], 'top': r['top'], 'bottom': r['bottom'], 'length': r['length']})
     man['setups'] = []
     for i in range(max((len(v) for v in lay.values()), default=0)):
         spots_ = []
@@ -581,7 +632,7 @@ def export_world(root, venue, folder, log=print):
         if e.type == 'Flare' and id(e) in walk.spans:
             ch = walk.b[slice(*walk.spans[id(e)])]; m = re.search(rb'[\w. ]+\.mat', ch)
             s = mats.get(m.group().decode().strip()) if m else None
-            if s:
+            if s and s['diffuse'] and s['diffuse'] in hx['texs']:
                 man['flares'].append({'pos': U(c._xfm_matrix(_f(ch, 69, 12)).translation), 'size': list(_f(ch, m.end(), 2)), 'tex': tex(s['diffuse'], 'diffuse'), 'color': [round(x, 4) for x in s['color'][:3]]})
     # ---- the cameras going off in the crowd: anywhere there's somebody painted
     if V.get('flashes') and 'cam_flash.tex' in hx['texs']:
@@ -604,7 +655,16 @@ def export_world(root, venue, folder, log=print):
         _sky(c, ti, walk, top, hx, mats, tex, U, D, V['rays'], man, folder)
     if V.get('smoke'):
         _smoke(c, walk, top, mats, tex, U, D, man)
-    man['slideFrames'], man['slideSeconds'] = 20, 2.0
+    if V.get('layouts') or V.get('still'):
+        _shots(path, U, D, folder, log)
+    if V.get('bits'):
+        from . import unity_green as ug
+        ug.export_green(root, folder, None, log, (path, [((n, things, None), long, None) for n, things, long in V['bits']]), 'bits')
+    if V.get('films'):
+        _films(hx, V['films'], V.get('cues', ()), lit, U, D, path, folder, root, man, log, V)
+    if venue == 'performancespace03':
+        _hula(c, mi, hx, walk, root, folder, U, log)
+    man['slideFrames'], man['slideSeconds'] = 20, 2.0; man['lookNames'] = [n for n, _ in V.get('swap', ())]
     man['slides'] = [{'name': n, 'at': [round(x, 5) for x in _curve(slides[n], 20)]} for n in sorted(slides)]
     if moves:
         _moves(hx, moves, M, folder, man)
@@ -615,6 +675,36 @@ def export_world(root, venue, folder, log=print):
         venue, len(out), len(materials), len(tx.files), sum(p['tris'] for p in man['parts']), len(man['lamps']), ', '.join(sorted(set(skipped)))))
     return man, out, U
 
+
+
+def _hula(c, mi, hx, walk, root, folder, U, log):
+    """the flower stage's hula girls (hula01.trig): one filmed dancer on 72 cards along the curtains, three of them one behind the other in changing
+    colours. The song never switches them on. Writes dancers.json: for each colour a mesh (place, picture) and its colours over a loop"""
+    from . import unity_dancer, unity_green as ug
+    flip = unity_dancer.film(c, root, 'performancespace03', bytes(walk.b), os.path.join(folder, 'Textures', 'dancer.png'), log); out = []
+    if not flip:
+        return
+    chunks = {m[0]: m for m in hx['meshes']}
+    def shape(n):
+        g = ug.plain_mesh(chunks[n][1])
+        if g is None:
+            try:
+                d = mi.parse_mesh_entry(chunks[n][1], n); return [v['co'] for v in d['verts']], [(v['uv'][0], 1 - v['uv'][1]) for v in d['verts']], d['faces']
+            except Exception:
+                return shape(chunks[n][3]) if chunks[n][3] not in ('', n) else None
+        return g[0], g[2], g[4]
+    for mat in ('renderlady_back01.mat', 'renderlady_back02.mat', 'renderlady_back03.mat'):
+        k = c._lk_mat(c.plain_mat(hx['mats'][mat])); uv = k['uv']; P, T, F = [], [], []
+        for n in sorted(chunks):
+            if not re.fullmatch(r'girl\d+\.mesh', n) or mat.encode() not in chunks[n][1]:
+                continue
+            W = hx['nodes'][n][1]; co, tx, fs = shape(n); a = len(P) // 3
+            for v, t in zip(co, tx):
+                P += U(W @ Vector([float(q) for q in v])); T += [round(float(t[0] * uv[0] + t[1] * uv[3] + uv[9]), 5), round(float(t[0] * uv[1] + t[1] * uv[4] + uv[10]), 5)]      # sized from the corner here: then each card shows just the whole of her
+            F += [int(i) + a for f in fs for i in f]
+        keys = next(x[3] for x in hx['propanims']['renderlady_back.anim'] if x[0] == mat and x[1] == 'color')       # 10 frames at one a beat
+        out.append({'name': mat[:-4], 'at': P, 'uv': T, 'tris': F, 'alpha': round(k['color'][3], 4), 'long': 10 * ug.BEAT, 'peak': round(keys[1][1] * ug.BEAT, 4), 'one': [round(x, 4) for x in keys[0][0][:3]], 'two': [round(x, 4) for x in keys[1][0][:3]]})
+    json.dump({'flip': flip, 'layers': out}, open(os.path.join(folder, 'dancers.json'), 'w')); log('  hula girls: %s cards' % ' + '.join(str(len(x['tris']) // 6) for x in out))
 
 
 def _sky(c, ti, walk, top, hx, mats, tex, U, D, rays, man, folder):
@@ -774,6 +864,99 @@ def _lamps_moved(hx, lit, materials, U, man):
         if (n, 'position') in ks:
             L = lit[n]; rows = [(U(at(n, 'position', f, None)), at(n, 'range', f, L['range']) * INCH, at(n, 'color', f, L['color'])[:3]) for f in range(man['layouts'])]
             man['moved'].append({'name': n[:-4], 'pos': [x for r in rows for x in r[0]], 'range': [round(r[1], 4) for r in rows], 'color': [round(x, 4) for r in rows for x in r[2]]})
+
+
+def _shots(path, U, D, folder, log):
+    """the game's own camera shots, a dozen or so for every band layout: where the camera starts and ends, how wide, how long"""
+    import random
+    from . import cam_shots_of
+    rnd = random.Random(9); every, _ = cam_shots_of(path); out = []
+    kind = lambda d: 0 if d['cat'] in ('GJPR_FAR', 'GJPR_NEAR', 'OUTRO_MULTI') or d['cat'].startswith('dc_lyrics') else 1 if d['cat'] in ('GJP_NEAR', 'GJ_NEAR', 'GP_NEAR', 'JP_NEAR', 'NO_BAND') else 2 if d['cat'].endswith('_NEAR') else 9
+    fine = [d for d in every if kind(d) < 9 and not d['path'] and not any(k['parent'][0] for k in d['keys'])]
+    for i in range(11):
+        mine = [d for d in fine if d['flags'] & (1 << i)]; got = []
+        for k, most in ((0, 8), (1, 5), (2, 4)):
+            # one that follows a Beatle about has nobody to follow here, so those come last
+            some = [d for d in mine if kind(d) == k]; rnd.shuffle(some); some.sort(key=lambda d: any(q['targets'] for q in d['keys'])); got += some[:most]
+        shots = []
+        for d in got:
+            a, b = d['keys'][0], d['keys'][-1]; s = sum(q['dur'] + q['blend'] for q in d['keys']) / 30.0; e = {'cat': d['cat'], 'seconds': round(min(9.0, max(4.0, s)), 2)}
+            for n, q in (('a', a), ('b', b)):
+                x = q['xfm']; e.update({n + 'Pos': U(x[9:12]), n + 'Way': D(x[3:6]), n + 'Up': D(x[6:9]), n + 'Fov': round(math.degrees(q['fov']), 2)})
+            shots.append(e)
+        out.append({'shots': shots})
+    json.dump({'layouts': out}, open(os.path.join(folder, 'shots.json'), 'w')); log('  camera shots: %d in the file, %s kept' % (len(every), [len(x['shots']) for x in out]))
+
+
+def _painted(V, mn, room, s, k):
+    """the colour of a picture painted on a curtain in one of the looks, and how much brighter than the corners can say. 'intensify' doubles a colour, and the game
+    fades display colours, so the fading goes into the colour. 'tint': the song's own colour filter, measured in the owner's videos of Revolution"""
+    a = V['shown'][mn]; wall = mn in V.get('like', {})
+    if not (s.get('intensify') or wall):
+        return (*k[:3], a), 1.0
+    t = (1, 1, 1) if wall else V.get('tint', {}).get(room.split(' ', 2)[-1], (1, 1, 1))
+    c = [x * (1 if wall else 2) * a * y for x, y in zip(k[:3], t)]; top = max(1.0, *c)
+    return (*(x / top for x in c), 1), round(top, 4)
+
+
+def _inside(folder, name, hue):
+    """a copy of a drawn picture whose faint inside is stronger and has a colour of its own: that's what the filter does to the fists (yellow lines, red inside)"""
+    import bpy, numpy as np
+    new = '%s_%02x%02x%02x.png' % (name[:-4], *(int(x * 255) for x in hue)); im = bpy.data.images.load(os.path.join(folder, name), check_existing=False); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'
+    p = np.empty(len(im.pixels), 'f'); im.pixels.foreach_get(p); p = p.reshape(-1, 4); a = p[:, 3:].copy(); t = np.clip((a - .25) / .5, 0, 1)
+    p[:, :3] *= np.array(hue, 'f') * (1 - t) + t; p[:, 3:] = a ** .65
+    im.pixels.foreach_set(p.ravel()); im.filepath_raw = os.path.join(folder, new); im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im); return new
+
+
+def _films(hx, films, cues, lit, U, D, path, folder, root, man, log, V_={}):
+    """the little pictures that some lamps throw, each a scene of its own like a green screen, and the lamp as it hangs for each"""
+    from mathutils import Quaternion
+    from . import unity_green as ug
+    keys = {}
+    for an in ('light_trans01.anim', 'lit_color01.anim', 'pointlight_color.anim'):
+        for what, prop, _, ks, *_ in hx['propanims'].get(an, ()):
+            keys[(what, prop)] = [(k if isinstance(k, (tuple, list)) else (float(k),), f) for k, f in ks if k is not None]
+    c = ua._core(); w = c._SetMilo(c.milo_unpack(open(path, 'rb').read())); lens = 45.0
+    for e in w.directory().entries:                                    # the camera that films them
+        if e.type == 'Cam' and e.name in ('rendercam.cam', 'gobo_render.cam', 'render01.cam') and id(e) in w.spans:
+            ch = bytes(w.b[slice(*w.spans[id(e)])]); lens = math.degrees(_f(ch, ug.trans('Cam', ch)[3] + 8))
+    man['films'] = []; todo = []
+    def hang(lamp, gain, frame):
+        L = lit[lamp]; W = L['world']; size = 1.0; col = [x * gain for x in L['color']]
+        at = lambda prop, f, who=lamp: ug.value(keys[(who, prop)], f, False, ug.lerp)
+        if frame is not None:
+            r = at('rotation', frame); W = Matrix.Translation(at('position', frame)) @ Quaternion((r[3], *r[:3])).normalized().to_matrix().to_4x4(); size = at('scale', frame)[0]
+            col = [x * at('intensity', 0, L['owner'])[0] for x in at('color', 10, L['owner'])[:3]]      # some lamps take their colour from another one
+        T = W.to_3x3()
+        return {'type': 3, 'pos': U(W.translation), 'color': [round(x, 4) for x in col], 'dir': D((T @ Vector((0, 1, 0))).normalized()), 'right': D((T @ Vector((1, 0, 0))).normalized()), 'up': D((T @ Vector((0, 0, 1))).normalized()),
+                             'range': round(L['range'] * INCH * size, 4), 'fall': round(L['fall'] * INCH * size, 4), 'top': round(L['top'] * INCH * size, 4), 'bottom': round(L['bottom'] * INCH * size, 4)}
+    def colours(f):
+        out = []
+        for n in ('performance_space_01.lit', 'performance_space_02.lit'):
+            c = ug.value(keys[(n, 'color')], f, False, ug.lerp); k = ug.value(keys[(n, 'intensity')], f, False, ug.lerp)[0]; far = ug.value(keys[(n, 'range')], f, False, ug.lerp)[0] if (n, 'range') in keys else lit[n]['range']
+            out.append({'name': n[:-4], 'color': [round(x * k, 4) for x in c[:3]], 'range': round(far * INCH, 4)})
+        return out
+    for name, scene, long, play, lamp, gain, frame, *cue in films:
+        F = dict(hang(lamp, gain, frame), away=V_.get('away', 0), name=name, scene=scene if isinstance(scene, str) else scene[0], lamp=lamp[:-4], lens=round(lens, 3), sides=[], points=[])
+        if cue:
+            # the same picture is thrown to both sides as well, and the ordinary lamps change their colours with it
+            F['sides'] = [hang(n, gain, frame) for n in ('projection02.lit', 'projection03.lit')]
+            F['points'] = colours(cue[0])
+        man['films'].append(F)
+        todo.append((scene, long, [ug.Play(0.0, 0, play[0], play[1], 0.0, 'loop', play[2])] if play else None))
+    for name, cue in cues:
+        # looks without a thrown picture: only the lamps' colours change
+        F = {'name': name, 'scene': '', 'lamp': '', 'lens': 0, 'pos': [0, 0, 0], 'color': [0, 0, 0], 'dir': [0, -1, 0], 'right': [1, 0, 0], 'up': [0, 0, 1], 'range': 1, 'fall': 0, 'top': 1, 'bottom': 1, 'sides': [], 'points': []}
+        F['points'] = colours(cue); man['films'].append(F)
+    ug.export_green(root, folder, None, log, (path, todo))
+    if V_.get('hue'):                                                  # together with 'tint': what the song's colour filter makes of them
+        import json
+        f = os.path.join(folder, 'films.json'); d = json.load(open(f))
+        for m in (m for s in d['scenes'] for m in s['mats'] if m['name'] in V_['hue']):
+            m['color'] = [*V_['hue'][m['name']], *m['color'][3:]]
+            if m['name'] in V_.get('inside', {}):
+                m['tex'] = _inside(os.path.join(folder, 'Textures'), m['tex'], V_['inside'][m['name']])
+        json.dump(d, open(f, 'w'))
 
 
 def _moves(hx, moves, M, folder, man):
@@ -1108,17 +1291,26 @@ FILTERS = (('Abbey Film', 'abbey_color_film_vignette'), ('Black & White', 'abbey
            ('Old Film', 'film_sepia_inksat01'), ('Super 8', 'super_08_vignette'), ('16mm', 'film_16mm_ussr'), ('Rooftop', 'rooftop_film_16mm'), ('Shea', 'film_shea'), ('Cavern', 'film_cavern_vignette'), ('Lucy Blue', 'lucy_blue'),
            ('Lucy Pink', 'lucy_pink'), ('Lucy Orange', 'lucy_orange'), ('Lucy Green', 'lucy_green'), ('Purple', 'film_contrast_purple'), ('Walrus', 'bright_walrus'), ('Blue Blamo', 'film_blue_blamo'), ('Red Blamo', 'film_red_blamo'),
            ('Yellow Blamo', 'film_yellow_blamo'), ('Blue & Red', 'ProFilm_psychedelic_blue_red'), ('Negative', 'photo_negative'), ('Orange', 'negative_orange'), ('Photocopy', 'photocopy'), ('Night Copy', 'photocopycolor'),
-           ('Blue Copy', 'photocopy_blue'), ('Red Copy', 'photocopy_red'), ('Good Morning', 'good_morning_posterize'), ('Hall Of Time', 'h_o_t_film_01'), ('Kaleido', 'kaleido_a'), ('Kaleido 20', 'kaleido_e'))
+           ('Blue Copy', 'photocopy_blue'), ('Red Copy', 'photocopy_red'), ('Good Morning', 'good_morning_posterize'), ('Hall Of Time', 'h_o_t_film_01'), ('Kaleido', 'kaleido_a'), ('Kaleido 20', 'kaleido_e'),
+           # Come Together's own, in the order the song brings them
+           ('Ink', 'film_b+w_dark'), ('Sepia Ink', 'film_sepia_ink2'), ('Contrast', 'film_b+w_grainy_cometogether'), ('Color Split', 'film_sepia_ink_abberant'), ('Ripples', 'underwater_distortion_concentric02'), ('Crazy Ripples', 'underwater_distortion_crazy'))
+# these three move. In the song a ripple hits on the beat (82 a minute) and dies away into the ink look; the colours drift apart once, over 2.8 seconds: here there and back. (the look it goes to, how, seconds)
+MOVING = {'Color Split': ('Sepia Ink', 1, 5.6), 'Ripples': ('Ink', 2, .732), 'Crazy Ripples': ('Ink', 2, .732)}
+
+GRAINY = ('Abbey Film', 'Black & White', 'Bright B&W', 'Silver', 'Sepia', 'Old Film', 'Super 8', '16mm', 'Rooftop')      # the game puts grain on nearly all of them. The owner: only where it's meant to be film
 
 
 def post(c, root, venue, folder, man):
     """the venue's film looks: how much of each colour, and an offset, make each colour that comes out"""
-    pp, _ = c.post_effects(root); man['looks'] = []
+    pp, _ = c.post_effects(root); man['looks'] = []                    # _: the pictures some of them use
     if venue == 'abbeyroad01':                                         # the ones with a button: matrix rows, then steps, below, grain, dark edges
-        out = []
+        out = []; ti = c.milo_tool('texture_importer'); maps = []
         for show, n in FILTERS:
-            d = pp[n + '.pp']; x = d['xfm']; most = d['poster_max']
-            out.append(dict({'name': show, 'game': n, 'more': [d['poster'] if d['poster'] > 1 else 0, most if 0 < most < .999 else 1.01 if most > 0 else -1, d['noise'] if d['noise_map'] else 0, d['vignette']], 'edge': list(d['vignette_color'])[:4], 'kal': list(d['kaleido'])},
+            d = pp[n + '.pp']; x = d['xfm']; most = d['poster_max']; f = d['refract']; to, how, long = MOVING.get(show, (show, 0, 1)); pic = d['refract_map'] if how == 2 else ''
+            if pic and pic not in maps:
+                tex = _[pic]; tex = tex[:-4] if tex.endswith(b'\xad\xde\xad\xde') else tex; ua.Textures(os.path.join(folder, 'Textures'), print).write({pic: ti.parse_tex(tex, pic)}, pic); maps.append(pic)
+            out.append(dict({'name': show, 'game': n, 'more': [d['poster'] if d['poster'] > 1 else 0, most if 0 < most < .999 else 1.01 if most > 0 else -1, d['noise'] if d['noise_map'] and show in GRAINY else 0, d['vignette']], 'edge': list(d['vignette_color'][:4]), 'kal': list(d['kaleido']),
+                             'bend': [f[0], f[1], f[2], d['chroma'] / 1280] if how else [0, 1, 1, 0], 'map': os.path.splitext(pic)[0], 'to': [q for q, _ in FILTERS].index(to), 'how': how, 'long': long},
                             **{k: [round(x[j * 3 + i], 5) for j in range(4)] for i, k in enumerate('rgb')}))
         json.dump({'list': out}, open(os.path.join(folder, 'filters.json'), 'w'), default=float)
     for n in ('film_%s.pp' % venue, 'film_%s_bw.pp' % venue):

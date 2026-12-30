@@ -3,7 +3,7 @@
 
   python make_panel.py                            the plain one in this repo (needs Pillow and the DejaVu fonts)
   python make_panel.py room                       the same for Abbey Road's own buttons, TBRBPanelRoom.png ('green': its green screens', TBRBPanelGreen.png and 2;
-                                                  'looks' and 'more': its filters, mirror, mixer and places)
+                                                  'looks', 'looks2', 'more', 'places' and 'places2': its filters, mirror, mixer and places; 'sign': TBRBSign.png)
   python make_panel.py <the game's ui folder> <picture> [room]    the game's own menu look: its letters and its scalloped frames. Needs the
                                                   .png files from that folder. They're the game's, so that picture isn't in the repo
 """
@@ -18,23 +18,39 @@ BUTTONS = (('LIGHTS', ('bright', 'dark'), SHARED), ('MOOD', ('calm', 'into it', 
 # Abbey Road's own picture, TBRBPanelRoom.png: what each button says, and which of its words is the one that's on (-1: none)
 ROOM = [('PREVIOUS', ('layout',), -1), ('NEXT', ('layout',), -1)] + [('LAYOUT', ('%d of 11' % (i + 1),), 0) for i in range(11)] + [('LAYOUT', ('empty room',), 0)] + \
        [(n, w, on) for n, w in (('YELLOW SUB', ('layout 6',)), ('66-68', ('layout 2',)), ('69', ('layout 3',)), ('AT THE BACK', ('layout 8',)), ('EMPTY', ('no furniture',))) for on in (-1, 0)]
+# the studio's looks (STUDIO in unity_people.py), behind STUDIO TWO on that picture. The button that ends them is on TBRBPanelPlaces2.png
+TONES = [('COLORS', (w,), 0, SHARED) for w in ('normal', 'blue', 'green', 'black & white', 'blue shadows', 'bulldog')] + [('NORMAL', ('studio colors',), -1, SHARED)]
 # the green screens' two pictures, TBRBPanelGreen.png and TBRBPanelGreen2.png, counted straight on from one to the other
-FAVOURITES = (('CLOUDS', 1), ('VINES', 1), ('USSR', 1), ('HELTER', 1), ('KALEIDO', 5), ('FIREWORKS', 2))
-SCREENS = ('Birds', 'Bird Wallpaper', 'Clouds', 'Dots', 'Film Grain', 'Fireworks 1', 'Fireworks 2', 'Flowers', 'Here Comes The Sun', 'Indian 1', 'Indian 2', 'Indian 3', 'Kaleido 1', 'Kaleido 2', 'Lights', 'Lucy Kaleido', 'Moire 1',
+FAVOURITES = (('CLOUDS', 1), ('VINES', 1), ('USSR', 1), ('HELTER', 1), ('KALEIDO', 5), ('FIREWORKS', 2), ('COME TOGETHER', 2))
+SCREENS = ('Birds', 'Bird Wallpaper', 'Clouds', 'Come Together', 'Come Together 2', 'Dots', 'Film Grain', 'Fireworks 1', 'Fireworks 2', 'Flowers', 'Here Comes The Sun', 'Indian 1', 'Indian 2', 'Indian 3', 'Kaleido 1', 'Kaleido 2', 'Lights', 'Lucy Kaleido', 'Moire 1',
            'Moire 2', 'Moire 3', 'Projection', 'Projected Bird', 'Eleanor Rigby', 'Helter', 'Kaleido 3', 'Something', 'Sun Rays', 'USSR', 'Silhouette', 'Stars', 'Stripes 1', 'Stripes 2', 'Stripes 3', 'Stripes 4', 'Stripes 5', 'Stripes 6', 'Vines',
            'White', 'Within', 'Within Kaleido')
 GREEN = [('PREVIOUS', ('green screen',), -1, SHARED), ('NEXT', ('green screen',), -1, SHARED), ('OFF', ('back to the studio',), -1, SHARED), ('OFF', ('back to the studio',), 0, SHARED), ('SEE IT', ('shown', 'hidden'), 0, MINE), ('SEE IT', ('shown', 'hidden'), 1, MINE)] + \
-        [(n, ('press again for more' if k > 1 else 'green screen',), on, SHARED) for n, k in FAVOURITES for on in (-1, 0)] + [('NONE', ('green screen',), -1, SHARED)] + [(n.upper(), ('%d of 39' % (i + 1),), 0, SHARED) for i, n in enumerate(SCREENS)]
+        [(n, ('press again for more' if k > 1 else 'green screen',), on, SHARED) for n, k in FAVOURITES for on in (-1, 0)] + [('NONE', ('green screen',), -1, SHARED)] + [(n.upper(), ('%d of %d' % (i + 1, len(SCREENS)),), 0, SHARED) for i, n in enumerate(SCREENS)]
 # Abbey Road's extras: TBRBPanelLooks.png (the filters' names, in the order of FILTERS in unity_world.py) and TBRBPanelMore.png (filters, mirror, mixer, places)
 LOOKS = ('Abbey Film', 'Black & White', 'Bright B&W', 'Silver', 'Sepia', 'Old Film', 'Super 8', '16mm', 'Rooftop', 'Shea', 'Cavern', 'Lucy Blue', 'Lucy Pink', 'Lucy Orange', 'Lucy Green', 'Purple', 'Walrus', 'Blue Blamo', 'Red Blamo', 'Yellow Blamo',
-         'Blue & Red', 'Negative', 'Orange', 'Photocopy', 'Night Copy', 'Blue Copy', 'Red Copy', 'Good Morning', 'Hall Of Time', 'Kaleido', 'Kaleido 20')
+         'Blue & Red', 'Negative', 'Orange', 'Photocopy', 'Night Copy', 'Blue Copy', 'Red Copy', 'Good Morning', 'Hall Of Time', 'Kaleido', 'Kaleido 20',
+         'Ink', 'Sepia Ink', 'Contrast', 'Color Split', 'Ripples', 'Crazy Ripples')
 NAMES = [('NONE', ('color filter',), -1, MINE)] + [(n.upper(), ('%d of %d' % (i + 1, len(LOOKS)),), 0, MINE) for i, n in enumerate(LOOKS)]
+# TBRBPanelLooks2.png: the names that don't fit on the first one, and Come Together's two favourites
+NAMES2 = NAMES[32:] + [(n, ('color filter',), on, MINE) for n in ('INK', 'RIPPLES') for on in (-1, 0)]
+# TBRBSign.png hangs over the filters' buttons
+SIGN = ('STUCK ON A FILTER', (('Press', 'F'), ('In VR hold', 'jump')))
 MORE = [('PREVIOUS', ('color filter',), -1, MINE), ('NEXT', ('color filter',), -1, MINE), ('OFF', ('no filter',), -1, MINE), ('OFF', ('no filter',), 0, MINE)] + [(n, ('color filter',), on, MINE) for n in ('B&W', 'SEPIA', 'SUPER 8', 'NEGATIVE', 'RED COPY', 'KALEIDO') for on in (-1, 0)] + \
        [(n, (w,), on, MINE) for n, w in (('OFF', 'mirror'), ('LOW', 'people only'), ('MID', 'people only'), ('HIGH', 'everything')) for on in (-1, 0)] + [('MIXER', ('REDD', 'TG'), 0, SHARED), ('MIXER', ('REDD', 'TG'), 1, SHARED), ('EMPTY BOX', ('for recording',), -1, MINE), ('GO BACK', ('to the studio',), -1, MINE)]
+# TBRBPanelPlaces.png: where you can go, and the performance spaces' looks
+PLACES = [(n, (w,), -1, MINE) for n, w in (('EMPTY BOX', 'for recording'), ('SPARKLES', 'curtain'), ('PATTERNS', 'color curtains'), ('UNION JACK', 'flags'), ('DARK STAGE', 'with amps'), ('FLOWERS', 'stage'), ('REVOLUTION', 'stage'), ('GO BACK', 'to Abbey Road'))] + \
+         [(a, (w,), 0, SHARED) for a, ws in (('LAMP', ('plain', 'stripes', 'more stripes', 'rays')), ('CURTAIN', ('plain', 'lines', 'dots', 'blocks', 'clouds', 'zig zags')), ('PICTURE', ('none', 'earth', 'peace', 'soldiers', 'flowers', 'fists', 'all right', 'bombs'))) for w in ws]
+# TBRBPanelPlaces2.png, counted on from there (32 and up)
+PLACES2 = [('MICS', ('shown', 'put away'), i, SHARED) for i in (0, 1)] + [('FLOWERS', ('moving', 'off', 'hula girls'), i, SHARED) for i in (1, 0)] + [('SPOTLIGHT', (w,), 0, SHARED) for w in ('off', 'George', 'John', 'Paul', 'Ringo')] + \
+          [('PICTURE', (w,), 0, SHARED) for w in ('factory', 'marching')] + [('YOUR CAMERA', ('put it in here', 'filming'), i, MINE) for i in (0, 1)]
+# and the camera's own buttons, behind the two headings
+SHOTS = [('CAMERA', ('last shot',), -1, MINE)] + [('HOLD', ('on', 'off'), i, MINE) for i in (0, 1)] + [('SHOTS', ('all', 'wide', 'close'), i, MINE) for i in range(3)] + [('ZOOM', ('off', 'in', 'closer'), i, MINE) for i in range(3)] + [('AIM', ('stage', 'at you'), i, MINE) for i in (0, 1)]
+KEYS = ((('N', 'next'), ('M', 'last'), ('H', 'hold'), ('X', 'zoom')), (('G', 'shots'), ('T', 'aim at you'), ('B', 'leave')))
 NAVY, DEEP, CREAM, GOLD, PALE, BOARD = (32, 58, 108), (24, 27, 38), (255, 244, 214), (230, 214, 154), (150, 170, 214), (15, 18, 27)
 
 
-LIT = {'CLAP', 'MOOD', 'MIXER'}                                                 # their last word doesn't mean off, so they never go dark
+LIT = {'FLOWERS', 'CLAP', 'MOOD', 'MIXER', 'YOUR CAMERA', 'SHOTS', 'ZOOM', 'AIM'}                                                 # their last word doesn't mean off, so they never go dark
 
 
 def is_off(name, words, on):
@@ -66,6 +82,22 @@ def plain_button(name, words, on, row):
 
 def plain_head(h):
     im = Image.new('RGB', (1024, 512), BOARD); d = ImageDraw.Draw(im); d.text((512, 256), h, font=font(h, 96, 960), fill=GOLD, anchor='mm'); return im
+
+
+def plain_keys():
+    im = Image.new('RGB', (1024, 512), BOARD); d = ImageDraw.Draw(im); f = ImageFont.truetype(F, 50)
+    for y, row in zip((205, 307), KEYS):
+        x = 512 - (sum(f.getlength(k + ' ' + w) for k, w in row) + 56 * (len(row) - 1)) / 2
+        for k, w in row:
+            d.text((x, y), k, font=f, fill=GOLD, anchor='lm'); x += f.getlength(k + ' '); d.text((x, y), w, font=f, fill=CREAM, anchor='lm'); x += f.getlength(w) + 56
+    return im
+
+
+def plain_sign():
+    im = Image.new('RGB', (1024, 512), BOARD); d = ImageDraw.Draw(im); d.rounded_rectangle([18, 18, 1006, 494], 40, fill=NAVY, outline=GOLD, width=10); d.text((512, 150), SIGN[0], font=font(SIGN[0], 90, 900), fill=CREAM, anchor='mm'); f = ImageFont.truetype(F, 66)
+    for y, (a, b) in zip((280, 385), SIGN[1]):
+        x = 512 - f.getlength(a + ' ' + b) / 2; d.text((x, y), a, font=f, fill=PALE, anchor='lm'); d.text((x + f.getlength(a + ' '), y), b, font=f, fill=GOLD, anchor='lm')
+    return im
 
 
 def plain_board():
@@ -162,6 +194,21 @@ class Game:
     def head(self, h):
         im = Image.new('RGB', (1024, 512), self.BOARD); size = 62; self.big.draw(im, 512, 256 + size / 2, h, size, (170, 166, 158)); return im
 
+    def keys(self):
+        im = Image.new('RGB', (1024, 512), self.BOARD); size = 42; l = self.small
+        for y, row in zip((205, 307), KEYS):
+            x = 512 - (sum(l.width(k, size) + l.width(w, size) + 24 for k, w in row) + 60 * (len(row) - 1)) / 2
+            for k, w in row:
+                a = l.width(k, size); l.draw(im, x + a / 2, y + size / 2, k, size, self.GOLD); x += a + 24; a = l.width(w, size); l.draw(im, x + a / 2, y + size / 2, w, size, self.CREAM); x += a + 60
+        return im
+
+    def sign(self):
+        """a card like the buttons, with a line of what to press under the question"""
+        im = self.button(' ', (' ',), -1, MINE); b, l = self.big, self.small; size = min(84, 84 * 860 / b.width(SIGN[0], 84)); b.draw(im, 512, 150 + size / 2, SIGN[0], size, self.CREAM); size = 62
+        for y, (p, q) in zip((248, 336), SIGN[1]):
+            gap = .42 * size; w = l.width(p, size) + gap + l.width(q, size); x = 512 - w / 2; l.draw(im, x + l.width(p, size) / 2, y + size / 2, p, size, self.LOOK[MINE][2]); l.draw(im, 512 + w / 2 - l.width(q, size) / 2, y + size / 2, q, size, self.GOLD)
+        return im
+
     def board(self):
         return Image.new('RGB', (1024, 512), self.BOARD)
 
@@ -174,21 +221,29 @@ def save(cells, to, game):
 
 
 if __name__ == '__main__':
-    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board = plain_button, plain_head, plain_board
-    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'more') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
+    here = os.path.dirname(os.path.abspath(__file__)); to = os.path.join(here, '..', 'unity', 'TBRBPanel.png'); button, head, board, keys = plain_button, plain_head, plain_board, plain_keys; sign = plain_sign
+    kind = sys.argv[-1] if sys.argv[-1] in ('room', 'green', 'looks', 'looks2', 'more', 'places', 'places2', 'sign') else ''; sys.argv = sys.argv[:-1] if kind else sys.argv
     if kind:
-        to = to.replace('TBRBPanel', 'TBRBPanel' + kind.capitalize())
+        to = to.replace('TBRBPanel', 'TBRBSign' if kind == 'sign' else 'TBRBPanel' + kind.capitalize())
     game = len(sys.argv) > 2
     if game:
-        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board = g.button, g.head, g.board
+        g = Game(sys.argv[1]); to = sys.argv[2]; button, head, board, keys, sign = g.button, g.head, g.board, g.keys, g.sign
     if kind == 'green':
         cells = [button(*x) for x in GREEN] + [head('GREEN SCREENS')]; cells += [board()] * (64 - len(cells))
         save(cells[:32], to, game); save(cells[32:], to.replace('.png', '2.png'), game)
     elif kind == 'looks':
-        save([button(*x) for x in NAMES], to, game)
+        save([button(*x) for x in NAMES[:32]], to, game)
+    elif kind == 'looks2':
+        cells = [button(*x) for x in NAMES2]; save(cells + [board()] * (32 - len(cells)), to, game)
+    elif kind == 'sign':
+        sign().save(to); print('the sign ->', to)
+    elif kind == 'places':
+        cells = [button(*x) for x in PLACES]; save(cells + [button('CAMERA', ('on', 'off'), i, MINE) for i in (0, 1)] + [button('CAMERA', ('next shot',), -1, MINE), head('CAMERA'), head('PLACES'), board()], to, game)
+    elif kind == 'places2':
+        cells = [button(*x) for x in PLACES2] + [head('B TO LEAVE'), head('CAMERA')] + [button(*x) for x in SHOTS] + [keys()] + [button(*x) for x in TONES[6:]] + [button('FLOWERS', ('moving', 'off', 'hula girls'), 2, SHARED)]; save(cells + [board()] * (32 - len(cells)), to, game)
     elif kind == 'more':
         save([button(*x) for x in MORE] + [head('COLOR FILTERS'), head('MIRROR'), head('PLACES'), board()], to, game)
     elif kind == 'room':
-        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')]; save(cells + [board()] * (32 - len(cells)), to, game)
+        cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')] + [button(*x) for x in TONES[:6]]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:
         save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()], to, game)

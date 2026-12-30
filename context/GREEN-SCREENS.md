@@ -1,6 +1,6 @@
 # Green screens
 
-The game has 39, in `world/dreamscape/greenscreen/scene/gen/`. **All 39 export (`tbrb_clip_importer/unity_green.py`). Not in Unity yet.**
+The game has 39, in `world/dreamscape/greenscreen/scene/gen/`. **All 39 are in Unity (`tbrb_clip_importer/unity_green.py`), and so are Come Together's two.**
 
 ## The plan
 - All 39. The favourites get their own buttons, next and back go through the rest.
@@ -36,7 +36,6 @@ Some meshes are plain floats, 80 bytes a corner: place (0-2), normal (4-6), colo
 `MeshAnim` = a corner list per key frame. The vines' leaves have two, so they blend between them.
 
 ## Still wrong or missing
-- `rsomething` films a dancing woman (`female_extras15`, a whole character) and shows her faintly on the wall. She's left out: she'd need her skeleton and a dance.
 - `lightboke` also has a spotlight whose picture falls on the band only. Not made.
 
 ## The second camera
@@ -44,7 +43,17 @@ A `TexRenderer` names what it draws, its Cam and the picture it fills. In `proje
 A trigger that plays a `RndDir` plays everything in it. `gobo_swap.anim` picks which one is filmed.
 In Unity (`film` in the exporter, `Eye` in the builder) it stands 60 units behind the main camera with a 512 x 512 camera of its own, on only while that screen is up. In the material the picture is called `@film`.
 
+## Come Together
+Its backdrops aren't in `greenscreen/`. They're in `dreamscape/abbeyroad01wallfade`, where Studio Two itself fades into them: `ctanim01` to `08` are stripes, `ctdee01` to `04` spots, `cometogether_contrastgrey` plain white (`FADES` in `unity_green.py`). That makes 41 in Unity.
+The band and the furniture turn to ink with them (`Char_colors.anim`, `color_BW_highconstrast.anim`, last frame). `INK` holds the numbers: anything darker than about .4 goes black, the rest white.
+
+## The dancer
+`renderlady.tex` is a whole character (`char/extras/gen/female_extras15`) dancing in front of a camera that hangs on her, all in one flat colour. Something uses `c_dreamscape_dance_snake`, the flower stage `c_dreamscape_dance_hula`. `unity_dancer.py` films both ahead of time and stores how far each spot is from her outline. It needs OpenCV.
+On Something's wall she's three cards that add about 22 of 255 to the red. That faint is right, measured in a video.
+
 ## Rules that cost time
+- **Blend 5 takes away** (white minus the picture), whatever the material's alpha says. It was drawn as see-through until Come Together showed it. Stripes 1 to 5, Indian 1 and 3 changed with that.
+- An animation can carry a `blend` of its own that beats the material's.
 - **The scene has a place of its own** in front of the camera: a Trans before the file's first entry (`root_of`). Without it Helter, Kaleido 3, the birds, the moires and others sit in the wrong spot.
 - Things with the same draw order go farthest first.
 - Solid things need their far side hidden (`hide`), or the back is painted over the front. USSR's star was black because of it.
