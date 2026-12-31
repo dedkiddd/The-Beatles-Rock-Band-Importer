@@ -414,7 +414,7 @@ def export_play(context, char, member, folder, drums, guitars, log):
             refs[dict(ua.SIDES)[side] + 'Stick'] = (dict(ua.SIDES)[side] + 'Hand', _out(rest_hand @ hand.inverted() @ st))
             sticks[side] = rest_hand @ hand.inverted() @ st
         mesh = _stick_meshes(char, sticks, coll)
-        info['stickColor'] = [0.72, 0.52, 0.30, 1.0]
+        info['stickColor'] = [0.84, 0.77, 0.54, 1.0]          # drum_R-stick.mat (no picture, no shine) under the game's warm lamps
     if guitars:
         lefty = member == 'paul'
         fret, pick = ('R', 'L') if lefty else ('L', 'R')

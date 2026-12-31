@@ -442,7 +442,19 @@ public static partial class TBRBAvatarBuilder
         return c.parameter;
     }
 
-    static Material StickMaterial(Rig r) { return PlainMaterial(r, "drumstick", r.man.play.stickColor); }
+    // The game's drumsticks have no picture on them: one flat colour, no shine, its usual rim light. That colour is (.84, .90, .65), which
+    // only looks like wood under the game's warm stage lamps. In plain white light it's green, so this is the colour with the lamp in it
+    static Material StickMaterial(Rig r)
+    {
+        var wood = new Color(.84f, .77f, .54f); var m = PlainMaterial(r, "drumstick", new[] { wood.r, wood.g, wood.b, 1f });
+        var c = m.GetColor("_Color"); bool old = new[] { new Color(.72f, .52f, .30f), new Color(.8392f, .8980f, .6510f) }.Any(x => Mathf.Abs(c.r - x.r) + Mathf.Abs(c.g - x.g) + Mathf.Abs(c.b - x.b) < .02f);       // what this used before
+        if (old || c == wood)
+        {
+            m.SetColor("_Color", wood); m.SetColor("_SpecRGB", Color.black); m.SetFloat("_SpecPower", 10);
+            m.SetColor("_RimRGB", new Color(.35f, .35f, .35f)); m.SetFloat("_RimPower", 4); EditorUtility.SetDirty(m);
+        }
+        return m;
+    }
     static Material PlainMaterial(Rig r, string name, float[] color)
     {
         string path = r.dir + "/Materials/" + name + ".mat";
@@ -470,9 +482,24 @@ public static partial class TBRBAvatarBuilder
         return o;
     }
 
+    // Sticks are easier to play with when they reach a bit further. Only the shaft grows: the grip and the tip keep their shape.
+    // The game's length is a shape key, for when he plays by himself: his arms in those beats were made for it
+    const float LongerSticks = .09f; public const string GameLength = "Game Length";
+    static void Lengthen(Transform o)
+    {
+        var mf = o.GetComponent<MeshFilter>(); var mr = o.GetComponent<MeshRenderer>(); var me = mf.sharedMesh; var mat = mr.sharedMaterial;
+        var v = me.vertices; var size = me.bounds.size; int ax = size.x > size.y && size.x > size.z ? 0 : size.y > size.z ? 1 : 2;
+        float hi = v.Max(p => p[ax]), lo = v.Min(p => p[ax]), tip = Mathf.Max(hi, -lo), from = tip * .05f, to = tip * .85f, dir = hi > -lo ? 1 : -1;
+        var back = new Vector3[v.Length];
+        for (int i = 0; i < v.Length; i++) { float more = LongerSticks * Mathf.Clamp01((v[i][ax] * dir - from) / (to - from)) * dir; v[i][ax] += more; back[i][ax] = -more; }
+        me.ClearBlendShapes(); me.vertices = v; me.RecalculateTangents(); me.RecalculateBounds(); me.AddBlendShapeFrame(GameLength, 100, back, null, null); EditorUtility.SetDirty(me);
+        UnityEngine.Object.DestroyImmediate(mf); UnityEngine.Object.DestroyImmediate(mr);
+        var sk = o.gameObject.AddComponent<SkinnedMeshRenderer>(); sk.sharedMesh = me; sk.sharedMaterial = mat; sk.localBounds = me.bounds; sk.updateWhenOffscreen = false;
+    }
+
     static Transform Stick(Rig r, Dictionary<string, Transform> rf, string side, Material mat)
     {
-        var o = Held(r, rf, "Stick" + side, side + "Stick", rf[side + "Hand"], r.b[side + "Hand"], mat); o.name = "Stick " + side; var me = o.GetComponent<MeshFilter>().sharedMesh;
+        var o = Held(r, rf, "Stick" + side, side + "Stick", rf[side + "Hand"], r.b[side + "Hand"], mat); o.name = "Stick " + side; Lengthen(o); var me = o.GetComponent<SkinnedMeshRenderer>().sharedMesh;
         // the tip is the end furthest from the hand
         var grip = o.InverseTransformPoint(r.b[side + "Hand"].position);
         var ends = me.vertices.OrderByDescending(v => (v - grip).sqrMagnitude).ToArray();

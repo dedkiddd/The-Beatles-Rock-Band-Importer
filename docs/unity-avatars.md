@@ -59,6 +59,7 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 **Drums** (Ringo)
 - The kit you pick appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
 - Hit a drum or cymbal with either stick and it reacts with the game's own animation. Resting a stick on a drum doesn't count.
+- His sticks are 9 cm longer than the game's, so you reach the drums easier. They go back to the game's length by themselves while he plays for you (shape key `Game Length`).
 - Right fist kicks, as fast as you can press it, and the kick drum jumps further than in the game so you can see it. Left fist closes the hi-hat.
 - **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 

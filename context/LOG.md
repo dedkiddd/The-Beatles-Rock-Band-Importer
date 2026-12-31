@@ -3,6 +3,8 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **Drumsticks:** 9 cm longer (48 cm), easier to play with. The game's length is a shape key, `Game Length`, that the "Stick length" layer turns on while he plays by himself, because his arms in those beats were made for it. The colour is the game's own under its warm lamps (it has no texture, and is green in white light). Ringo and Ringo Quest rebuilt, both lengths measured. Not tested: VRChat, VR.
+- **Unused Wii models:** looked at all 690 that only the Wii disc has, see GAME-FILES. Not in the add-on yet.
 - **Beatle Maker lag:** the window searched the whole project for its own folder several times per redraw and on every click. Now once. Measured in the owner's project: one search 91 ms, a whole redraw now 17 to 60 ms.
 - **Quest avatars:** `TBRBQuest.cs` and `TBRBBake.shader`. Compared with the PC shader side by side in the editor on all four Beatles, in normal, dim and bright light. Not tested: a real Quest, uploading, the ID hand-over.
 - **All four Beatles rebuilt**, with the owner's list (see STATUS). Tested: every menu clip shows and hides what it should, no missing scripts, all under 256 synced bits. Not tested: VRChat itself, the gestures live, VR.
