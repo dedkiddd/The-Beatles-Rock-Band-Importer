@@ -154,9 +154,15 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
     ps = lambda p: os.path.splitext(p.replace(char, ps3_char))[0] + '.milo_ps3' if ps3_char else ''
     mats, mat_list, look = {}, [], {'': ''}                   # look: material -> its picture, enough to tell two pieces apart
 
+    named = {b.name for b in arm.data.bones}
+
     def bring(path):
         """a game file's meshes, with library materials"""
         obs = [o for o in c._pm_import(arm, path, raw, member, None) if not SKIP.search(_name(o))]
+        # nearly every hairstyle has a bone_hair_left01 of its own, each somewhere else on his head
+        for b in arm.data.bones:
+            if b.name not in named:
+                b.name = '%s_%s.mesh' % (ua._short(b.name), os.path.basename(path).split('.')[0]); named.add(b.name)
         game = lambda m: m.name.split('.mat')[0] + '.mat'
         used = {game(m) for o in obs for m in o.data.materials if m}
         to, fur = {}, _fur(path)
@@ -181,16 +187,16 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
     pieces, order = {}, {}                                    # signature -> piece name; category -> [names]
     worn = {}                                                 # piece name -> object(s)
 
-    def piece(cat, o):
-        """the piece this mesh is: an old one if another outfit has the very same"""
-        n = re.sub(r'\.\d+$', '', _name(o))
+    def piece(cat, os_):
+        """the piece these meshes are, one for each of its materials: an old one if another outfit has the very same"""
+        n = re.sub(r'\.\d+$', '', _name(os_[0]))
         sig = (cat, n.lower())
         if sig not in pieces:
             stem = re.sub(r'\W+', '_', '%s_%s' % (cat.split(' ')[0], re.sub(r'^[jpgr]_', '', n)))
             stem = re.sub(r'_lod00', '', stem); nm, k = stem, 1
             while nm in worn:
                 k += 1; nm = '%s_%d' % (stem, k)
-            pieces[sig] = nm; worn[nm] = [o]
+            pieces[sig] = nm; worn[nm] = list(os_)
             return nm, True
         return pieces[sig], False
 
@@ -221,11 +227,10 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         for cat, os_ in mine.items():
             if cat == 'Outfit':
                 continue
-            names = []
+            same = {}
             for o in os_:
-                nm, fresh = piece(cat, o)
-                if nm not in names:
-                    names.append(nm)
+                same.setdefault(re.sub(r'\.\d+$', '', _name(o)).lower(), []).append(o)
+            names = [piece(cat, v)[0] for v in same.values()]
             key = sorted(names)
             opt = next((i for i, x in enumerate(cats[cat]) if sorted(x['pieces']) == key), None)
             if opt is None:
@@ -251,20 +256,30 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         for o in gone:
             bpy.data.objects.remove(o)
         log("  %s: %s (%.0f s)" % (outfit_label(of), 'new clothes' if suits and suits[-1][0] == of else 'same clothes, extras only', time.time() - t0))
+    longs = [k for k in ('short', 'long') if hands.get(k)]
+    if len(longs) > 1:
+        cats['Hands'] = [{'name': k, 'label': k.capitalize(), 'pieces': ['Hands_' + k]} for k in longs]
     for of, _, clothes, auto in suits:
         hh = 'short' if c._pm_outfit_key(of)[0] < late else 'long'
-        cats['Outfit'].append({'name': of, 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + (['Hands_' + hh] if hh in hands else ['Hands_' + k for k in hands][:1]),
+        if len(longs) > 1:
+            auto = dict(auto, Hands=longs.index(hh))
+        cats['Outfit'].append({'name': of, 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + ['Hands_' + k for k in longs if len(longs) == 1],
                                'auto': [{'category': k, 'option': v} for k, v in auto.items()]})
 
     # the face at rest and in every shape, with whatever sits on it
     a0 = set(bpy.data.actions)
     c._activate(arm)
-    bpy.ops.import_scene.tbrb_viseme_set(filepath=os.path.join(gen, 'viseme.milo_xbox'), neutral_from_base=True)
+    c.import_visemes(arm, os.path.join(gen, 'viseme.milo_xbox'), log)
     poses, neutral = c.viseme_poses(arm)
-    neutral = ua._fitting_neutral(neutral, log)
     if arm.animation_data:
         arm.animation_data.action = None
-    keep = ua.kept_bones(arm)
+    moves = set()
+    for o in body + [o for v in list(hands.values()) + list(worn.values()) + [s[2] for s in suits] for o in v]:
+        ids = {g.group for v in o.data.vertices for g in v.groups if g.weight > 0.01}
+        for g in o.vertex_groups:
+            b = arm.data.bones.get(g.name) if g.index in ids else None
+            moves.update(x.name for x in [b] + b.parent_recursive) if b else None
+    keep = {b: n for b, n in ua.kept_bones(arm).items() if n in ua.BONES.values() or b in moves}
     vmap = {b.name: keep[ua._final_bone(b, keep)] for b in arm.data.bones}
     allhands = [o for v in hands.values() for o in v]
     suit_obs = [o for s in suits for o in s[2]]
@@ -343,6 +358,13 @@ PROPS = [   # (id, label, kind, game file): things to stand in the world
     ('amp_vox_7120', 'Vox 7120', 'Amps', 'char/prop/amps/gen/vox_7120'),
     ('amp_fender_bassman', 'Fender Bassman', 'Amps', 'char/prop/amps/gen/fender_bassman'),
     ('amp_fender_twin', 'Fender Twin Reverb', 'Amps', 'char/prop/amps/gen/fender_twin_reverb'),
+    ('amp_ac30_black', 'Vox AC30', 'Amps', 'world/shared/amps/gen/ac_30_black'),
+    ('amp_ac30_blonde', 'Vox AC30 Blonde', 'Amps', 'world/shared/amps/gen/ac_30_blonde'),
+    ('amp_super_beatle', 'Vox Super Beatle', 'Amps', 'world/shared/amps/gen/super_beatle'),
+    ('mic_drum_overhead', 'Drum Overhead', 'Drum Mics', 'world/shared/mics/gen/drum_overhead_stand03_down'),
+    ('mic_neumann_km54', 'Neumann KM54', 'Drum Mics', 'world/shared/mics/gen/neumann_km54'),
+    ('mic_neumann_km56', 'Neumann KM56', 'Drum Mics', 'world/shared/mics/gen/neumann_km56'),
+    ('mic_akg_d19_c', 'AKG D19 C', 'Drum Mics', 'world/shared/mics/gen/akg_d_19_c'),
     ('desk_emi_redd', 'EMI REDD Desk', 'Desks', 'char/prop/mixer/gen/emi_redd_mixer'),
     ('desk_emi_tg', 'EMI TG Desk', 'Desks', 'char/prop/mixer/gen/emi_tg_mixer'),
 ]
@@ -370,13 +392,17 @@ def export_prop(context, root, ps3_root, pid, folder, tx, log):
     foot = [v for v in co if v.z < lo.z + 0.05]               # the stand's foot, not the boom hanging off it
     mx, my = ((min(v[i] for v in foot) + max(v[i] for v in foot)) / 2 for i in (0, 1))
     P.data.transform(Matrix.Translation((-mx, -my, -lo.z)))
-    if kind == 'Mics':                                        # its head leans towards the singer
+    if pid == 'mic_neumann_km54':                             # the file's pole ends half a metre under its boom: the game never shows that far
+        for v in P.data.vertices:
+            if 0.5 < v.co.z < 0.9:
+                v.co.z += 0.455
+    if kind.endswith('Mics'):                                        # its head leans towards the singer
         co = [v.co for v in P.data.vertices]
         top = [v for v in co if v.z > (hi.z - lo.z) * 0.96]
         head = Vector((sum(v.x for v in top), sum(v.y for v in top), 0)) / len(top)
         if head.length > 0.02:
             P.data.transform(Matrix.Rotation(-math.pi / 2 - math.atan2(head.y, head.x), 4, 'Z'))
-    else:                                                     # the game stands amps and desks the other way round
+    elif pid != 'amp_ac30_black':                             # the game stands amps and desks the other way round, but not this one
         P.data.transform(Matrix.Rotation(math.pi, 4, 'Z'))
     reach = max([-v.co.y for v in P.data.vertices if v.co.z > 0.6] + [0.0])                 # how far it comes towards him
     ua._fbx(os.path.join(folder, pid + '.fbx'), [P])
@@ -427,7 +453,7 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
                  os.path.join(char, 'instrument', 'gen', i['name'] + '.milo_xbox'), i['part']['play']['pads'])
                 for i in man['instruments'] if i['kind'] == 'drum' and i['part'].get('play')]
         guitar = next((i for i in instruments if not i.startswith('drum') and not i.endswith(ua.MIRROR)), None)
-        man['loops'] = unity_loops.export_loops(context, char, member, folder, kits, guitar, log)
+        man['loops'] = unity_loops.export_loops(context, char, member, folder, kits, guitar, log, wii_root)
     except Exception:                                         # he's still worth having without them
         log("  loops didn't work: " + traceback.format_exc()); man['loops'] = []
     man['props'] = []

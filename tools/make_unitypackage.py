@@ -45,8 +45,10 @@ MAKER = {
     'TBRBLoops.cs': ('917fbf1d02c43db438c21d4feb3f8e10', 'TBRB Avatars'),
     'TBRBPictures.cs': ('33655bec009a41541b2b05f26299674e', 'TBRB Avatars'),
     'TBRBPlayBuilder.cs': ('fc04ed4f9f905074ca46a6cd778e62d4', 'TBRB Avatars'),
+    'TBRBQuest.cs': ('0ef7bda72af37b14e9e0b36f8dc18627', 'TBRB Avatars'),
     'TBRBTrim.cs': ('0715ca7f4c247d6498eeb989e860ef8b', 'TBRB Avatars'),
     'TBRBCharacter.shader': ('27c7cc06c9d9bc34182aaeb1d9e19c6c', 'TBRB Avatars/Shader'),
+    'TBRBBake.shader': ('20ca2dee816ea4a45b6785b2aa21eb0d', 'TBRB Avatars/Shader'),
     'TBRBCore.cginc': ('9ff668b53d43f544688123bf334a3536', 'TBRB Avatars/Shader'),
 }
 

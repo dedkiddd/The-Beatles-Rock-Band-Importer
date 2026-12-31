@@ -239,17 +239,6 @@ def _coords(obs, context):
     return out
 
 
-def _fitting_neutral(neutral, log):
-    """the game's resting face, where it fits (see fitting_neutral in __init__.py)"""
-    if not neutral:
-        return None
-    if not _core().fitting_neutral(neutral):
-        return None
-    lids = [math.degrees(Quaternion(q).angle) for b, q in neutral['quat'].items() if 'lid' in b]
-    log("  resting face from the game's Base clip (eyelids turned %.0f degrees)" % max(lids, default=0))
-    return neutral
-
-
 def _pose(arm, c, poses, neutral, weights):
     """the game's face: its neutral pose, with the weighted shapes added on top"""
     neutral = neutral or {'loc': {}, 'quat': {}, 'euler': {}}
@@ -372,13 +361,50 @@ def face_shapes(arm, poses, neutral, obs, context):
     """[(shape key, {object: coords})]: the 15 visemes, Blink, and every face shape of the game's by itself"""
     c = _core()
     out = []
+    straight_tongue(poses, neutral)
     for k in ('sil', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR', 'aa', 'E', 'ih', 'oh', 'ou'):
         _pose(arm, c, poses, neutral, VISEMES[k]); out.append(('vrc.v_' + k.lower(), _coords(obs, context)))
     _pose(arm, c, poses, neutral, {'l_lids': 1.0, 'r_lids': 1.0}); out.append(('Blink', _coords(obs, context)))
     for n in sorted(poses):
         if not n.startswith('head_rot') and any(poses[n].values()):
-            _pose(arm, c, poses, neutral, {n: 1.0}); out.append(('tbrb_' + n, _coords(obs, context)))
+            _pose(arm, c, poses, neutral, {n: 1.0}); co = _coords(obs, context)
+            if n == 'tongue_out':
+                _stick_out(arm, c, poses, neutral, obs, context, co)
+            out.append(('tbrb_' + n, co))
     return out
+
+
+def straight_tongue(poses, neutral):
+    """Ringo's resting face has his tongue a quarter inch to the left, and only a wide open mouth brings it back"""
+    for e in [neutral or {}] + [v for k, v in poses.items() if k not in ('tongue_left', 'tongue_right')]:
+        for b, v in e.get('loc', {}).items():
+            if 'bone_tongue1' in b:
+                v[2] = 0.0
+
+
+def _stick_out(arm, c, poses, neutral, obs, context, co):
+    """The game's tongue_out never leaves the mouth. For the "Tongue Out" face it's drawn out until the tip is over the lip."""
+    import numpy as np
+    tongue = [o.name for o in obs if 'tongue' in o.name]
+    if not tongue:
+        return
+    _pose(arm, c, poses, neutral, {k: v for k, v in (('tongue_out', 1.0), ('jaw_open', 0.4), ('l_smile_open', 0.4), ('r_smile_open', 0.4)) if k in poses})
+    now = _coords(obs, context)
+    t = np.concatenate([now[n] for n in tongue])
+    lo, hi, mid = t[:, 1].min(), t[:, 1].max(), (t[:, 2].min() + t[:, 2].max()) / 2      # the face looks along +y, in inches
+    lips = np.concatenate([v for n, v in now.items() if 'head' in n])
+    lips = lips[(np.abs(lips[:, 0]) < 0.5) & (np.abs(lips[:, 2] - mid) < 0.9)]
+    if not len(lips) or hi - lo < 0.1:
+        return
+    lip = lips[lips[:, 2] < mid][:, 1].max() if (lips[:, 2] < mid).any() else lips[:, 1].max()
+    need = lip + 0.55 - hi
+    if need <= 0:
+        return
+    for n in tongue:
+        s = np.clip((now[n][:, 1] - lo) / (hi - lo), 0, 1)
+        push = need * s ** 1.3
+        co[n][:, 1] += push
+        co[n][:, 2] -= 0.55 * np.maximum(now[n][:, 1] + push - lip, 0)                       # and hangs down over it
 
 
 def clean_rig(arm, keep, coll):

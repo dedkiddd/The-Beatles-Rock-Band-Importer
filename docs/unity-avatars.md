@@ -1,17 +1,18 @@
 # Unity and VRChat avatars
 
-Made for Unity 2022.3 with the built-in render pipeline, on PC. It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
+Made for Unity 2022.3 with the built-in render pipeline, for PC and Quest. It has been checked in the Unity editor on all four Beatles. It hasn't been tested inside VRChat yet.
 
 ## Using it
 
-1. Install [`tbrb_clip_importer.zip`](../downloads/tbrb_clip_importer.zip) in Blender: *Edit > Preferences > Add-ons > Install from Disk*. It has to be 2.6 or newer. Then press **Get Milo Toolset** in the TBRB panel (*N* in the 3D view).
+1. Install [`tbrb_clip_importer.zip`](../downloads/tbrb_clip_importer.zip) in Blender: *Edit > Preferences > Add-ons > Install from Disk*. It has to be 2.7 or newer. Then press **Get Milo Toolset** in the TBRB panel (*N* in the 3D view).
 2. In Unity, open a project with the VRChat avatar SDK and double-click [`TBRB_Beatle_Maker.unitypackage`](../downloads/TBRB_Beatle_Maker.unitypackage). It holds the scripts and the shader, and nothing from the game: the Beatles come from your own copy. The mics and amps also need [VRCFury](https://vrcfury.com).
 3. In Unity, open **TBRB > Beatle Maker**. The first time, point it at your Xbox game files (the folder that holds `char`) and at `blender.exe`. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's Premier kit (see below).
 4. Pick a Beatle and press **Get everything**. Blender reads all his outfits, hair, instruments, mics and amps, and Unity makes one big prefab with all of it. You do this once.
 5. Tick what this avatar should have, for example two outfits and one guitar.
-6. Press **Put my John in the scene**. That one has only what you ticked, and it's ready to upload.
+6. Tick **PC**, **Quest** or both, and choose how the Quest one looks.
+7. Press **Put my John in the scene**. That one has only what you ticked, and it's ready to upload. The PC one stands at 0, the Quest one at x -10.
 
-**The big prefab always keeps everything.** What you don't tick is deleted from the one in your scene: meshes, instruments, props, menu entries, even the moustaches that are part of his face mesh. It isn't linked to the big prefab, and it has its own menu, parameters and controllers, saved with it in `<beatle>/Versions/<name>`. Want other picks? Tick them and press the button again: no Blender, and the ones you already made stay as they are. Your ticks are remembered for each Beatle.
+**The big prefab always keeps everything.** What you don't tick is deleted from the one in your scene: meshes, instruments, props, menu entries, even the moustaches that are part of his face mesh. It isn't linked to the big prefab, and it has its own menu, parameters and controllers, saved with it in `<beatle>/Versions/<name>`. Want other picks? Tick them and press the button again: no Blender. The ones you already made keep their picks and menus. If you get everything again later, they take over the new meshes too. Your ticks are remembered for each Beatle.
 
 **Making one for somebody else.** Every part can be picked by itself, so "Cavern, Sullivan and Pepper with all the hair and glasses" or "only the J-160E and a Hofner" are both a few clicks:
 
@@ -32,11 +33,24 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 
 **Take pictures** makes contact sheets of all of it (outfits, heads, faces, instruments, playing, props) in `TBRB Renders`, next to the builder's folder.
 
+## Quest
+
+The Quest one is made from the finished PC one, with the same menus and parameters (`TBRBQuest.cs`). Upload the PC one first. The Quest one then takes over its blueprint ID by itself; switch the platform to Android and upload that one. To make one from a PC Beatle you already have, select him and use **TBRB > Quest Version of the Selected Beatle**.
+
+- **Shader:** `VRChat/Mobile/Toon Standard` on everything, because Quest doesn't allow the game's own. Two looks:
+  - **Like the game** comes as close as Toon Standard can: light ramps with the game's own falloff (skin and hair wrap light round, red furthest), and matcaps made from its shine power and colours, its cube maps and its eye reflection. Hair shine is measured: his real hair is lit with the game's shader from six sides, and every strand's line is baked into the shine map. The game adds light up in display colours and Toon Standard doesn't, so the shine map holds the difference that makes on each spot.
+  - **Bright** has no shading from the world. The folds are painted into the texture instead, and only metal and eyes keep a matcap.
+- **Atlas:** one for him and his clothes, one for instruments and props, each with colour, normals and shine. It's as small as everything fits, 2048 x 2048 at most. What repeats too often (amp cloth, chrome) keeps its own texture.
+- **See-through parts** become real mesh, cut along the edge in the picture. Guitar strings become thin strips. Spectacle lenses use VRChat's Multiply particle shader, which only tints.
+- **Fur:** real mesh too. One smooth coat halfway up the fur, with up to 15,000 thin hairs (24,000 on everything he owns) growing out of it along the curve the game's fur takes. Each has two triangles and the colour of the coat on its spot, darker at the root and lighter at the tip.
+- **What Quest won't do:** no stage lights, 8 PhysBones (the guitar's and the hair he's wearing come first), and 10 MB. John in his fur coat came to 3.5 MB, the walrus with a guitar, an amp and a mic to 5.9 MB, two outfits and a drum kit to 8.5 MB. He's still far over Quest's "Poor" limit in triangles, so others have to choose **Show Avatar** to see him.
+
 ## His menu
 
 - **Clothes:** the outfits.
-- **Hair & Extras:** hairstyles, facial hair, glasses, hats and masks, headphones, jewellery. Each one follows the outfit until you pick something else.
+- **Hair & Extras:** hairstyles, facial hair, glasses, hats and masks, headphones, jewellery, and long or short hands. Each one follows the outfit until you pick something else.
 - **Face:** ready-made faces, and sliders to mix your own. Both are made from the game's own face shapes.
+- **Sing With Hand** (John, Paul and George): rock 'n' roll makes his mouth do an "oh", pointing an "ah". Paul uses his left hand, the others their right.
 - **Guitars** or **Drums**, below.
 - **Props:** mics, amps and mixing desks. Turning one on leaves it standing in the world. Turn it off and on again to move it.
 - **Play For Me:** the game plays for him, below.
@@ -45,7 +59,7 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 **Drums** (Ringo)
 - The kit you pick appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
 - Hit a drum or cymbal with either stick and it reacts with the game's own animation. Resting a stick on a drum doesn't count.
-- Right fist kicks. Left fist closes the hi-hat.
+- Right fist kicks, as fast as you can press it, and the kick drum jumps further than in the game so you can see it. Left fist closes the hi-hat.
 - **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 
 **The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. Its shells, heads, hoops and badges use the Wii's pictures exactly as they are; the cymbals, seat and reflection come from the Xbox kit. The Wii has no normal maps, so the tubes and rims borrow the Xbox kit's, and the lugs, claws, brackets and pedals get theirs baked from their own shape when the kit is exported. The metal's shine is tightened a little (specular power 6 instead of 0), because the Xbox chrome goes white under normal lights and hides them.
@@ -53,12 +67,15 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 **Guitars and bass** (the others)
 - They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
-- **Pick Hand** holds a pick.
+- **Pick Hand** shapes his hand for a pick, **Hold a Pick** puts one in it.
+- **Position:** every guitar hangs in the spot the game gives it. **Up / Down** and **Left / Right** move it to where you want it.
 
-**Play For Me** (desktop)
-- John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, or sing. His instrument comes out by itself.
+**Play For Me** (desktop and VR)
+- John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, parts of I Feel Fine, Ticket to Ride, Come Together, Tomorrow Never Knows, Birthday and his solo in The End, or sing. His instrument comes out by itself.
 - When you walk, his legs are VRChat's and the rest goes on playing. Ringo sits down, so he can't walk off, and his kit comes to where he is.
-- It does nothing in VR, where your own hands do it, and it stops for emotes, sitting, crouching and jumping.
+- In VR it takes over your arms until you switch it off. On desktop it stops for emotes, sitting, crouching and jumping.
+- While it runs, the guitar's PhysBone is off and the guitar goes back to the game's spot, so it can't drift out of his hand.
+- Ringo's parts are read from the song's own drum chart in your game files.
 - Animation: every layer has Write Defaults on, VRChat's copied ones included. Any mix makes VRCFury stop each upload to ask about it.
 - They're loops, not songs. A short part goes through the same importer as the game's songs, so his body, strumming, fretting and stick hits are the game's own clips.
 
@@ -70,7 +87,8 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 - **Body:** head, eyes and anything else the mouth moves (facial hair, some hairstyles), because VRChat only plays visemes on one mesh. Shape keys: `vrc.v_*`, `Blink`, each of the game's own face shapes as `tbrb_*`, and `hide_*`, which folds a moustache away inside his head.
 - **Eyelid bones:** `LeftEyelidUpper`, `LeftEyelidLower` and the right-hand pair, so lids can be adjusted by hand. The other face bones are merged into the head.
-- **Resting face:** the skeleton's own pose, except for George. His skeleton has half-shut eyes, and the game's `Base` clip opens them by 42 degrees, so that clip is used for him. The others' `Base` clips were made for a slightly different head size and would warp their faces.
+- **Resting face:** the game's `Base` clip, for everybody. John's, Paul's and Ringo's heads are 97, 96 and 94% of the size they were modelled at, and a mesh can have a size of its own on top (Ringo's teeth). Every point goes through the game's own skinning with those sizes, or the teeth and lips don't fit each other.
+- **Tongue:** Ringo's rests a quarter inch to the left in the game. Here it's straight. "Tongue Out" is drawn out further than the game's, which never leaves the mouth.
 - **Outfit_\*, Hair_\*, Glasses_\*** and so on: a mesh for each thing you can switch. Hair and scarf bones are kept.
 - **Fur:** done the way the game does it, from its own shader. The furry mesh is repeated once per layer, all in one place, and the second UV set says which layer each face is. TBRB/Character pushes the layers out, lets gravity drag them down his body, and fades the strands towards the tips, using the Fur object's own settings. The missing piece, how each layer's numbers are worked out, comes from the [Dance Central 3 decompilation](https://github.com/rjkiv/dc3-decomp), which shares the engine. The game also lets fur trail behind when he moves: that isn't in yet.
 - **Guitars:** a `Guitar` bone, from the middle of the body up through the fretboard to `Guitar_End`.

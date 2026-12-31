@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 6, 0),
+    "version": (2, 7, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -2384,20 +2384,30 @@ def viseme_poses(arm):
     return poses, neutral
 
 
-def fitting_neutral(neutral):
-    """The set's Base clip is the game's resting face, but only George's was made for his own skeleton: it opens his
-    eyelids 42 degrees. The others' sit on a slightly different head size (nearly every bone is moved) and warp the face"""
-    return bool(neutral) and sum(Vector(v).length > 0.1 for v in neutral['loc'].values()) <= 3
-
-
 def import_visemes(arm, path, log=print):
-    """the viseme set, with its resting face (VISEME_Base) kept only where it fits this Beatle's skeleton"""
+    """The viseme set with its resting face. The set is made for the head at the size it was modelled; the game shrinks it with
+    the head, and so does this (see game_rest). Then every resting face fits, eyelids and tongue included."""
+    have = set(bpy.data.actions)
     bpy.ops.import_scene.tbrb_viseme_set(filepath=path, neutral_from_base=True)
-    if fitting_neutral(viseme_poses(arm)[1]):
-        log("  resting face: the game's own (eyelids and all)")
-        return
-    for a in [a for a in bpy.data.actions if a.get('milo_viseme_neutral') and a.get('milo_viseme_armature') == arm.name]:
-        bpy.data.actions.remove(a)
+    size = head_size(path)
+    for act in bpy.data.actions:
+        if act in have:
+            continue
+        rest = bool(act.get('milo_viseme_neutral'))
+        for fc in _channelbag(act):
+            if not fc.data_path.startswith('pose.bones["') or not fc.data_path.endswith('.location'):
+                continue
+            b = arm.data.bones.get(fc.data_path[len('pose.bones["'):fc.data_path.index('"]')])
+            if b is None or b.parent is None or not any(p.name == FILE_BONE_ROOT for p in b.parent_recursive):
+                continue
+            # the resting face is an exact place, measured here from a bone that already sits closer in. The rest are moves
+            add = (rest_local(b).to_3x3().inverted() @ rest_local(b).to_translation())[fc.array_index] * (size - 1.0) if rest else 0.0
+            for k in fc.keyframe_points:
+                k.co[1] = k.co[1] * size + add
+                k.handle_left[1] = k.handle_left[1] * size + add
+                k.handle_right[1] = k.handle_right[1] * size + add
+            fc.update()
+    log("  resting face: the game's own (eyelids and all), head at %.0f%%" % (size * 100))
 
 
 def blend_visemes(active):
@@ -12450,9 +12460,8 @@ class _NoBindFix:
         return False
 
 
-FILE_BONE_PLACE = True     # outfit meshes skinned to the outfit's own bones (hair, cords...): place them at rest
-FILE_BONE_MAX = 6.0        # ...unless that would move a vertex further than this (a bone rest we can't trust)
-FILE_BONE_ROOT = 'bone_head.mesh'   # ...and only pieces hanging off the head (hair, hats): what the head is placed with
+FILE_BONE_MAX = 40.0       # further than this isn't believable, so that piece stays as it's stored
+FILE_BONE_ROOT = 'bone_head.mesh'
 _FB_CACHE = {}
 
 
@@ -12464,123 +12473,131 @@ def _fb_milo(path):
     return _FB_CACHE[path]
 
 
-def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
-    """Hair (and anything else hanging off the head on bones the outfit file brings itself) is left 'as stored' by
-    milotoolset, while it places the head through the head bone's bone-table matrix: v = rest(head) @ table @ v.
-    Each outfit file stores its hair in the head pose it was saved in, so the two don't line up (John's 1968 hair:
-    2.6in back and 0.7in low, the top of his head bald; Ringo's rooftop hair tipped 5 degrees). The hair gets the same
-    transform the head got: rest(head) @ the hair mesh's own table entry for the head bone. Every version of a mesh
-    then lands in the same spot on the head."""
-    if not FILE_BONE_PLACE or arm is None:
-        return []
-    mi = milo_tool('mesh_importer')
-    hb = arm.data.bones.get(FILE_BONE_ROOT) if arm.type == 'ARMATURE' else None
-    if mi is None or hb is None:
-        return []
+def _member_files(path, member=None):
+    """(who, his skeleton file) for a file somewhere in char/<member>/, or (None, None)"""
     parts = os.path.normpath(path).split(os.sep)
+    low = [x.lower() for x in parts]
+    if 'char' not in low:
+        return None, None
+    i = len(low) - 1 - low[::-1].index('char')
     if member is None:
-        member = next((parts[i + 1] for i in range(len(parts) - 1) if parts[i].lower() == 'char'), None)
-    if not member or not any(x.lower() == 'char' for x in parts):
-        return []
-    root = os.sep.join(parts[:[i for i in range(len(parts)) if parts[i].lower() == 'char'][-1] + 1])
-    skp = os.path.join(root, member, 'gen', '%s_skeleton.milo_xbox' % member)
-    hx, sk = _fb_milo(path), (_fb_milo(skp) if os.path.exists(skp) else None)
-    if not hx or not sk:
-        return []
-    core = set(sk['nodes'])
-    nodes = hx.get('nodes') or {}
-    Hn = hb.matrix_local.copy()            # the head's rest as the importer has it (armature space = milo space)
+        member = parts[i + 1] if i + 1 < len(parts) else None
+    p = os.path.join(os.sep.join(parts[:i + 1]), member or '', 'gen', '%s_skeleton.milo_xbox' % member)
+    return (member, p) if member and os.path.exists(p) else (None, None)
 
-    def on_head(b_, depth=0):
-        while b_ and b_ not in core and depth < 40:
-            b_ = nodes.get(b_, (None, None, ''))[2]; depth += 1
-        return b_ == FILE_BONE_ROOT
 
-    def face_bone(b_):
-        bb = arm.data.bones.get(b_)
-        if bb is None:
-            return False
-        if b_ == FILE_BONE_ROOT or b_.startswith('bone_neck'):
-            return True
-        while bb is not None:
-            if bb.name == FILE_BONE_ROOT:
-                return True
-            bb = bb.parent
-        return False
-    is_outfit = any(x.lower() == 'outfit' for x in parts)
+def game_rest(path, member=None):
+    """{bone: where the game has it at rest} with the bones an outfit file brings itself, sizes included. John's, Paul's
+    and Ringo's heads are 97, 96 and 94 % of the size they were modelled at (bone_headscale), and a hairstyle or a set of
+    teeth can have a size of its own in its bone table."""
+    member, skp = _member_files(path, member)
+    sk = _fb_milo(skp) if skp else None
+    if not sk:
+        return {}
+    own = dict((_fb_milo(path) or {}).get('nodes') or {})
+    nodes = dict(own); nodes.update(sk['nodes'])
+    W = {}
+
+    def at(b, depth=0):
+        if b not in W:
+            L, _, par = nodes[b][:3]
+            W[b] = at(par, depth + 1) @ L if par in nodes and par != b and depth < 60 else nodes[b][1].copy()
+        return W[b]
+    for b in nodes:
+        try:
+            at(b)
+        except (KeyError, TypeError, IndexError):
+            pass
+    return W
+
+
+def head_size(path, member=None):
+    """how big the game draws his head, 1 = as it was modelled"""
+    M = game_rest(path, member).get('bone_head.mesh')
+    return M.to_3x3().determinant() ** (1 / 3) if M else 1.0
+
+
+def _place_file_bone_meshes(arm, path, objs, member=None, log=None):
+    """Puts every piece where the game has it: each point goes through its bones' table entries and then through the bones
+    themselves, sizes included. milotoolset leaves the sizes out, so heads came in 3 to 6 % too big and Ringo's teeth stuck out. Eyes are only moved: the game turns them itself."""
+    if arm is None or arm.type != 'ARMATURE':
+        return []
+    mi, W = milo_tool('mesh_importer'), game_rest(path, member)
+    hx = _fb_milo(path)
+    if mi is None or not W or not hx:
+        return []
     chunks = {n: ch for n, ch, *_ in hx['meshes']}
     done, skipped = [], []
     for o in objs:
         if o is None or o.type != 'MESH':
             continue
         n = re.sub(r'\.\d{3}$', '', o.name)
-        if n not in chunks or not chunks[n]:
+        if not chunks.get(n):
             continue
         try:
             md = mi.parse_mesh_entry(chunks[n], n)
         except Exception:
             continue
-        names = md.get('bone_names') or []
-        extra = [b for b in names if b not in core]
-        if len(md.get('verts') or []) != len(o.data.vertices):
+        vs, names = md.get('verts') or [], md.get('bone_names') or []
+        if len(vs) != len(o.data.vertices) or any(b not in W for b in names):
             continue
-        # John's Strawberry Fields boots are stored 2.5 times too big, and their bone tables shrink them again
-        size = [_xfm_matrix(m_).to_3x3().determinant() for m_ in md.get('bone_mats') or []]
-        scaled = bool(size) and all(b in arm.data.bones for b in names) and max(abs(abs(x) ** (1 / 3) - 1.0) for x in size) > 0.05
-        if not scaled and FILE_BONE_ROOT not in names:
-            continue
-        if scaled:
-            mode = 'skin'
-        elif extra:
-            if not all(on_head(b) for b in extra):
+        if not names:                                           # hangs off one bone, stored in that bone's own space
+            if md.get('trans_parent') not in W or not md.get('local_xfm'):
                 continue
-            mode = 'rigid'
+            B = [W[md['trans_parent']] @ _xfm_matrix(md['local_xfm'])]
+            to = [B[0] @ Vector(v['co']) for v in vs]
         else:
-            # facial hair: only the skeleton's own head / face bones (and the neck). milotoolset places some of these
-            # through their bone tables and leaves others as stored (John's Strawberry moustache 0.9in, Ringo's
-            # rooftop moustache 1.1in in front of the lips) - give the stored ones the placement it gives the rest
-            if not is_outfit or not all(face_bone(b) for b in names):
-                continue
-            mode = 'skin'
+            B = [W[b] @ _xfm_matrix(m) for b, m in zip(names, md['bone_mats'])]
+            to = []
+            for v in vs:
+                c, p, t = Vector(v['co']), Vector(), 0.0
+                for w, i in zip(v['weights'], v['bones']):
+                    if w > 0 and i < len(B):
+                        p += w * (B[i] @ c); t += w
+                to.append(p / t if t > 0 else B[0] @ c)
         toobj = o.matrix_world.inverted() @ arm.matrix_world
-        back = toobj.inverted()
-        k = max(1, len(md['verts']) // 40)          # only meshes milotoolset left as stored
-        if max((back @ o.data.vertices[i].co - Vector(md['verts'][i]['co'])).length
-               for i in range(0, len(md['verts']), k)) > 1e-3:
+        now = [v.co.copy() for v in o.data.vertices]
+        if re.search(r'(^|[_-])eye(_|\.|$)', n):
+            back = toobj.inverted()
+            size = B[0].to_3x3().determinant() ** (1 / 3)
+            mid = sum((back @ v for v in now), Vector()) / len(now)
+            goal = sum(to, Vector()) / len(to)
+            r = lambda pts, m: sum((p - m).length for p in pts) / len(pts)
+            size = r(to, goal) / max(r([back @ v for v in now], mid), 1e-6)
+            to = [goal + (back @ v - mid) * size for v in now]
+        to = [toobj @ p for p in to]
+        far = max((a - b).length for a, b in zip(to, now))
+        if far < 0.002:
             continue
-        cos = [0.0] * (3 * len(md['verts']))
-        mx = 0.0
-        if mode == 'rigid':
-            M = toobj @ Hn @ _xfm_matrix(md['bone_mats'][names.index(FILE_BONE_ROOT)])
-            for i, v in enumerate(md['verts']):
-                q = M @ Vector(v['co'])
-                mx = max(mx, (q - o.data.vertices[i].co).length)
-                cos[3 * i:3 * i + 3] = q[:]
-        else:
-            RB = [arm.data.bones[b].matrix_local @ _xfm_matrix(m_) for b, m_ in zip(names, md['bone_mats'])]
-            for i, v in enumerate(md['verts']):
-                c = Vector(v['co'])
-                p_ = Vector((0.0, 0.0, 0.0)); tw = 0.0
-                for w, bi in zip(v['weights'], v['bones']):
-                    if w > 0:
-                        p_ += w * (RB[bi] @ c); tw += w
-                q = toobj @ (p_ / tw) if tw > 0 else o.data.vertices[i].co.copy()
-                mx = max(mx, (q - o.data.vertices[i].co).length)
-                cos[3 * i:3 * i + 3] = q[:]
-        if mx < 0.02:
-            continue
-        if mx > FILE_BONE_MAX and not scaled:
-            skipped.append((n, mx)); continue
-        o.data.vertices.foreach_set('co', cos)
+        if far > FILE_BONE_MAX:
+            skipped.append((n, far)); continue
+        o.data.vertices.foreach_set('co', [x for p in to for x in p])
         o.data.update()
-        done.append((n, mx))
-    if done and log:
-        log("  %s: %d mesh(es) on the head's outfit bones moved with the head (%s)" % (
-            os.path.basename(path), len(done), ", ".join("%s %.1fin" % (n, m) for n, m in done[:4])))
+        done.append((n, far))
+    _place_file_bones(arm, W, (_fb_milo(_member_files(path, member)[1]) or {}).get('nodes') or {})
+    big = [x for x in done if x[1] > 0.05]
+    if big and log:
+        log("  %s: %d mesh(es) put where the game has them (%s)" % (
+            os.path.basename(path), len(big), ", ".join("%s %.1fin" % x for x in sorted(big, key=lambda x: -x[1])[:4])))
     if skipped and log:
         log("  %s: left as stored (would move more than %gin): %s" % (
             os.path.basename(path), FILE_BONE_MAX, ", ".join("%s %.0fin" % x for x in skipped)))
     return done
+
+
+def _place_file_bones(arm, W, skeleton):
+    """the bones an outfit brings itself (hair), moved to where the hair turns in the game"""
+    off = {b.name: W[b.name].to_translation() - b.head_local for b in arm.data.bones if b.name in W and b.name not in skeleton}
+    off = {b: d for b, d in off.items() if 0.002 < d.length < FILE_BONE_MAX}
+    if not off:
+        return
+    _activate(arm)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for b, d in off.items():
+        e = arm.data.edit_bones[b]
+        joined, e.use_connect = e.use_connect, False
+        e.head += d; e.tail += d
+    bpy.ops.object.mode_set(mode='OBJECT')
 
 
 FUR = True                  # the walrus costumes' fur: the game draws the suit again in layers, each a bit further out

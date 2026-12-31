@@ -2,7 +2,7 @@
 // big prefab. After that you tick what you want and press the big button: you get a Beatle in the scene with only that on him,
 // menus included, ready to upload. Another one with other picks is another press, without Blender.
 //
-// Blender reads the game files (a hidden one of its own: the one you have open isn't touched), so the TBRB add-on 2.6 or
+// Blender reads the game files (a hidden one of its own: the one you have open isn't touched), so the TBRB add-on 2.7 or
 // newer has to be installed in it. Then this builds:
 //
 //   <folder>/<beatle>/<Beatle>.prefab         the big one with everything. It's never overwritten
@@ -135,6 +135,7 @@ public static partial class TBRBAvatarBuilder
                 finally { UnityEngine.Object.DestroyImmediate(v); }
             }
             else Log("Kept your " + Nice(man.name) + ".prefab: the update shows up in it by itself");
+            string fit = Refit(man.name); if (fit != "") Log(fit);
             foreach (var f in stale.Where(f => f.StartsWith(dir + "/"))) AssetDatabase.DeleteAsset(f);
             stale = new string[0];
             AssetDatabase.SaveAssets();
@@ -185,6 +186,7 @@ public static partial class TBRBAvatarBuilder
             }
             Wardrobe(r);
             Faces(r);
+            if (man.member != "ringo") Sing(r);
             var kits = man.instruments.Where(i => HasTakes(i.part)).ToArray();
             var guitars = man.instruments.Where(i => i.kind == "guitar" || i.kind == "bass").ToArray();
             if (kits.Length > 0) Drums(r, rf, poses, kits);
@@ -266,7 +268,7 @@ public static partial class TBRBAvatarBuilder
             Param(r.fx, prm, it); Synced(r, prm, VRCExpressionParameters.ValueType.Int, 0, true);
             var items = new List<Action<VRCExpressionsMenu>>();
             if (follows) items.Add(m => Toggle(m, "Match Outfit", prm, 0));
-            items.Add(m => Toggle(m, "None", prm, follows ? 1 : 0));
+            if (c.name != "Hands") items.Add(m => Toggle(m, "None", prm, follows ? 1 : 0));
             for (int k = 0; k < c.options.Length; k++) { int v = k + 2; string l = c.options[k].label; items.Add(m => Toggle(m, l, prm, v)); }
             Paged(r, SubMenu(r, extras, c.name), items);
 
@@ -358,8 +360,24 @@ public static partial class TBRBAvatarBuilder
             Any(sm, st, .15f, false).Eq(Face, v);
             items.Add(m => Toggle(m, l.name, Face, v));
         }
-        Paged(r, menu, items, 1);
+        Paged(r, menu, items, r.man.member == "ringo" ? 1 : 2);                // Sliders, and Sing With Hand
     }
+
+    // sings with your hand: rock and roll is Oh, pointing is Ah. Paul's left hand does it, his right one is on the neck
+    static void Sing(Rig r)
+    {
+        string on = P + "SingHand", hand = r.man.member == "paul" ? "GestureLeft" : "GestureRight", body = r.Path(r.b["Body"]); var me = r.b["Body"].GetComponent<SkinnedMeshRenderer>().sharedMesh;
+        if (me.GetBlendShapeIndex("vrc.v_oh") < 0 || me.GetBlendShapeIndex("vrc.v_aa") < 0) { Log("no mouth shapes to sing with"); return; }
+        Param(r.fx, on, AnimatorControllerParameterType.Bool); Synced(r, on, VRCExpressionParameters.ValueType.Bool, 0, true); Toggle(r.menu.controls.First(c => c.name == "Face").subMenu, "Sing With Hand", on);
+        var sm = Layer(r.fx, "Sing with hand"); var no = State(sm, "Not singing", null); sm.defaultState = no; Mouth(no, false);
+        Any(sm, no, .1f, false).If(on, false); Any(sm, no, .1f, false).Eq(hand, 5, false).Eq(hand, 3, false);
+        foreach (var x in new[] { new { n = "Oh", shape = "vrc.v_oh", g = 5 }, new { n = "Ah", shape = "vrc.v_aa", g = 3 } })
+        {
+            var st = State(sm, x.n, Const(r, "Sing " + x.n, body, typeof(SkinnedMeshRenderer), "blendShape.vrc.v_oh", x.g == 5 ? 100 : 0, body, typeof(SkinnedMeshRenderer), "blendShape.vrc.v_aa", x.g == 3 ? 100 : 0)); Mouth(st, true);
+            Any(sm, st, .08f, false).If(on, true).Eq(hand, x.g);
+        }
+    }
+    static void Mouth(AnimatorState s, bool ours) { s.AddStateMachineBehaviour<VRCAnimatorTrackingControl>().trackingMouth = ours ? TrackingType.Animation : TrackingType.Tracking; }
 
     static void Eyes(AnimatorState s, bool ours)      // shut eyes mustn't blink
     {
@@ -383,8 +401,8 @@ public static partial class TBRBAvatarBuilder
             var o = ((GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(r.dir + "/" + p.part.mesh), holder)).transform;
             o.name = p.label + " Prop";
             float deep = p.size[1] / 2;
-            bool front = p.kind == "Mics" || p.kind == "Desks";
-            holder.localPosition = new Vector3(0, 0, p.kind == "Mics" ? .2f + p.reach : p.kind == "Desks" ? .35f + deep : -.6f - deep);
+            bool mic = p.kind.EndsWith("Mics"), front = mic || p.kind == "Desks";
+            holder.localPosition = new Vector3(0, 0, mic ? .2f + p.reach : p.kind == "Desks" ? .35f + deep : -.6f - deep);
             if (front) holder.localRotation = Quaternion.Euler(0, 180, 0);                      // it faces him
             o.gameObject.SetActive(false);
             var t = make.GetMethod("CreateToggle").Invoke(null, new object[] { holder.gameObject });
@@ -421,7 +439,7 @@ public static partial class TBRBAvatarBuilder
 // -------------------------------------------------------------------- the window
 public class TBRBBeatleMaker : EditorWindow
 {
-    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps; public List<Picks> picks = new List<Picks>(); }
+    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps, noPC, noQuest, bright; public int version; public List<Picks> picks = new List<Picks>(); }
     [Serializable] class Picks { public string member; public List<string> outfits = new List<string>(), instruments = new List<string>(), props = new List<string>(), extrasOff = new List<string>(), extrasOn = new List<string>(); public string title = ""; }
     [Serializable] class Job { public string root, ps3_root, wii_root, out_dir, member, log; public string[] outfits, instruments, props; }
 
@@ -441,11 +459,20 @@ public class TBRBBeatleMaker : EditorWindow
     {
         { "Mics", "mic_cavern", "Cavern" }, { "Mics", "mic_sullivan", "Ed Sullivan" }, { "Mics", "mic_shea", "Shea Stadium" }, { "Mics", "mic_budokan", "Budokan" }, { "Mics", "mic_rooftop", "Rooftop" },
         { "Mics", "mic_neumann_u47", "Neumann U47" }, { "Mics", "mic_neumann_u47_boom", "Neumann U47 hanging" }, { "Mics", "mic_akg_c12", "AKG C12" }, { "Mics", "mic_akg_d19", "AKG D19" },
-        { "Amps", "amp_ac100_guitar", "Vox AC100" }, { "Amps", "amp_ac100_bass", "Vox AC100 bass" }, { "Amps", "amp_ac50_supertwin", "Vox AC50 Super Twin" }, { "Amps", "amp_vox_7120", "Vox 7120" }, { "Amps", "amp_fender_bassman", "Fender Bassman" }, { "Amps", "amp_fender_twin", "Fender Twin Reverb" },
+        { "Drum Mics", "mic_drum_overhead", "Drum overhead" }, { "Drum Mics", "mic_neumann_km54", "Neumann KM54" }, { "Drum Mics", "mic_neumann_km56", "Neumann KM56" }, { "Drum Mics", "mic_akg_d19_c", "AKG D19 C" },
+        { "Amps", "amp_ac30_black", "Vox AC30" }, { "Amps", "amp_ac30_blonde", "Vox AC30 blonde" }, { "Amps", "amp_super_beatle", "Vox Super Beatle" }, { "Amps", "amp_ac100_guitar", "Vox AC100" }, { "Amps", "amp_ac100_bass", "Vox AC100 bass" }, { "Amps", "amp_ac50_supertwin", "Vox AC50 Super Twin" }, { "Amps", "amp_vox_7120", "Vox 7120" }, { "Amps", "amp_fender_bassman", "Fender Bassman" }, { "Amps", "amp_fender_twin", "Fender Twin Reverb" },
         { "Desks", "desk_emi_redd", "EMI REDD desk" }, { "Desks", "desk_emi_tg", "EMI TG desk" },
     };
 
-    Settings set; int who; Vector2 scroll; bool more, folders, swap; string[] outfits = new string[0], instruments = new string[0], swaps = new string[0]; string scanned = "";
+    // amps to begin with, different ones for everybody. Ringo needs none
+    static readonly Dictionary<string, string[]> HisAmps = new Dictionary<string, string[]>
+    {
+        { "john", new[] { "amp_ac30_black", "amp_ac50_supertwin", "amp_super_beatle", "amp_fender_twin" } }, { "paul", new[] { "amp_ac100_bass", "amp_fender_bassman" } }, { "george", new[] { "amp_ac30_blonde", "amp_ac100_guitar", "amp_vox_7120" } }, { "ringo", new string[0] },
+    };
+    static List<string> HisProps(string member) { return AllProps.Where(p => p.StartsWith("amp_") ? HisAmps[member].Contains(p) : Kind(p) != "Drum Mics" || member == "ringo").ToList(); }
+    static string Kind(string prop) { return Enumerable.Range(0, PropList.GetLength(0)).Where(i => PropList[i, 1] == prop).Select(i => PropList[i, 0]).FirstOrDefault(); }
+
+    Settings set; bool others; int who; Vector2 scroll; bool more, folders, swap; string[] outfits = new string[0], instruments = new string[0], swaps = new string[0]; string scanned = "";
 
     [MenuItem("TBRB/Beatle Maker")]
     static void Open() { var w = GetWindow<TBRBBeatleMaker>("Beatle Maker"); w.minSize = new Vector2(420, 520); w.Show(); }
@@ -456,7 +483,13 @@ public class TBRBBeatleMaker : EditorWindow
     void OnEnable()
     {
         try { set = JsonUtility.FromJson<Settings>(File.ReadAllText(File_)); } catch { }
-        if (set == null) set = new Settings();
+        if (set == null) set = new Settings { version = 2 };
+        if (set.version < 2)                                             // everybody used to start with all six amps
+        {
+            string[] six = { "amp_ac100_guitar", "amp_ac100_bass", "amp_ac50_supertwin", "amp_vox_7120", "amp_fender_bassman", "amp_fender_twin" };
+            foreach (var p in set.picks) if (six.All(p.props.Contains)) p.props = HisProps(p.member);
+            set.version = 2; if (set.game != "") Store();
+        }
         if (set.blender == "" || !File.Exists(set.blender)) set.blender = FindBlender();
         folders = !Ready;
     }
@@ -484,7 +517,7 @@ public class TBRBBeatleMaker : EditorWindow
             var p = set.picks.FirstOrDefault(x => x.member == Member);
             if (p == null)
             {
-                p = new Picks { member = Member, outfits = outfits.ToList(), instruments = His[Member].Where(instruments.Contains).Take(Member == "ringo" ? 7 : 11).ToList(), props = Enumerable.Range(0, PropList.GetLength(0)).Select(i => PropList[i, 1]).ToList() };
+                p = new Picks { member = Member, outfits = outfits.ToList(), instruments = His[Member].Where(instruments.Contains).Take(Member == "ringo" ? 7 : 11).ToList(), props = HisProps(Member) };
                 if (outfits.Length > 0) set.picks.Add(p);
             }
             return p;
@@ -646,12 +679,14 @@ public class TBRBBeatleMaker : EditorWindow
                 }
             }
             if (Member == "ringo") EditorGUILayout.LabelField("Sticks, pedals and pinned feet come with any kit.", EditorStyles.miniLabel);
-            foreach (var kind in new[] { "Mics", "Amps", "Desks" })
+            foreach (var kind in Member == "ringo" ? new[] { "Drum Mics", "Mics", "Amps", "Desks" } : new[] { "Mics", "Amps", "Drum Mics", "Desks" })
             {
                 var ids = Enumerable.Range(0, PropList.GetLength(0)).Where(i => PropList[i, 0] == kind).ToDictionary(i => PropList[i, 1], i => PropList[i, 2]);
-                EditorGUILayout.Space(8);
-                GUILayout.Label(kind + (kind == "Mics" ? " (dropped in the world)" : ""), EditorStyles.boldLabel);
-                Grid(ids.Keys, i => ids[i], p.props);
+                var mine = kind == "Amps" ? ids.Keys.Where(HisAmps[Member].Contains).ToArray() : ids.Keys.ToArray(); var rest_ = ids.Keys.Except(mine).ToArray();
+                EditorGUILayout.Space(8); EditorGUILayout.BeginHorizontal(); GUILayout.Label(kind + (kind == "Mics" ? " (dropped in the world)" : ""), EditorStyles.boldLabel); GUILayout.FlexibleSpace();
+                foreach (var s in new[] { S("His", HisProps(Member).Where(ids.ContainsKey)), S("All", ids.Keys), S("None", new string[0]) }) if (GUILayout.Button(s.Key, EditorStyles.miniButton)) { p.props.RemoveAll(ids.ContainsKey); p.props.AddRange(s.Value); Store(); }
+                EditorGUILayout.EndHorizontal(); Grid(mine, i => ids[i], p.props);
+                if (rest_.Length > 0 && (others = EditorGUILayout.Foldout(others, (mine.Length == 0 ? "He doesn't need one, but he can have" : "The others' amps") + " (" + rest_.Count(p.props.Contains) + "/" + rest_.Length + ")", true))) Grid(rest_, i => ids[i], p.props);
             }
         }
         EditorGUILayout.EndScrollView();
@@ -667,11 +702,24 @@ public class TBRBBeatleMaker : EditorWindow
         if (p.outfits.Count > 6 || Wanted(p).Length > 6) EditorGUILayout.HelpBox("That's a lot to upload. Fewer outfits and instruments make him quicker to load for everybody.", MessageType.None);
         string title = EditorGUILayout.TextField(new GUIContent("Name (optional)", "Empty: he's named after his outfits"), p.title); if (title != p.title) { p.title = title; Store(); }
         GUILayout.Label("3.  Everything that isn't ticked is deleted from him, menus too. The big " + he + " keeps it all.", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.BeginHorizontal(); EditorGUI.BeginChangeCheck();
+        set.noPC = !EditorGUILayout.ToggleLeft(new GUIContent("PC", "With the game's own shader, at 0"), !set.noPC, GUILayout.Width(50));
+        set.noQuest = !EditorGUILayout.ToggleLeft(new GUIContent("Quest", "What Quest and phones can show, at x -10. Upload both under the same blueprint ID"), !set.noQuest, GUILayout.Width(64));
+        using (new EditorGUI.DisabledScope(set.noQuest)) set.bright = EditorGUILayout.Popup(set.bright ? 1 : 0, new[] { "Quest looks like the game", "Quest looks bright" }) == 1;
+        if (EditorGUI.EndChangeCheck()) Store(); EditorGUILayout.EndHorizontal();
+        if (!set.noQuest && (p.outfits.Count > 2 || Wanted(p).Length > 3)) EditorGUILayout.HelpBox("Quest avatars can only be 10 MB. One or two outfits and an instrument or two fit. More than that shares the same textures, so everything gets blurrier.", MessageType.Info);
         EditorGUILayout.BeginHorizontal();
-        using (new EditorGUI.DisabledScope(has == null || !idle || !p.outfits.Any(has[0].Contains)))
+        using (new EditorGUI.DisabledScope(has == null || !idle || set.noPC && set.noQuest || !p.outfits.Any(has[0].Contains)))
             if (GUILayout.Button("Put my " + he + " in the scene", GUILayout.Height(34)))
             {
-                Store(); try { TBRBMakerJob.Say(TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title).name + " is in your scene, ready to upload.", false); } catch (Exception e) { TBRBMakerJob.Say("That didn't work: " + e.Message, true); Debug.LogException(e); }
+                Store();
+                try
+                {
+                    var pc = TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title); string said = pc.name; pc.transform.position = Vector3.zero;
+                    if (!set.noQuest) { said = TBRBAvatarBuilder.Quest(pc, set.bright).name; if (set.noPC) DestroyImmediate(pc); else said = pc.name + " and his Quest one are"; }
+                    TBRBMakerJob.Say(said + (said.EndsWith(" are") ? "" : " is") + " in your scene, ready to upload." + (set.noQuest || set.noPC ? "" : " Upload the PC one first: the Quest one takes over its blueprint ID, then switch the platform to Android and upload that one."), false);
+                }
+                catch (Exception e) { TBRBMakerJob.Say("That didn't work: " + e.Message, true); Debug.LogException(e); }
                 GUIUtility.ExitGUI();
             }
         using (new EditorGUI.DisabledScope(made == null || !idle))
@@ -740,11 +788,12 @@ public static class TBRBMakerJob
             status = "Blender is reading the game files... " + (text == "" ? "" : "(" + lines.Length + ")\n" + lines.Last().Trim());
             return;
         }
+        if (done && EditorUtility.scriptCompilationFailed) { status = "He's ready, but a script in this project has an error, and Unity can't build him until that's fixed. Look in the Console."; Failed = true; return; }
         SessionState.SetString("TBRB.job", "");
         if (bad)
         {
             Failed = true;
-            status = text == "" ? "Blender closed without doing anything. Is the TBRB add-on 2.6 or newer installed and switched on in it?" : "That didn't work:\n" + string.Join("\n", text.Trim().Split('\n').Reverse().Take(4).Reverse());
+            status = text == "" ? "Blender closed without doing anything. Is the TBRB add-on 2.7 or newer installed and switched on in it?" : "That didn't work:\n" + string.Join("\n", text.Trim().Split('\n').Reverse().Take(4).Reverse());
             Debug.LogError("[TBRB] " + text);
             return;
         }

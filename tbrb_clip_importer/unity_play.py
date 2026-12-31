@@ -36,6 +36,16 @@ CHORDS = [('Major', [('A', 'a_chord'), ('C', 'c_chord'), ('D', 'd_chord'), ('E',
                             ('Fingers up', 'all_up'), ('Flat', 'all_flat')])]
 
 
+KICK_OUT = 3.0                                               # how much further than in the game a kick drum jumps
+
+
+def _further(a, b, k):
+    """k times the turn from a to b"""
+    axis, angle = (a.inverted() @ b).to_axis_angle()
+    angle = (angle + math.pi) % (2 * math.pi) - math.pi
+    return a @ Quaternion(axis, angle * k)
+
+
 def _pose(arm, ch, keep=False):
     """one frame of a game clip on the game rig (same maths as the importer's build_action, without the keys)"""
     c = ua._core()
@@ -275,10 +285,13 @@ def kit_play(context, char, arm, ao, mesh, coll, log, member='ringo'):
     shake = bank('kick').get('kick')
     i0 = int(round(kick.impact * kick.fps))
     KK = []
+    still = kit_keys(shake.frames[-1])
     for i in range(max(len(kick.frames), i0 + len(shake.frames))):
         fr = kick.frames[min(i, len(kick.frames) - 1)]
         d = kit_keys(fr)
-        d.update(kit_keys(shake.frames[max(0, min(i - i0, len(shake.frames) - 1))]))
+        for b, (l, q) in kit_keys(shake.frames[max(0, min(i - i0, len(shake.frames) - 1))]).items():
+            l0, q0 = still.get(b, (l, q))                                # the game's own kick, KICK_OUT times as far: easier to see
+            d[b] = (l0 + (l - l0) * KICK_OUT, _further(q0, q, KICK_OUT))
         d.update(pin_keys(legs(fr, up), ('Right',)))
         KK.append(d)
     rest_kick = dict(kit_keys(rest)); rest_kick.update(kit_keys(shake.frames[-1])); rest_kick.update(pin_keys(P0, ('Right',)))
@@ -363,6 +376,7 @@ def export_play(context, char, member, folder, drums, guitars, log):
     arm = _skeleton(char, member, coll)
     ao, keep = _human_rig(arm, coll)
     info = {'poses': 'poses.fbx', 'refs': 'refs.fbx', 'chords': [], 'lefty': member == 'paul'}
+    held = []
     order = [b.name for b in arm.data.bones if b.name in keep]
 
     def take(name, ch, side):
@@ -420,6 +434,16 @@ def export_play(context, char, member, folder, drums, guitars, log):
         s = c.Bank(os.path.join(char, 'guitar', 'gen', 'strum_%s.milo_xbox' % ('left' if lefty else 'right')))
         k = s.get('pick_down_slow') or s.get(s.names()[0])
         take('PickHand', k.at(k.impact), pick)
+        # the game's pick, between thumb and finger. John's skeleton has a bone for it, the guitar's own rig says where on anybody's
+        nodes = (c.read_milo_set(os.path.join(char, 'rigging', 'gen', 'guitar_%s.milo_xbox' % ('lh' if lefty else 'rh'))) or {}).get('nodes') or {}
+        at = nodes.get('bone_%s-pick.mesh' % pick)
+        thumb = c.find_bone(arm, 'bone_%s-thumb03' % pick)
+        if at and thumb:
+            rest = arm.data.bones[thumb].matrix_local
+            refs['Thumb'] = (None, _out(rest)); refs['Pick'] = ('Thumb', _out(rest @ at[0]))
+            o = _pick_mesh(char, member, rest @ at[0], coll)
+            if o is not None:
+                held.append(o); info['pickColor'] = [0.05, 0.045, 0.04, 1.0]
         # the guitar as he wears it in the game, relative to his chest
         body = os.path.join(char, member, 'body', 'gen', 'guitar_early_medium.milo_xbox')
         body = c.Bank(body if os.path.exists(body) else body.replace(os.sep + 'ringo' + os.sep, os.sep + 'john' + os.sep))      # Ringo wears it like John
@@ -452,7 +476,7 @@ def export_play(context, char, member, folder, drums, guitars, log):
         _bone(ad, n, M, p)
     bpy.ops.object.mode_set(mode='OBJECT')
     obs = [ro]
-    for o in mesh or []:
+    for o in (mesh or []) + held:
         o.parent = ro
         o.modifiers.new('Armature', 'ARMATURE').object = ro
         obs.append(o)
@@ -460,6 +484,23 @@ def export_play(context, char, member, folder, drums, guitars, log):
     info['takes'] = [t.name for t in ao.animation_data.nla_tracks]
     log("  playing: %d hand shapes%s" % (len(info['takes']), (", sticks" if mesh else "") + (", guitar placed from " + info['idle'] if guitars else "")))
     return info
+
+
+def _pick_mesh(char, member, at, coll):
+    """the game's guitar pick, weighted to a bone of its own"""
+    c = ua._core(); mi = c.milo_tool('mesh_importer')
+    for who in (member, 'john', 'george', 'paul'):
+        p = os.path.join(char, who, 'gen', who + '.milo_xbox')
+        ch = next((x[1] for x in (c.read_milo_set(p) or {}).get('meshes', ()) if x[0] == 'guitar_pick.mesh'), None) if os.path.exists(p) else None
+        if ch is None:
+            continue
+        o = mi.build_mesh_object(bpy.context, mi.parse_mesh_entry(ch, 'guitar_pick.mesh'), None, who + '.milo_xbox')
+        me = o.data.copy(); me.transform(Matrix.Scale(INCH, 4) @ TURN @ at)
+        s = bpy.data.objects.new('GuitarPick', me); s.vertex_groups.clear(); coll.objects.link(s)
+        s.vertex_groups.new(name='Pick').add(range(len(me.vertices)), 1.0, 'REPLACE')
+        me.materials.clear(); me.materials.append(bpy.data.materials.get('guitar_pick') or bpy.data.materials.new('guitar_pick'))
+        return s
+    return None
 
 
 def _stick_meshes(char, at, coll):

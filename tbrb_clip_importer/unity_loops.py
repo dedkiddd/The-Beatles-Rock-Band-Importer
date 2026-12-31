@@ -20,6 +20,9 @@ JOIN = 12                                                     # frames the end o
 GUITAR = [('Stand', 'medium', 'idle', False, 'once'), ('Slow', 'slow', 'play', False, 'slow'), ('Medium', 'medium', 'play', False, 'medium'),
           ('Fast', 'fast', 'play', False, 'fast'), ('Sing and Play', 'medium', 'play', True, 'medium'), ('Solo', 'medium', 'play_energetic', False, 'solo')]
 BEATS = [('Slow Beat', 'slow', 78, 2), ('Medium Beat', 'medium', 112, 4), ('Fast Beat', 'fast', 164, 4)]
+# his own parts, read from the songs' charts: menu name, song, first bar, how many, which body clips
+SONGS = [('I Feel Fine', 'ifeelfine', 14, 4, 'fast'), ('Ticket to Ride', 'tickettoride', 5, 2, 'medium'), ('Come Together', 'cometogether', 2, 2, 'slow'),
+         ('Tomorrow Never Knows', 'tomorrowwithin', 11, 2, 'medium'), ('Birthday', 'birthday', 4, 4, 'fast'), ('The End Solo', 'theend', 12, 8, 'medium')]
 D, U, PD, PU = 110, 111, 108, 109                             # strum down / up, pick down / up
 STRUMS = {'once': [(0, D)], 'slow': [(0, D), (2, D), (4, D), (6, D), (7, U)], 'medium': [(0, D), (2, D), (3, U), (5, U), (6, D), (7, U)],
           'fast': [(0, D), (2, D), (3, U), (4, D), (5, U), (6, D), (7, U)]}
@@ -29,7 +32,8 @@ BARRE = [(45, 84, None), (45, 87, None), (47, 87, None), (45, 84, None)]        
 LICK = [(47, 98, 100), (47, 98, 104), (47, 99, 100), (47, 99, 104), (49, 99, 104), (47, 99, 100), (47, 98, 104), (47, 98, 102)]
 BASS = [(43, 97, 100), (43, 97, 100), (43, 98, 104), (43, 97, 104), (45, 97, 100), (45, 97, 100), (45, 98, 104), (43, 96, 104)]
 PADS = {26: 'Snare', 27: 'Snare', 30: 'HiHatClosed', 31: 'HiHatClosed', 46: 'LeftTom', 47: 'LeftTom', 50: 'FloorTom', 51: 'FloorTom',
-        34: 'LeftCrash', 36: 'LeftCrash', 38: 'RightCrash', 23: 'Kick', 24: 'Kick'}
+        48: 'RightTom', 49: 'RightTom', 34: 'LeftCrash', 35: 'LeftCrash', 36: 'LeftCrash', 37: 'LeftCrash', 38: 'RightCrash', 39: 'RightCrash', 42: 'Ride',
+        23: 'Kick', 24: 'Kick'}
 
 
 class _Round:
@@ -95,6 +99,23 @@ def _beat_part(name, bars, beat):
     if bars == 4:
         put(0, 38)
     return out
+
+
+def _song_part(roots, song, first, bars):
+    """(seconds, [(start, end, note, velocity)]) of some bars of Ringo's part, or None without that song's files"""
+    c = ua._core()
+    p = next((p for r in roots if r for d in ('songs', 'songss/songs') for p in [os.path.join(r, *d.split('/'), song, song + '.mid')] if os.path.isfile(p)), None)
+    if p is None:
+        return None
+    m = c.read_midi(p)
+    down = [n[0] for n in m.get('BEAT') or [] if n[2] == 12]
+    if len(down) <= first + bars:
+        return None
+    a, b = down[first], down[first + bars]
+    secs = round((b - a) * FPS) / FPS
+    k = secs / (b - a)
+    # a hit played a hair early belongs to the beat after it
+    return secs, [(max(0.0, (s - a) * k), max(0.05, (e - a) * k), n, v) for s, e, n, v in m.get('RINGO') or [] if a - 0.04 <= s < b - 0.04 and n < 60]
 
 
 class _Song:
@@ -167,7 +188,7 @@ def _kit(arm, coll, name, path):
     return rig
 
 
-def export_loops(context, char, member, folder, kits, guitar, log):
+def export_loops(context, char, member, folder, kits, guitar, log, wii_root=''):
     """kits: [(name, path, pads)], guitar: his first one, or None -> [{name, kind, take, seconds, hits, kits}]"""
     c = ua._core()
     root = os.path.dirname(char)
@@ -179,7 +200,14 @@ def export_loops(context, char, member, folder, kits, guitar, log):
     if guitar and member != 'ringo':
         jobs += [('guitar',) + g for g in GUITAR]
     if kits and member == 'ringo':
-        jobs += [('drum',) + b + (kits,) for b in BEATS]                # the game puts the hits in the same places at every kit
+        jobs += [('drum',) + b + (kits, None) for b in BEATS]           # the game puts the hits in the same places at every kit
+        for name, song, first, bars, tempo in SONGS:
+            part = _song_part((root, wii_root), song, first, bars)
+            if part is None:
+                log("  loop %s: its chart isn't with the game files, so it's left out" % name); continue
+            want = {PADS[n[2]] for n in part[1] if n[2] in PADS} - {'Kick', 'HiHatClosed'}
+            have = sorted(kits, key=lambda k: len(want - {p['name'] for p in k[2]}))              # one with every drum it needs
+            jobs.append(('drum', name, tempo, bars * 240 / part[0], bars, [have[0]] + [k for k in kits if k is not have[0]], part))
     jobs.append(('sing', 'Sing', 'medium'))
     for job in jobs:
         kind, name, tempo = job[:3]
@@ -197,10 +225,10 @@ def export_loops(context, char, member, folder, kits, guitar, log):
             one = _guitar_part(job[5], bars, beat, guitar.startswith('bass'))
             inst = guitar
         elif kind == 'drum':
-            bpm, bars, group_ = job[3:]
-            secs = round(bars * 240 / bpm * FPS) / FPS
+            bpm, bars, group_, part = job[3:]
+            secs = part[0] if part else round(bars * 240 / bpm * FPS) / FPS
             beat = secs / bars / 4
-            one = _beat_part(name, bars, beat)
+            one = part[1] if part else _beat_part(name, bars, beat)
             b = c.Bank(os.path.join(char, member, 'body', 'gen', 'drum_early_%s.milo_xbox' % tempo))
             clip = b.get(next(n for n in b.names() if n.startswith('idle_play')))
             inst = group_[0][0]

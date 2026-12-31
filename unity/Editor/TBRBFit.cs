@@ -93,7 +93,7 @@ public static class TBRBFit
         var home = new GameObject("Video button"); SceneManager.MoveGameObjectToScene(home, scene); home.transform.SetPositionAndRotation(at.position, at.rotation); home.transform.localScale = Vector3.one * Mathf.Clamp(tv.transform.lossyScale.x, 1, 1.6f); var v = home.AddUdonSharpComponent<TBRBVideo>(); v.player = tv; v.on = false; tv.SetActive(false);
         string dir = TBRBWorldBuilder.Home + "/" + venue; var mat = TBRBWorldShow.Picture("TBRBPanel", "Panel"); var on = new List<GameObject>(); var off = new List<GameObject>();
         // one where it hangs, one more at the end of the world's own panel
-        var desk = root.Find("Switches"); var spots = new List<Transform> { home.transform }; if (desk) { var o = desk.Find("Video"); if (o) Object.DestroyImmediate(o.gameObject); var g = new GameObject("Video"); g.transform.SetParent(desk, false); g.transform.localPosition = new Vector3(Edge(desk) + .26f, 0, 0); spots.Add(g.transform); }
+        var desk = root.Find("Switches"); var spots = new List<Transform> { home.transform }; if (desk) { var o = desk.Find("Video"); var kept = o ? new Pose(o.localPosition, o.localRotation) : new Pose(Free(scene, desk), Quaternion.identity); if (o) Object.DestroyImmediate(o.gameObject); var g = new GameObject("Video"); g.transform.SetParent(desk, false); g.transform.localPosition = kept.position; g.transform.localRotation = kept.rotation; spots.Add(g.transform); }
         foreach (var s in spots)
         {
             var b = new GameObject("Button Video player"); b.transform.SetParent(s, false); var box = b.AddComponent<BoxCollider>(); box.size = new Vector3(.4f, .2f, .05f); box.isTrigger = true; var u = b.AddUdonSharpComponent<TBRBButton>(); u.show = v; u.press = "Toggle"; UdonSharpEditorUtility.CopyProxyToUdon(u); UdonSharpEditorUtility.GetBackingUdonBehaviour(u).InteractionText = "Video player";
@@ -101,8 +101,20 @@ public static class TBRBFit
         }
         v.onFaces = on.ToArray(); v.offFaces = off.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(v); Log((had ? "video player: the one that was here, " : "video player at ") + tv.transform.position.ToString("F2") + ", " + spots.Count + " buttons");
     }
-    // where a panel ends on its right
-    static float Edge(Transform desk) { float x = 0; foreach (Transform t in desk) if (t.name.StartsWith("Panel board")) { var f = t.GetComponent<MeshFilter>(); x = Mathf.Max(x, t.localPosition.x + f.sharedMesh.bounds.max.x); } return x; }
+    // next to a panel, wherever no other panel is: right, left, over it, under it
+    static Vector3 Free(Scene scene, Transform desk)
+    {
+        var b = new Bounds(); bool any = false; foreach (Transform t in desk) if (t.name.StartsWith("Panel board")) { var m = t.GetComponent<MeshFilter>().sharedMesh.bounds; m.center += t.localPosition; if (any) b.Encapsulate(m); else { b = m; any = true; } }
+        var others = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshFilter>(true)).Where(f => f.sharedMesh && f.name.StartsWith("Panel") && !f.transform.IsChildOf(desk) && !f.GetComponentInParent<TBRBVideo>(true)).ToArray();
+        var spots = new[] { new Vector3(b.max.x + .26f, 0, 0), new Vector3(b.min.x - .26f, 0, 0), new Vector3(b.center.x, b.max.y + .16f, 0), new Vector3(b.center.x, b.min.y - .16f, 0) };
+        foreach (var at in spots)
+        {
+            var box = new Bounds(at, new Vector3(.42f, .22f, .1f)); bool taken = false;
+            foreach (var f in others) { var m = f.sharedMesh.bounds; var o = new Bounds(desk.InverseTransformPoint(f.transform.TransformPoint(m.center)), Vector3.zero); for (int i = 0; i < 8; i++) o.Encapsulate(desk.InverseTransformPoint(f.transform.TransformPoint(m.center + Vector3.Scale(m.extents, new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1))))); if (o.Intersects(box)) { taken = true; break; } }
+            if (!taken) return at;
+        }
+        return spots[2];
+    }
     static void Friends(Scene scene, Place p)
     {
         var prefab = Prefab("Find Your Friends.prefab"); if (!prefab) return; var it = Copy(scene, prefab); if (it) { Log("Find Your Friends was already here"); return; }

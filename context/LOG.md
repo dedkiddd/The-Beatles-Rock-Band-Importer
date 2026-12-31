@@ -3,6 +3,8 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **Quest avatars:** `TBRBQuest.cs` and `TBRBBake.shader`. Compared with the PC shader side by side in the editor on all four Beatles, in normal, dim and bright light. Not tested: a real Quest, uploading, the ID hand-over.
+- **All four Beatles rebuilt**, with the owner's list (see STATUS). Tested: every menu clip shows and hides what it should, no missing scripts, all under 256 synced bits. Not tested: VRChat itself, the gestures live, VR.
 - **Worlds on Quest:** the crowd was marked PC only, so Quest never drew it. Fog and beams no longer use random numbers that differ between the chip's two passes, and can't make broken pixels. The color filters, film looks and Come Together's ink read the pixel straight from the chip instead of copying the screen. Kaleidoscopes and moving ripples need a copy, so Quest skips those. Quest gets the crowd's far pictures only, filmed every third frame.
   Tested: every shader and material compiles for Android, for one eye and two. Not tested: a real Quest. The fog fix is a best guess.
 - **All five worlds:** video player with a button, Find Your Friends, saved in the owner's scenes. Cavern's stairs: the slope goes through the steps instead of floating over them, smooth walls instead of flyers and bulbs that catch you. Abbey Road: chairs and couches have no colliders, and green screens hide the floor in VR too.

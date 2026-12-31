@@ -15,7 +15,6 @@ Free to take. Put your name in the table above first.
 | Task | Clashes with |
 |---|---|
 | Buttons for a new world, with [BUTTONS.md](BUTTONS.md) | nothing |
-| Avatars: redo Paul, George and Ringo with the newest "Get everything" export | nothing |
 | Garry's Mod: moving eyes, first-person hands, smaller textures | nothing |
 | Budokan as a new world | the scripts Abbey Road uses, so better after it |
 
@@ -66,16 +65,19 @@ Dropped by the owner: the band's own amps. Players bring their own as world drop
 Not tried: VR, a second player. The kaleidoscope filters bend the view in a headset too. The owner is fine with that.
 
 ## Avatars
-- All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
-- Only John has been redone with the newest "Get everything" export.
-- Later: **switch the guitars' PhysBones off while a playing animation runs** (Play For Me), if that can be done. Otherwise the guitar starts going up and down and out of his hand. Asked for by the owner.
-- Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).
+- All four Beatles are rebuilt with the add-on's 2.7 export: outfits, hair, instruments, props, visemes, faces, Play For Me and one-press versions (`docs/unity-avatars.md`).
+- **New on 2026-12-31:** sing gestures, long and short hands, a pick, every Beatle's own amps (with the AC30 and the Super Beatle), drum mics for Ringo, guitar positions with a wheel, more drum styles and song loops, a kick drum that can be spammed, playing for VR users, PhysBones off while a playing animation runs.
+- Heads and skinning now follow the game exactly, so teeth, lips and tongues sit right.
+- After a rebuild, `Refit` in `TBRBTrim.cs` gives finished versions the new bones.
+- Not tested: VRChat itself, VR, a second player.
+- Ideas for later: a real solo for the Solo animation, emotes.
 
 ## Quest avatars
-The worlds are ready to upload for it. This is the plan for the **avatars**, being worked on. PC stays the priority.
-- Two shaders: one that matches the game, and one like VRChat's Toon Standard that's just bright.
-- The bright one is `VRChat/Mobile/Toon Standard`, set up like the owner's own Quest avatar material: main colour white, vertex colour off, normal map off, culling Back, shading Realistic Soft, shadow boost 1, shadow tint 1, min brightness 0.1, limit brightness on.
-- Everything for Quest goes on a texture atlas and uses shared textures.
+- The Beatle Maker makes a PC one, a Quest one, or both. The Quest one is made from the finished PC one by `TBRBQuest.cs`, with two looks: like the game, or bright.
+- Everything is `VRChat/Mobile/Toon Standard` on two atlases, plus Particles/Multiply for glass. Shine is a matcap with a baked mask, not Toon Standard's own specular. The why is in [GOTCHAS.md](GOTCHAS.md).
+- See-through things are cut into real mesh. Fur is little tufts.
+- Upload the PC one first, for Windows. The Quest one takes over its blueprint ID, for Android.
+- **Not tested: a real Quest.**
 
 ## Blender importer
 - Works: band, sets, cameras, lighting, post effects (`README.md`).

@@ -1,4 +1,4 @@
-// "Play For Me": the game plays his instrument for him, for desktop players. Off in VR, where your own hands do it.
+// "Play For Me": the game plays his instrument for him. Made for desktop players, and it works in VR too: like an emote, it moves the whole body.
 //
 //   Action layer   where VRChat's emotes live, so it does nothing until it's switched on: the whole body plays while he
 //                  stands still; when you walk, his legs are VRChat's own and the rest goes on playing.
@@ -56,18 +56,20 @@ public static partial class TBRBAvatarBuilder
         return AssetDatabase.FindAssets(name + " t:AnimatorController").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/" + name + ".controller"));
     }
 
-    // when he may play: on desktop, on his feet, not in an emote
-    static AnimatorStateTransition Free(this AnimatorStateTransition t)
+    // when he may play: on his feet, not in an emote. In VR somebody may really be sitting down
+    static void Ready(AnimatorState from, AnimatorState to)
     {
-        t.Eq("VRMode", 0).Eq("VRCEmote", 0).If("AFK", false).If("Seated", false).If("Grounded", true);
-        t.AddCondition(AnimatorConditionMode.Greater, .7f, "Upright");
-        return t;
+        foreach (bool vr in new[] { false, true })
+        {
+            var t = Go(from, to, 0).Eq(P + "Play", 0, false).Eq("VRMode", 0, !vr).Eq("VRCEmote", 0).If("AFK", false).If("Seated", false).If("Grounded", true);
+            if (!vr) t.AddCondition(AnimatorConditionMode.Greater, .7f, "Upright");
+        }
     }
     static void Stop(AnimatorState s, AnimatorState off, AnimatorState emote, float blend)
     {
         Go(s, emote, .1f).Eq("VRCEmote", 0, false); Go(s, emote, .1f).If("AFK", true);
-        Go(s, off, blend).Eq(P + "Play", 0); Go(s, off, blend).Eq("VRMode", 0, false); Go(s, off, blend).If("Seated", true); Go(s, off, blend).If("Grounded", false);
-        Go(s, off, blend).AddCondition(AnimatorConditionMode.Less, .65f, "Upright");
+        Go(s, off, blend).Eq(P + "Play", 0); Go(s, off, blend).If("Seated", true); Go(s, off, blend).If("Grounded", false);
+        Go(s, off, blend).Eq("VRMode", 0).AddCondition(AnimatorConditionMode.Less, .65f, "Upright");
     }
     static void Needs(AnimatorController c)
     {
@@ -110,7 +112,7 @@ public static partial class TBRBAvatarBuilder
             if (top) { var ls = a.layers; ls[ls.Length - 1].avatarMask = upper; a.layers = ls; }
             var off = State(sm, "Off", null, false); var emote = State(sm, "In an emote", null, false); var wait = State(sm, "Getting ready", Pause(a), false);
             sm.defaultState = off;
-            Go(off, wait, 0).Eq(Play, 0, false).Free(); Go(emote, wait, 0).Eq(Play, 0, false).Free(); Go(emote, off, 0).Eq(Play, 0).Eq("VRCEmote", 0).If("AFK", false);
+            Ready(off, wait); Ready(emote, wait); Go(emote, off, 0).Eq(Play, 0).Eq("VRCEmote", 0).If("AFK", false);
             Stop(wait, off, emote, 0);
             AnimatorState walk = null;
             if (!top)
@@ -141,18 +143,18 @@ public static partial class TBRBAvatarBuilder
         for (int i = 0; i < names.Length; i++)
         {
             var l = loops.First(x => x.name == names[i]); string holds = Holds(l);
-            var on = State(fx, l.name, null);
+            var on = State(fx, l.name, l.kind == "guitar" ? r.still : null);
             var set = new List<KeyValuePair<string, float>>();
             if (l.kind == "sing") { if (guitars.Length > 0) set.Add(new KeyValuePair<string, float>(P + "Guitar", 0)); if (kits.Length > 0) set.Add(new KeyValuePair<string, float>(P + "Drums", 0)); }
             if (l.kind == "drum") set.Add(new KeyValuePair<string, float>(P + "MoveKit", 1));
             if (set.Count > 0) Drive(on, set.ToArray());
-            if (holds == null) Go(no, on, 0).Eq(Play, i + 1).Eq("VRMode", 0);
+            if (holds == null) Go(no, on, 0).Eq(Play, i + 1);
             else
             {
-                Go(no, on, 0).Eq(Play, i + 1).Eq("VRMode", 0).On(holds);
+                Go(no, on, 0).Eq(Play, i + 1).On(holds);
                 var take = State(fx, "Pick up for " + l.name, null);
                 Drive(take, new KeyValuePair<string, float>(holds, 1));
-                Go(no, take, 0).Eq(Play, i + 1).Eq("VRMode", 0).Eq(holds, 0);
+                Go(no, take, 0).Eq(Play, i + 1).Eq(holds, 0);
                 Go(take, on, 0).On(holds); Go(take, no, 0).Eq(Play, i + 1, false);
             }
             if (l.kind == "drum")
@@ -168,7 +170,7 @@ public static partial class TBRBAvatarBuilder
         {
             var sm = Layer(r.fx, "Kit plays along");
             var off = State(sm, "Off", null); var emote = State(sm, "In an emote", null); var wait = State(sm, "Getting ready", Pause(r.fx)); sm.defaultState = off;
-            Go(off, wait, 0).Eq(Play, 0, false).Free(); Go(emote, wait, 0).Eq(Play, 0, false).Free(); Go(emote, off, 0).Eq(Play, 0).Eq("VRCEmote", 0).If("AFK", false);
+            Ready(off, wait); Ready(emote, wait); Go(emote, off, 0).Eq(Play, 0).Eq("VRCEmote", 0).If("AFK", false);
             Stop(wait, off, emote, 0);
             for (int i = 0; i < loops.Length; i++)
             {

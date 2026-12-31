@@ -47,7 +47,7 @@ public static partial class TBRBAvatarBuilder
     static bool HasSuit(TBRBBeatle b, Option s) { return !b.off.Contains("Outfit/" + s.name); }
     static int Auto(Category c, Option suit) { var p = suit.auto == null ? null : suit.auto.FirstOrDefault(x => x.category == c.name); return p == null ? -1 : p.option; }
 
-    static bool With(Category c, int i, Option suit) { return Auto(c, suit) == i || c.options[i].of != null && c.options[i].of.Contains(suit.name); }
+    static bool With(Category c, int i, Option suit) { return Auto(c, suit) == i || c.name == "Hands" || c.options[i].of != null && c.options[i].of.Contains(suit.name); }
 
     public static List<Group> Choices(TBRBBeatle b)
     {
@@ -193,7 +193,7 @@ public static partial class TBRBAvatarBuilder
         for (int i = 0; i < guitars.Length; i++) if (!has(guitars[i])) { menuOff(P + "Guitar", i + 1); var t = bone ? bone.Find(guitars[i].label) : null; if (t) UnityEngine.Object.DestroyImmediate(t.gameObject); }
         for (int i = 0; i < kits.Length; i++) if (!has(kits[i])) { menuOff(P + "Drums", i + 1); var t = lift ? lift.Find("Kit " + kits[i].label) : null; if (t) UnityEngine.Object.DestroyImmediate(t.gameObject); }
         var noMenu = new HashSet<string>();
-        if (guitars.Length > 0 && g0 < 0) { noMenu.Add("Guitars"); if (bone) UnityEngine.Object.DestroyImmediate(bone.parent.gameObject); }
+        if (guitars.Length > 0 && g0 < 0) { noMenu.Add("Guitars"); if (bone) UnityEngine.Object.DestroyImmediate(bone.parent.parent.name == "Guitar Place" ? bone.parent.parent.gameObject : bone.parent.gameObject); if (by.ContainsKey("GuitarPick") && by["GuitarPick"]) UnityEngine.Object.DestroyImmediate(by["GuitarPick"].gameObject); }
         if (kits.Length > 0 && d0 < 0)
         {
             noMenu.Add("Drums"); var t = go.transform.Find("Drums"); if (t) UnityEngine.Object.DestroyImmediate(t.gameObject);
@@ -307,6 +307,53 @@ public static partial class TBRBAvatarBuilder
             before.ExceptWith(reach()); foreach (var s in before) sm.RemoveState(s);
         }
         EditorUtility.SetDirty(c);
+    }
+
+    // Versions wear the same meshes as the big one. After he's been made again those can hang on other bones (hair has bones of
+    // its own), and Unity draws nothing at all when they don't match. This gives every version the bones its meshes want now.
+    public static string Refit(string member)
+    {
+        string at = Home + "/" + member + "/Versions"; var big = AssetDatabase.LoadAssetAtPath<GameObject>(Home + "/" + member + "/" + Nice(member) + ".prefab"); if (!big || !AssetDatabase.IsValidFolder(at)) return "";
+        var said = new List<string>();
+        foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { at }).Select(AssetDatabase.GUIDToAssetPath).Distinct())
+        {
+            var go = PrefabUtility.LoadPrefabContents(path);
+            try { int n = Refit(go, big); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
+            finally { PrefabUtility.UnloadPrefabContents(go); }
+        }
+        return said.Count == 0 ? "" : "Brought up to date: " + string.Join(", ", said);
+    }
+
+    static int Refit(GameObject go, GameObject big)
+    {
+        Func<Transform, Transform, string> path = (t, root) => AnimationUtility.CalculateTransformPath(t, root); int done = 0;
+        var from = big.GetComponentsInChildren<SkinnedMeshRenderer>(true).GroupBy(r => path(r.transform, big.transform)).ToDictionary(g => g.Key, g => g.First());
+        var rig = go.transform.Find("Armature"); if (!rig) return 0;
+        var mine = rig.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First()); var made = new Dictionary<Transform, Transform>();
+        Func<Transform, Transform> same = null;
+        same = b =>
+        {
+            Transform t; if (mine.TryGetValue(b.name, out t)) return t; if (!b.parent) return rig;
+            t = new GameObject(b.name).transform; t.SetParent(same(b.parent), false); t.localPosition = b.localPosition; t.localRotation = b.localRotation; t.localScale = b.localScale; mine[b.name] = t; made[b] = t; return t;
+        };
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            SkinnedMeshRenderer src; if (!r.sharedMesh || !from.TryGetValue(path(r.transform, go.transform), out src) || r.sharedMesh != src.sharedMesh || !src.bones.All(b => b && path(b, big.transform).StartsWith("Armature"))) continue;
+            if (r.bones.Length == src.bones.Length && r.bones.Zip(src.bones, (x, y) => x && x.name == y.name).All(x => x)) continue;
+            r.bones = src.bones.Select(b => same(b)).ToArray(); if (src.rootBone) r.rootBone = same(src.rootBone); r.localBounds = src.localBounds; done++;
+        }
+        if (made.Count == 0) return done;
+        // new hair bones swing like the big one's, and what nothing hangs on any more doesn't need to
+        foreach (var b in big.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true))
+        {
+            var root = b.rootTransform ? b.rootTransform : b.transform; if (!made.ContainsKey(root)) continue; var on = b.transform == root ? made[root] : same(b.transform);
+            if (!UnityEditorInternal.ComponentUtility.CopyComponent(b) || !UnityEditorInternal.ComponentUtility.PasteComponentAsNew(on.gameObject)) continue; var c = on.GetComponents<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>().Last();
+            c.rootTransform = b.rootTransform ? same(b.rootTransform) : null; c.ignoreTransforms = b.ignoreTransforms.Where(x => x && mine.ContainsKey(x.name)).Select(x => mine[x.name]).ToList();
+            c.colliders = b.colliders.Where(x => x).Select(x => { var h = go.transform.Find(path(x.transform, big.transform)); return h ? h.GetComponent<VRC.Dynamics.VRCPhysBoneColliderBase>() : null; }).Where(x => x).ToList();
+        }
+        var used = new HashSet<Transform>(go.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(x => x));
+        foreach (var b in rig.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true)) { var root = b.rootTransform ? b.rootTransform : b.transform; if (root.name.Contains("hair") && !root.GetComponentsInChildren<Transform>(true).Any(used.Contains)) UnityEngine.Object.DestroyImmediate(b); }
+        return done;
     }
 
     static VRCAvatarDescriptor.CustomAnimLayer[] Copies(VRCAvatarDescriptor.CustomAnimLayer[] layers, string dir)

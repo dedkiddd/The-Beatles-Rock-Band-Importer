@@ -51,7 +51,31 @@ Things that cost time once already.
 - To check a shader for it without switching the project: `ShaderUtil.GetShaderData(...).CompileVariant(..., ShaderCompilerPlatform.GLES3x, BuildTarget.Android)`. A SubShader that isn't for PC is missing there, so compile a copy without the `only_renderers` line.
 - **Never build an Android asset bundle to test something.** It switches the owner's whole project to Android, and his Unity freezes at that.
 
+**Quest avatars**
+- Only VRChat's own mobile shaders are allowed. Toon Standard has no cutout and no see-through.
+- Its specular is grey or the base colour, and it always mirrors the world's reflections. The game's shine has its own colour and mirrors nothing. So shine is a matcap times a mask.
+- The game adds shine to the finished colour in gamma. Toon Standard adds it in linear. The mask holds the **difference** at each spot, `linear(base + shine) - linear(base)`. On something black, half the shine is far less than half of that.
+- A matcap can't go past white. If a measured one does, scale it by its brightest channel and make the mask stronger. Clamping each channel turns orange into yellow.
+- Hair shine is measured: `HairShine` lights his real hair with the game's shader from six sides and sorts the shine by which way it faces.
+- A colour a shader doesn't list under Properties isn't converted to linear by `SetColor`. The bake shader lists all of them.
+- **Fur without see-through:** one smooth coat halfway up the fur, in full colour, plus thousands of hairs of two triangles. Each hair has the colour of the coat where it grows, one colour from root to tip, and the coat's own normal. Hairs with a painted texture or a normal of their own look like leaves.
+- The game's fur gets its length from the droop (`_FurMotion.y`), not from its thickness (`_FurShape.x`). Grow hairs along `FurOffset`'s curve.
+- A strand texture imported as sRGB darkens a lot: .8 is only .6 in linear light.
+- Nails and George's feather use the game's hair shader too. Don't measure hair shine on them: his hair turned green.
+- Some meshes have their normals inwards (the black AC30's stand). The game's shine doesn't care, Toon Standard's light does. `Cutter` turns them round.
+- A shine power of about .5 catches every light at once and looks nearly white in the game. One matcap can't, so it gets `gain`.
+- Limits: 8 PhysBones, 64 bones on them, 16 contacts, 10 MB, no lights, no sounds.
+
+**Avatars**
+- The game scales some head bones. Bake that into the mesh (true skinning), or teeth and tongues sit wrong.
+- Hair bones have the same names on different wigs. Each outfit gets bones of its own.
+- Two meshes with the same name swap places when a model is imported again.
+- A mesh with another number of bones than its renderer is simply invisible, with no error. That happens to finished versions after a rebuild (`Refit`).
+- A script that doesn't compile while a Beatle is being built breaks that build.
+- Never put a `//` comment in the middle of a long line. It eats the rest, and it still compiles.
+
 **Unity in the background**
+- A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
 
 **Rebuilding**

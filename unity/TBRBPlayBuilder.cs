@@ -32,7 +32,7 @@ public static partial class TBRBAvatarBuilder
     [Serializable] class KitPlay { public Take[] takes; public Pad[] pads; public float[] hips; public float kickAt; }
     [Serializable] class Chord { public string label, take; public int value; }
     [Serializable] class ChordGroup { public string group; public Chord[] items; }
-    [Serializable] class Play { public string poses, refs; public ChordGroup[] chords; public bool lefty; public string[] takes; public float[] stickColor; }
+    [Serializable] class Play { public string poses, refs; public ChordGroup[] chords; public bool lefty; public string[] takes; public float[] stickColor, pickColor; }
 
     static bool HasTakes(Part p) { return p != null && p.play != null && p.play.takes != null && p.play.takes.Length > 0; }
 
@@ -56,7 +56,7 @@ public static partial class TBRBAvatarBuilder
         public string dir, play; public Manifest man; public GameObject go; public Dictionary<string, Transform> b;
         public AnimatorController fx, hands;
         public List<VRCExpressionParameters.Parameter> prms = new List<VRCExpressionParameters.Parameter>();
-        public VRCExpressionsMenu menu;
+        public VRCExpressionsMenu menu; public AnimationClip still;
         public string Path(Transform t) { return AnimationUtility.CalculateTransformPath(t, go.transform); }
     }
 
@@ -340,10 +340,11 @@ public static partial class TBRBAvatarBuilder
         }
         sm = Layer(r.fx, "Kick");
         var kRest = take("KickRest");
-        var up = State(sm, "Up", kRest); var kick = State(sm, "Kick", take("Kick")); var held = State(sm, "Held", kRest);
+        var kickClip = take("Kick"); var up = State(sm, "Up", kRest); var kick = State(sm, "Kick", kickClip); var held = State(sm, "Held", kRest);
         sm.defaultState = up;
-        Go(up, kick, .02f).Eq("GestureRight", 1).On(On);
-        Go(kick, up, .06f, .35f).Eq("GestureRight", 1, false);
+        // it starts just before the beater lands, and can be let go right after: as fast as you can close your hand
+        var go_ = Go(up, kick, .01f).Eq("GestureRight", 1).On(On); go_.offset = Mathf.Clamp01(Mathf.Max(0, kits[0].part.play.kickAt - .04f) / Mathf.Max(kickClip.length, .1f));
+        Go(kick, up, .05f, go_.offset + .07f / Mathf.Max(kickClip.length, .1f)).Eq("GestureRight", 1, false);
         Go(kick, held, .05f, 1);
         Go(held, up, 0).Eq("GestureRight", 1, false);
         sm = Layer(r.fx, "Hi-hat pedal");
@@ -441,34 +442,37 @@ public static partial class TBRBAvatarBuilder
         return c.parameter;
     }
 
-    static Material StickMaterial(Rig r)
+    static Material StickMaterial(Rig r) { return PlainMaterial(r, "drumstick", r.man.play.stickColor); }
+    static Material PlainMaterial(Rig r, string name, float[] color)
     {
-        string path = r.dir + "/Materials/drumstick.mat";
+        string path = r.dir + "/Materials/" + name + ".mat";
         var m = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (m != null) return m;
         m = new Material(Shader.Find("TBRB/Character"));
-        m.SetColor("_Color", Col(r.man.play.stickColor));
+        m.SetColor("_Color", Col(color));
         m.SetColor("_SpecRGB", new Color(.25f, .25f, .25f)); m.SetFloat("_SpecPower", 20);
         AssetDatabase.CreateAsset(m, path);
         return m;
     }
 
-    static Transform Stick(Rig r, Dictionary<string, Transform> rf, string side, Material mat)
+    // something he holds, as a plain mesh on one of his bones: placed there like it is on the game's bone `from`
+    static Transform Held(Rig r, Dictionary<string, Transform> rf, string mesh, string boneName, Transform from, Transform his, Material mat)
     {
-        var smr = rf["Stick" + side].GetComponent<SkinnedMeshRenderer>();
-        var bone = rf[side + "Stick"]; var hand = rf[side + "Hand"];
+        var smr = rf[mesh].GetComponent<SkinnedMeshRenderer>(); var bone = rf[boneName];
         var src = smr.sharedMesh; var bind = src.bindposes[Array.IndexOf(smr.bones, bone)];
-        var me = new Mesh { name = "Stick" + side, vertices = src.vertices.Select(v => bind.MultiplyPoint3x4(v)).ToArray(),
+        var me = new Mesh { name = mesh, vertices = src.vertices.Select(v => bind.MultiplyPoint3x4(v)).ToArray(),
             normals = src.normals.Select(v => bind.MultiplyVector(v).normalized).ToArray(), uv = src.uv, triangles = src.triangles };
         me.RecalculateTangents(); me.RecalculateBounds();
-        string path = r.play + "/Stick" + side + ".asset";
-        me = Keep(me, path);
+        me = Keep(me, r.play + "/" + mesh + ".asset");
+        var o = Child(his, mesh);
+        o.localPosition = from.InverseTransformPoint(bone.position); o.localRotation = Quaternion.Inverse(from.rotation) * bone.rotation;
+        o.gameObject.AddComponent<MeshFilter>().sharedMesh = me; o.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        return o;
+    }
 
-        var o = Child(r.b[side + "Hand"], "Stick " + side);
-        o.localPosition = hand.InverseTransformPoint(bone.position);
-        o.localRotation = Quaternion.Inverse(hand.rotation) * bone.rotation;
-        o.gameObject.AddComponent<MeshFilter>().sharedMesh = me;
-        o.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
+    static Transform Stick(Rig r, Dictionary<string, Transform> rf, string side, Material mat)
+    {
+        var o = Held(r, rf, "Stick" + side, side + "Stick", rf[side + "Hand"], r.b[side + "Hand"], mat); o.name = "Stick " + side; var me = o.GetComponent<MeshFilter>().sharedMesh;
         // the tip is the end furthest from the hand
         var grip = o.InverseTransformPoint(r.b[side + "Hand"].position);
         var ends = me.vertices.OrderByDescending(v => (v - grip).sqrMagnitude).ToArray();
@@ -491,15 +495,20 @@ public static partial class TBRBAvatarBuilder
         Synced(r, On, VRCExpressionParameters.ValueType.Int); Synced(r, Pick, VRCExpressionParameters.ValueType.Bool); Synced(r, Ch, VRCExpressionParameters.ValueType.Int);
         var menu = SubMenu(r, r.menu, "Guitars");
         var chords = SubMenu(r, menu, "Chords"); Toggle(menu, "Pick Hand", Pick);
-        Paged(r, menu, all.Select((g, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, g.label, On, i + 1))).ToList(), 2);
+        string High = P + "GuitarHeight", Aside = P + "GuitarSide", Hold = P + "HoldPick"; var fit = SubMenu(r, menu, "Position");
+        foreach (var p in new[] { High, Aside }) { Param(r.fx, p, AnimatorControllerParameterType.Float, .5f); Synced(r, p, VRCExpressionParameters.ValueType.Float, .5f, true); }
+        Radial(fit, "Up / Down", High); Radial(fit, "Left / Right", Aside);
+        Paged(r, menu, all.Select((g, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, g.label, On, i + 1))).ToList(), 3);
 
         // one bone on his chest, where the game straps the first guitar: middle of the body, up through the neck
         Transform chest = rf["Chest"]; var mine = r.b["Chest"];
         Func<Transform, Quaternion> rot = t => mine.rotation * Quaternion.Inverse(chest.rotation) * t.rotation;
         Func<Transform, Vector3> pos = t => mine.TransformPoint(chest.InverseTransformPoint(t.position));
-        var mount = Child(mine, "Guitars");
+        // the two dials move everything in here, along his own up and right
+        var spot = Child(mine, "Guitar Place"); spot.rotation = r.go.transform.rotation;
+        var mount = Child(spot, "Guitars");
         var bone = Child(mount, "Guitar"); bone.SetPositionAndRotation(pos(rf["Guitar"]), rot(rf["Guitar"]));
-        var gs = new List<Transform>(); float reach = 0; var tail = Vector3.up;
+        var gs = new List<Transform>(); var at_ = new List<Vector3>(); float reach = 0; var tail = Vector3.up;
         for (int i = 0; i < all.Length; i++)
         {
             var g = all[i]; var model = AssetDatabase.LoadAssetAtPath<GameObject>(r.dir + "/" + g.part.mesh);
@@ -513,6 +522,9 @@ public static partial class TBRBAvatarBuilder
             o.SetPositionAndRotation(pos(at), rot(at));
             float off = Vector3.Angle(o.TransformDirection(end), bone.TransformDirection(tail));
             o.rotation = Quaternion.FromToRotation(o.TransformDirection(end), bone.TransformDirection(tail)) * o.rotation;
+            // the game hangs them all in one spot. Here the early ones sit high on his chest and the later ones lower, like he really wore them.
+            // While the game plays for him it goes back to the game's spot, or his hands would miss it
+            var worn = Worn(g.name, r.man.play.lefty); at_.Add(o.localPosition); o.position += r.go.transform.TransformVector(new Vector3(worn.x, worn.y, 0)); o.RotateAround(o.position, r.go.transform.forward, worn.z);
             o.gameObject.AddComponent<MeshFilter>().sharedMesh = Still(r, smr, own, g.name);
             o.gameObject.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
             o.gameObject.SetActive(false);
@@ -542,7 +554,26 @@ public static partial class TBRBAvatarBuilder
             Any(sm, st, 0, false).Eq(On, i);
         }
 
+        foreach (var ax in new[] { new { n = "Guitar height", p = High, q = "m_LocalPosition.y", far = .15f }, new { n = "Guitar side", p = Aside, q = "m_LocalPosition.x", far = .12f } })
+        {
+            var tree = new BlendTree { name = ax.n, blendParameter = ax.p, blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy }; AssetDatabase.AddObjectToAsset(tree, r.fx);
+            tree.AddChild(Const(r, ax.n + " least", r.Path(mount), typeof(Transform), ax.q, -ax.far), 0); tree.AddChild(Const(r, ax.n + " most", r.Path(mount), typeof(Transform), ax.q, ax.far), 1); State(Layer(r.fx, ax.n), ax.n, tree);
+        }
+        // for Play For Me: the game's own spot, and nobody can swing it out of his hands
+        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.y", 0f };
+        for (int i = 0; i < gs.Count; i++) for (int k = 0; k < 3; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalPosition." + "xyz"[k], at_[i][k] });
+        r.still = Const(r, "Guitar held still", still.ToArray());
+
         bool fretLeft = !r.man.play.lefty;
+        // the game's pick, between thumb and finger while the pick hand is on or the game plays for him
+        if (rf.ContainsKey("GuitarPick") && rf.ContainsKey("Thumb"))
+        {
+            var pickBone = r.b[(fretLeft ? "Right" : "Left") + "ThumbDistal"]; var held = Held(r, rf, "GuitarPick", "Pick", rf["Thumb"], pickBone, PlainMaterial(r, "guitar_pick", r.man.play.pickColor)); held.gameObject.SetActive(false);
+            foreach (var p in new[] { Pick, Hold }) Param(r.fx, p, AnimatorControllerParameterType.Bool, p == Hold ? 1 : 0); Param(r.fx, P + "Play", AnimatorControllerParameterType.Int);
+            Synced(r, Hold, VRCExpressionParameters.ValueType.Bool, 1, true); Toggle(fit, "Hold a Pick", Hold);
+            sm = Layer(r.fx, "Guitar pick"); var no = State(sm, "No pick", Const(r, "No pick", r.Path(held), typeof(GameObject), "m_IsActive", 0)); var yes = State(sm, "Pick", Const(r, "Pick", r.Path(held), typeof(GameObject), "m_IsActive", 1)); sm.defaultState = no;
+            Go(no, yes, 0).If(Hold, true).If(Pick, true); Go(no, yes, 0).If(Hold, true).On(On).On(P + "Play"); Go(yes, no, 0).If(Hold, false); Go(yes, no, 0).If(Pick, false).Eq(P + "Play", 0); Go(yes, no, 0).If(Pick, false).Eq(On, 0);
+        }
         sm = Layer(r.hands, "TBRB Chords", HandMask(r, fretLeft));
         var none = HandState(r, sm, "Off", null, fretLeft); sm.defaultState = none;
         Any(sm, none, .08f, false).Eq(Ch, 0);
@@ -561,6 +592,21 @@ public static partial class TBRBAvatarBuilder
         var pick = HandState(r, sm, "Pick", HandClip(r, poses, "PickHand", !fretLeft), !fretLeft);
         Go(none, pick, .08f).If(Pick, true); Go(pick, none, .08f).If(Pick, false);
         Log(all.Length + " guitar(s) on one bone, " + (reach * 100).ToString("0") + " cm long, " + n + " chord shapes on the " + (fretLeft ? "left" : "right") + " hand");
+    }
+
+    // how he wears it, away from the game's one spot for all: metres to his right, metres up, degrees of tilt
+    static Vector3 Worn(string name, bool lefty)
+    {
+        Func<string, bool> has = name.Contains; int s = lefty ? -1 : 1;
+        if (has("325") || has("425") || has("1996")) return new Vector3(.01f * s, .055f, 3 * s);
+        if (has("hofner")) return new Vector3(0, .05f, 4 * s);
+        if (has("ricken360")) return new Vector3(-.01f * s, .035f, 2 * s);
+        if (has("gretsch")) return new Vector3(.015f * s, .025f, 0);
+        if (has("j160") || has("texan") || has("framus") || has("d28") || has("ramirez") || has("j200")) return new Vector3(.02f * s, .01f, 2 * s);
+        if (has("casino") || has("es345")) return new Vector3(0, -.015f, 0);
+        if (has("lespaul") || has("sg_")) return new Vector3(-.01f * s, -.03f, -2 * s);
+        if (has("4001")) return new Vector3(.01f * s, -.035f, -2 * s);
+        return new Vector3(-.015f * s, -.05f, -3 * s);                   // the Fenders
     }
 
     // made again in the same file, so Beatles that were made from the big prefab keep theirs
@@ -593,6 +639,7 @@ public static partial class TBRBAvatarBuilder
         foreach (var root in r.b["Head"].Cast<Transform>().Where(t => t.name.StartsWith("hair")).ToArray())
         {
             if (root.GetComponent<VRCPhysBone>()) continue;                  // yours stays
+            if (r.man.member == "george" && root.name.StartsWith("hair_back") && root.name.Contains("revolver")) continue;      // the back of his Revolver hair is one big piece, and swings like one
             var chain = new List<Transform> { root }; while (chain.Last().childCount > 0) chain.Add(chain.Last().GetChild(0));
             // the last bone has no child to point at: aim it down the middle of the hair it moves
             var end = Vector3.zero; bool used = false;
