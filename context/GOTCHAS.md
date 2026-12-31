@@ -48,4 +48,6 @@ Things that cost time once already.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
 - **Some of the game's meshes have every triangle twice:** John's third Pepper trousers and shoes. It also stops any code that makes meshes lighter, because no edge has only two triangles.
+- **Never call `AssetDatabase.FindAssets` from `OnGUI`.** It runs on every mouse move, and it used up 5 GB in a few minutes. Look it up once and keep it.
+- **Unity says "IPC channel to LicensingClient doesn't exist" and quits with code 199:** open Unity Hub first, signed in. Hub 4 (MSIX) runs the licence client.
 - **Quest avatars lose ALL PhysBones over 8 of them or 64 bones.** A big John has 33. A tail or ears that somebody adds count too, so leave room: `TBRB > Fix Quest PhysBones` prints the count.

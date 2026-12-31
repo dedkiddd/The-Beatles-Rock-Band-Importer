@@ -2,6 +2,10 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): the Beatle Maker window ate all the memory
+- On the owner's new PC (8 GB) Unity went from 0.4 to 5.7 GB and crashed with the Beatle Maker open. The crash was inside `AssetDatabase.FindAssets`, from `TBRBAvatarBuilder.Home`, which `OnGUI` asked for on every redraw. It's looked up once now.
+- **Not tested**: the window left open for a long time after the fix.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): the Quest maker is in the Unity package
 - `TBRB_Beatle_Maker.unitypackage` has `TBRBQuest.cs`, `TBRBLowPoly.cs` and the two `TBRBQuestBake` files now. Before, they had to be copied by hand. `TBRBLowPoly.cs` has a new file ID: in a project where it was copied in by hand, delete that copy if Unity says the class is there twice.
 - **Not tested**: importing the new package into an empty project.

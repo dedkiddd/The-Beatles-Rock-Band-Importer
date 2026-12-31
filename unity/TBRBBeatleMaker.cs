@@ -31,13 +31,16 @@ using TrackingType = VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType;
 
 public static partial class TBRBAvatarBuilder
 {
-    // where the builder scripts are: the avatars go next to them
+    // where the builder scripts are: the avatars go next to them. Looked up once: the windows ask on every redraw, and searching the whole project each
+    // time ate all the memory of a PC with 8 GB until Unity crashed
+    static string home;
     public static string Home
     {
         get
         {
+            if (home != null && File.Exists(home + "/TBRBBeatleMaker.cs")) return home;
             var g = AssetDatabase.FindAssets("TBRBBeatleMaker t:MonoScript").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/TBRBBeatleMaker.cs"));
-            return g == null ? "Assets/TBRB Avatars" : Path.GetDirectoryName(g).Replace('\\', '/');
+            return home = g == null ? "Assets/TBRB Avatars" : Path.GetDirectoryName(g).Replace('\\', '/');
         }
     }
     static readonly Dictionary<string, string> InstNames = new Dictionary<string, string>
