@@ -44,11 +44,15 @@ MAKER = {
     'TBRBBeatle.cs': ('6d8e0612b409044459272fc9516d567c', 'TBRB Avatars'),
     'TBRBBeatleMaker.cs': ('90e08b292aeb3a143891319771d0054f', 'TBRB Avatars'),
     'TBRBLoops.cs': ('917fbf1d02c43db438c21d4feb3f8e10', 'TBRB Avatars'),
+    'TBRBLowPoly.cs': ('3e9a5d1c7b264f08a6d2c85f1e07b943', 'TBRB Avatars'),
     'TBRBPictures.cs': ('33655bec009a41541b2b05f26299674e', 'TBRB Avatars'),
     'TBRBPlayBuilder.cs': ('fc04ed4f9f905074ca46a6cd778e62d4', 'TBRB Avatars'),
+    'TBRBQuest.cs': ('ed9707266efd7bc4e8ecdf5c1c106901', 'TBRB Avatars'),
     'TBRBTrim.cs': ('0715ca7f4c247d6498eeb989e860ef8b', 'TBRB Avatars'),
     'TBRBCharacter.shader': ('27c7cc06c9d9bc34182aaeb1d9e19c6c', 'TBRB Avatars/Shader'),
     'TBRBCore.cginc': ('9ff668b53d43f544688123bf334a3536', 'TBRB Avatars/Shader'),
+    'TBRBQuestBake.cginc': ('04f23da2c83f6e8409ae332332efaee1', 'TBRB Avatars/Shader'),
+    'TBRBQuestBake.shader': ('29c19568acef3314787eb82355bf3025', 'TBRB Avatars/Shader'),
 }
 
 

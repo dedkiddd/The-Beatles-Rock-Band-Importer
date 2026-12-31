@@ -2,6 +2,10 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): the Quest maker is in the Unity package
+- `TBRB_Beatle_Maker.unitypackage` has `TBRBQuest.cs`, `TBRBLowPoly.cs` and the two `TBRBQuestBake` files now. Before, they had to be copied by hand. `TBRBLowPoly.cs` has a new file ID: in a project where it was copied in by hand, delete that copy if Unity says the class is there twice.
+- **Not tested**: importing the new package into an empty project.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): no PhysBone moved on Quest
 - The owner put a tail and dog ears on his Quest John, and in game nothing moved. That made 11 PhysBones, and over 8 VRChat takes off every one.
 - He was at 8 before that, and 7 of those did nothing: `QuestLimits` kept the longest locks, which belong to his Rooftop and 1968 hair, and those hairstyles weren't on him.

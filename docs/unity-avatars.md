@@ -70,7 +70,7 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 **TBRB > Quest Version** makes a second, lighter avatar from the one you pick. The PC one isn't changed.
 
-1. Copy the files from [`unity/`](../unity) into the project, with `TBRBQuestBake.shader`, `TBRBQuestBake.cginc` and `TBRBCore.cginc` in one folder. It needs VRChat SDK 3.8.1 or newer.
+1. It comes with [`TBRB_Beatle_Maker.unitypackage`](../downloads/TBRB_Beatle_Maker.unitypackage). It needs VRChat SDK 3.8.1 or newer.
 2. Make a small version of him first (few outfits, few instruments) and drag him into the window.
 3. Pick **PC Colors** (closest to the PC one, in plain white light), **Era Light** (the game's own coloured light), **Bright**, **Matcap** or **Game Shine** and press the button. It appears next to him, and its folder has a picture of the PC one beside it. `TBRB > Quick Quest Version` does the same without the window.
 4. Upload the PC one. Then press **Give it the PC one's upload ID**, switch Unity to Android and upload the Quest one. Now they're one avatar in VRChat. Only one of the two can go with a PC avatar: the last one uploaded.
