@@ -2,6 +2,9 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): how the Quest look works, written down
+- `docs/quest-look.md`: the matcaps, the texture sheets, the Toon Standard settings, hair, fur (shells on PC, tufts on Quest) and the rest, from the code. Text only, nothing changed on the avatars.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): every outfit under 10 MB, and hair that moves in every hairstyle
 - The owner wants all 19 outfits on Quest. His John was 15.2 MB packed for Android, now 8.7 with GoGo Loco on him.
 - **Hair:** 12 of 32 locks moved, and none of the Ed Sullivan ones he wears by default. A lock with two bones doesn't need the extra end bone, so 29 of 32 fit in the same limit. `Fit`: each hairstyle's biggest lock first, then the biggest of all the others. The three smallest stay still.

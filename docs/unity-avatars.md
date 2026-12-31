@@ -104,7 +104,7 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 What Quest can't do: see-through fur (other fur is one solid layer, as thick as the fur), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
 
-How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
+The whole method, with every number: [quest-look.md](quest-look.md). In short: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
 
 ## What comes out
 
