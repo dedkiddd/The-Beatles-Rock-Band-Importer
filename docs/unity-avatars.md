@@ -81,7 +81,7 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - They're separate avatars, with nothing of the other on them. **Stage Lights** is left out of the menu, because it can't work on Quest. Its parameter stays, so PC and Quest keep in step.
 - **Triangles:** only points that can go without showing. None are moved, so texture coordinates, bones and face shapes stay exact. Small pieces like buttons and medals are protected, and the face keeps everything.
 - **Textures:** one sheet for everything, one for its bumps at half size, and a tiny one for see-through things.
-- **PhysBones:** VRChat takes off all of them over 8, or over 64 bones. The guitar and the longest hair keep theirs.
+- **PhysBones:** VRChat takes off all of them over 8, or over 64 bones. His hair is all on one and the guitar has one, so there are 6 left for a tail or ears of your own. For a Quest avatar made before this, press **TBRB > Fix Quest PhysBones**. It also prints the count.
 - Press it again to remake it. The old one is replaced unless you changed one of its materials.
 
 **PC Colors** is the PC one's own colours, shine and bright suit edges in a dim white light. No coloured lamps, and the world's sun doesn't give him a light and a dark side. How bright the world is still counts. `Compared.png` in his folder has the PC one in the same white light above him.

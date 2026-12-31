@@ -1049,16 +1049,90 @@ public static partial class TBRBAvatarBuilder
         var p = to.GetComponent<VRC.Core.PipelineManager>(); if (!p) p = to.AddComponent<VRC.Core.PipelineManager>(); Undo.RecordObject(p, "Same upload ID"); p.blueprintId = id; EditorUtility.SetDirty(p); PrefabUtility.RecordPrefabInstancePropertyModifications(p);
     }
 
-    // VRChat takes ALL PhysBones off a Quest avatar that's over 8 of them, or over 64 bones. So the guitar and the longest locks of hair stay
+    // VRChat takes ALL PhysBones off a Quest avatar that's over 8 of them, or over 64 bones. So all of his hair goes on one (HairAsOne), next to
+    // the guitar's, and the rest is free for what people add themselves: a tail and a pair of ears used to put him over
+    const int MostBones = 8, MostParts = 64;
+    static int Parts(VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone p)
+    {
+        Func<Transform, int> n = null; n = t => p.ignoreTransforms != null && p.ignoreTransforms.Contains(t) ? 0 : 1 + t.Cast<Transform>().Sum(n);
+        return n(p.rootTransform ? p.rootTransform : p.transform) + (p.endpointPosition != Vector3.zero ? 1 : 0);
+    }
+
+    // one PhysBone moves any number of locks when they share a parent that it leaves alone (Multi-Child Type: Ignore). It has one endpoint for all
+    // of them, and each lock needs its own, so those become real bones. Only the locks that the hair on him uses: he has bones for every hairstyle
+    public static string HairAsOne(GameObject go)
+    {
+        var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true).Where(p => p.transform.parent && p.transform.parent.name == "Head" && p.name.StartsWith("hair") && !p.rootTransform).ToArray();
+        var head = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Head" && t.Cast<Transform>().Any(c => c.name.StartsWith("hair"))); if (!head || head.Find("Hair Bones")) return "";
+        var used = new HashSet<Transform>();
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (!r.sharedMesh) continue; var bones = r.bones; var w = r.sharedMesh.GetAllBoneWeights();
+            for (int i = 0; i < w.Length; i++)
+            {
+                if (w[i].weight < .02f || w[i].boneIndex >= bones.Length) continue; var t = bones[w[i].boneIndex]; if (!t || !t.name.StartsWith("hair")) continue;
+                while (t && t.parent != head) t = t.parent; if (t) used.Add(t);
+            }
+        }
+        // how it swings, and where a lock ends that has no bone to say so, come from the PhysBones it had on PC (Dedkidd's settings). A lock that
+        // lost its PhysBone here already ends as far out as the others do
+        var like = all.FirstOrDefault(); foreach (var p in all) if (used.Contains(p.transform)) { like = p; break; }
+        if (used.Count == 0 || !like) { foreach (var p in all) UnityEngine.Object.DestroyImmediate(p); return ""; }
+        var one = new GameObject("Hair Bones"); one.transform.SetParent(head, false); var pb = one.AddComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(); EditorUtility.CopySerialized(like, pb);
+        pb.rootTransform = null; pb.ignoreTransforms = new List<Transform>(); pb.multiChildType = VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore; pb.endpointPosition = Vector3.zero;
+        foreach (var t in used.OrderBy(t => t.name).ToArray())
+        {
+            var mine = all.FirstOrDefault(p => p.transform == t); var last = t; while (last.childCount > 0) last = last.GetChild(0);
+            Vector3 end = mine && mine.endpointPosition != Vector3.zero ? mine.endpointPosition : TipOf(go, last);
+            var tip = new GameObject(last.name + "_end"); tip.transform.SetParent(last, false); tip.transform.localPosition = end; t.SetParent(one.transform, true);
+        }
+        int had = all.Length; foreach (var p in all) UnityEngine.Object.DestroyImmediate(p);
+        return "\nHair: " + used.Count + " locks on one PhysBone (it was " + had + ")\n";
+    }
+
+    // the middle of the hair that a bone moves, seen from the bone: that's where it points
+    static Vector3 TipOf(GameObject go, Transform bone)
+    {
+        var sum = Vector3.zero; float n = 0;
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            var m = r.sharedMesh; int k = m ? Array.IndexOf(r.bones, bone) : -1; if (k < 0 || k >= m.bindposes.Length) continue; var to = m.bindposes[k]; var v = m.vertices; var bw = m.boneWeights;
+            for (int i = 0; i < v.Length && i < bw.Length; i++) { var b = bw[i]; float w = (b.boneIndex0 == k ? b.weight0 : 0) + (b.boneIndex1 == k ? b.weight1 : 0) + (b.boneIndex2 == k ? b.weight2 : 0) + (b.boneIndex3 == k ? b.weight3 : 0); if (w < .02f) continue; sum += to.MultiplyPoint3x4(v[i]) * w; n += w; }
+        }
+        var tip = n > 0 ? sum / n * 1.6f : Vector3.zero; return tip.magnitude > .005f ? tip : Vector3.up * .03f;
+    }
+
     public static string QuestLimits(GameObject go)
     {
-        var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); if (all.Length == 0) return "";
-        Func<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone, int> size = p => (p.rootTransform ? p.rootTransform : p.transform).GetComponentsInChildren<Transform>(true).Length; int n = 0, bones = 0, off = 0;
-        foreach (var p in all.OrderByDescending(p => p.name == "Guitar").ThenByDescending(size).ThenBy(p => p.name).ToArray())
+        string said = HairAsOne(go);
+        var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); int n = 0, bones = 0, off = 0;
+        foreach (var p in all.OrderByDescending(p => p.name == "Guitar").ThenByDescending(p => p.name == "Hair Bones").ThenByDescending(Parts).ThenBy(p => p.name).ToArray())
         {
-            int s = size(p); if (n < 8 && bones + s <= 64) { n++; bones += s; continue; } UnityEngine.Object.DestroyImmediate(p); off++;
+            int s = Parts(p); if (n < MostBones && bones + s <= MostParts) { n++; bones += s; continue; } UnityEngine.Object.DestroyImmediate(p); off++;
         }
-        return off == 0 ? "" : "\nPhysBones: " + all.Length + " to " + n + ". Quest allows 8, and over that VRChat takes off every one. The guitar and the longest hair keep theirs\n";
+        return said + (off == 0 ? "" : "\nPhysBones: " + all.Length + " to " + n + ". Quest allows 8, and over that VRChat takes off every one. The guitar and his hair keep theirs\n");
+    }
+
+    // for a Quest one that's already made, with whatever has been added to him. Only John's own hair changes, inside his prefab
+    [MenuItem("TBRB/Fix Quest PhysBones")]
+    static void FixQuestBones()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return; bool any = false;
+        foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+        {
+            var fx = Fx(go); if (!fx || !AssetDatabase.GetAssetPath(fx).StartsWith(Home + "/Quest/")) continue; any = true;
+            try
+            {
+                string path = PrefabUtility.IsPartOfPrefabInstance(go) ? PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go) : "", said;
+                if (path.StartsWith(Home + "/Quest/")) { var inside = PrefabUtility.LoadPrefabContents(path); try { said = HairAsOne(inside); if (said != "") PrefabUtility.SaveAsPrefabAsset(inside, path); } finally { PrefabUtility.UnloadPrefabContents(inside); } }
+                else { Undo.RegisterFullObjectHierarchyUndo(go, "Fix Quest PhysBones"); said = HairAsOne(go); }
+                var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); int parts = all.Sum(Parts); bool over = all.Length > MostBones || parts > MostParts;
+                string line = "[TBRB] " + go.name + ": " + said.Trim() + " PhysBones " + all.Length + " of 8, bones " + parts + " of 64" + (over ? ". STILL OVER, so VRChat takes off all of them" : "") + "\n" + string.Join("\n", all.Select(p => "  " + AnimationUtility.CalculateTransformPath(p.transform, go.transform) + ": " + Parts(p) + (p.enabled ? "" : ", off")));
+                var hit = go.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneColliderBase>(true).Length; line += "\n  colliders " + hit + " of 16"; if (over) Debug.LogWarning(line); else Debug.Log(line);
+            }
+            catch (Exception e) { Debug.LogException(e); }
+        }
+        if (!any) Debug.LogWarning("[TBRB] There's no Quest Beatle in this scene");
     }
 
     // his Stage Lights dial can't do anything on Quest, so it goes. The parameter stays, or PC and Quest would fall out of step

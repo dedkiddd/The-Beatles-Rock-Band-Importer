@@ -2,6 +2,13 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): no PhysBone moved on Quest
+- The owner put a tail and dog ears on his Quest John, and in game nothing moved. That made 11 PhysBones, and over 8 VRChat takes off every one.
+- He was at 8 before that, and 7 of those did nothing: `QuestLimits` kept the longest locks, which belong to his Rooftop and 1968 hair, and those hairstyles weren't on him.
+- `HairAsOne`: every lock that the hair on him uses goes under one new bone, `Hair Bones`, with one PhysBone (Multi-Child Type: Ignore). Its single endpoint can't fit them all, so each lock gets an end bone. Hair and guitar are 2 PhysBones now, which leaves 6 for people's own things.
+- `TBRB > Fix Quest PhysBones` does it to one that's already made, inside his prefab, and prints the count with everything added to him. New ones get it by themselves.
+- Tested in Unity on the owner's John (6 outfits): 5 of 8 PhysBones, 44 of 64 bones, all 11 locks of his Cavern and Ed Sullivan hair and his fringe. No other bone moved. **Not tested**: how it swings in game, a new Quest version made with this.
+
 ## 2026-12-30, the other Claude (branch `quest-avatars`): Swap Arms
 - Asked for by the owner: a toggle in the outfits for his short and long arms. `unity/TBRBArms.cs`. The arms left the "Wear ..." clips and have an FX layer of their own, "Arms", with one transition per outfit and switch position, so nothing overlaps. One synced bool, `TBRB/SwapArms`, 1 bit.
 - `TBRB > Add Swap Arms` adds it to the Beatles already in the scene, in place. Doing it twice changes nothing. New ones from the Beatle Maker have it, so trimming keeps both pairs of arms now.
