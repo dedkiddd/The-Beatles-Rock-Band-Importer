@@ -219,7 +219,7 @@ public class TBRBQuest : EditorWindow
     // ---------------------------------------------------------------- what a material is, in the game's terms
     class Info
     {
-        public Material src; public int kind; public Texture gloss, cap; public Info shiny; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, furry, two, plain, edge, add; public float push; public Info Copy() { return (Info)MemberwiseClone(); }
+        public Material src; public int kind; public Texture gloss, cap; public Info shiny; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, furry, two, plain, edge, add; public float push, up = 1; public float[] line; public bool across; public Info Copy() { return (Info)MemberwiseClone(); }
         public Texture main, bump, eye, cube;
         public Color tint = Color.white; public Vector3 spec, spec2, rim; public float power, rimPower = 4, rimAlways, eyeAmount, cubeAmount, bumpScale = 1; public Vector3 albedo = new Vector3(.5f, .5f, .5f);
         public Vector4 cubeAmbient = new Vector4(.357f, .357f, .357f, 1);
@@ -229,6 +229,51 @@ public class TBRBQuest : EditorWindow
     static Vector3 V(Color c) { return new Vector3(c.r, c.g, c.b); }
     static float Lum(Vector3 c) { return c.x * .2126f + c.y * .7152f + c.z * .0722f; }
     static Texture Get(Material m, string p) { return m.HasProperty(p) ? m.GetTexture(p) : null; }
+
+    // how solid the piece of the picture is that a material uses. The Walrus' mittens share theirs with his fur, which is full of holes
+    static readonly Dictionary<Material, float> SolidOf = new Dictionary<Material, float>();
+    static void HowSolid(Renderer[] rs)
+    {
+        SolidOf.Clear(); var sum = new Dictionary<Material, Vector2>(); var seen = new Dictionary<Texture, Color32[]>(); const int S = 256;
+        foreach (var r in rs)
+        {
+            var m = MeshOf(r); if (!m || !m.isReadable) continue; var uv = m.uv; var ms = r.sharedMaterials; if (uv.Length != m.vertexCount) continue;
+            for (int i = 0; i < Mathf.Min(m.subMeshCount, ms.Length); i++)
+            {
+                var x = ms[i]; if (!x || !x.HasProperty("_DstBlend") || x.GetFloat("_DstBlend") < .5f || !x.HasProperty("_MainTex") || !x.GetTexture("_MainTex")) continue; var main = x.GetTexture("_MainTex"); Color32[] px;
+                if (!seen.TryGetValue(main, out px)) { var rt = RenderTexture.GetTemporary(S, S, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(main, rt); var t = Read(rt); RenderTexture.ReleaseTemporary(rt); px = seen[main] = t.GetPixels32(); DestroyImmediate(t); }
+                Vector2 sc = x.GetTextureScale("_MainTex"), of = x.GetTextureOffset("_MainTex"), had; sum.TryGetValue(x, out had); var tri = m.GetTriangles(i); Func<Vector2, float> at = u => { u = Vector2.Scale(u, sc) + of; return px[(Mathf.FloorToInt(u.y * S) % S + S) % S * S + (Mathf.FloorToInt(u.x * S) % S + S) % S].a / 255f; };
+                for (int k = 0; k < tri.Length; k += 3) { Vector2 a = uv[tri[k]], b = uv[tri[k + 1]], c = uv[tri[k + 2]], q = (a + b + c) / 3; float big = Mathf.Abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); had += new Vector2((at(q) + at((a + q) / 2) + at((b + q) / 2) + at((c + q) / 2)) / 4 * big, big); } sum[x] = had;
+            }
+        }
+        foreach (var x in sum) if (x.Value.y > 0) SolidOf[x.Key] = x.Value.x / x.Value.y;
+    }
+
+    // Guitar strings are ribbons with a thin line painted on them. Quest gets the lines: each ribbon is made as narrow as its string
+    static void Strings(Info i)
+    {
+        const int S = 256; var rt = RenderTexture.GetTemporary(S, S, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(i.main, rt); var t = Read(rt); RenderTexture.ReleaseTemporary(rt); var px = t.GetPixels32(); DestroyImmediate(t); var x = new float[S]; var y = new float[S];
+        for (int k = 0; k < S * S; k++) { x[k % S] += px[k].a / 255f / S; y[k / S] += px[k].a / 255f / S; } Func<float[], float> spread = l => l.Max() - l.Min(); i.across = spread(x) >= spread(y); i.line = i.across ? x : y;
+        i.see = i.cut = false; i.main = i.bump = null; i.gloss = null; i.tint = new Color(.7f, .69f, .66f, 1);
+    }
+    static void Thin(Part p)
+    {
+        var l = p.i.line; int S = l.Length; Func<float, float> at = u => { float x = u * S - .5f; int a = Mathf.FloorToInt(x); return Mathf.Lerp(l[(a % S + S) % S], l[((a + 1) % S + S) % S], x - a); }; float mark = l.Max() * .4f;
+        var tri = new List<int>(); var uv = new List<Vector2>(); var mix = new List<Mix>(); var card = new List<int>();
+        for (int k = 0; k < p.tri.Length; k += 3)
+        {
+            var u = new[] { p.uv[k], p.uv[k + 1], p.uv[k + 2] }; Func<Vector2, float> way = q => p.i.across ? q.x : q.y; float lo = u.Min(way), hi = u.Max(way); if (hi - lo < 1e-4f) continue;
+            float den = (u[1].x - u[0].x) * (u[2].y - u[0].y) - (u[1].y - u[0].y) * (u[2].x - u[0].x); if (Mathf.Abs(den) < 1e-9f) continue;
+            const int N = 96; float from = -1;
+            for (int s = 0; s <= N; s++)
+            {
+                float v = lo + (hi - lo) * s / N; bool on = s < N && at(v) > mark; if (on && from < 0) from = v; if (on || from < 0) continue;
+                foreach (var q in u) { float n = from + (way(q) - lo) / (hi - lo) * (v - from); var g = p.i.across ? new Vector2(n, q.y) : new Vector2(q.x, n); float b = ((g.x - u[0].x) * (u[2].y - u[0].y) - (g.y - u[0].y) * (u[2].x - u[0].x)) / den, c = ((u[1].x - u[0].x) * (g.y - u[0].y) - (u[1].y - u[0].y) * (g.x - u[0].x)) / den; tri.Add(p.tri[k]); uv.Add(g); mix.Add(new Mix { a = p.tri[k], b = p.tri[k + 1], c = p.tri[k + 2], w = new Vector3(1 - b - c, b, c) }); card.Add(tri.Count); }
+                from = -1;
+            }
+        }
+        if (tri.Count == 0) return; p.tri = tri.ToArray(); p.uv = uv.ToArray(); p.mix = mix.ToArray(); p.card = card.ToArray();
+    }
 
     static Info Look_(Material m)
     {
@@ -253,7 +298,7 @@ public class TBRBQuest : EditorWindow
             if (!i.furry && m.GetFloat("_DstBlend") > .5f)
             {
                 // blended, but with a solid middle (hair): Quest can only show that solid. The rest are lenses and lashes
-                i.see = m.GetFloat("_ZWrite") < .5f || i.kind != 2 && Average(i.main).a * i.tint.a < .6f; i.cut |= !i.see;
+                float solid; if (!SolidOf.TryGetValue(m, out solid)) solid = Average(i.main).a; i.see = m.GetFloat("_ZWrite") < .5f || i.kind != 2 && solid * i.tint.a < .6f; i.cut |= !i.see; if (i.main && Regex.IsMatch(m.name.ToLowerInvariant(), "string")) Strings(i);
             }
         }
         else                                                // some other shader: go by the name
@@ -409,7 +454,9 @@ public class TBRBQuest : EditorWindow
                 Set(bake, 8, c.i, Lights.White, 0, 1); Lamps(bake, era(c.i)); bake.SetTexture("_CapTex", c.i.cap); bake.SetTexture("_SpecTex", c.i.gloss ? c.i.gloss : Texture2D.whiteTexture); bake.SetVector("_SpecTint", c.i.glossTint); bake.SetVector("_Spec2Tint", c.i.gloss2Tint); bake.SetFloat("_PowerMax", c.i.powerMax); bake.SetFloat("_Room", Room);
             }
             var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(null, rt, bake); var t = Read(rt); RenderTexture.ReleaseTemporary(rt);
-            var px = t.GetPixels32(); DestroyImmediate(t); if (c.i.cut && !c.i.see) Fill(px, w, h); colour.SetPixels32(c.x - Pad, c.y - Pad, w, h, px);
+            var px = t.GetPixels32(); DestroyImmediate(t); if (c.i.cut && !c.i.see) Fill(px, w, h); if (c.i.furry) Comb(px, w, h, c.i.up);
+            if (c.i.add && c.i.gloss) { bake.SetTexture("_MainTex", c.i.gloss); bake.SetVector("_Tint", c.i.glossTint); bake.SetFloat("_Mode", 4); var two = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(null, two, bake); var t2 = Read(two); RenderTexture.ReleaseTemporary(two); Dye(px, t2.GetPixels32()); DestroyImmediate(t2); bake.SetTexture("_MainTex", c.i.main ? c.i.main : Texture2D.whiteTexture); }
+            colour.SetPixels32(c.x - Pad, c.y - Pad, w, h, px);
             if (c.i.glossTop > 0 && !c.i.see)
             {
                 if (c.i.cap) bake.SetFloat("_Mode", 9); else { bake.SetFloat("_Mode", 6); bake.SetTexture("_SpecTex", c.i.gloss ? c.i.gloss : Texture2D.whiteTexture); bake.SetVector("_Tint", c.i.glossTint); bake.SetFloat("_Gain", c.i.glossTop); }
@@ -430,6 +477,28 @@ public class TBRBQuest : EditorWindow
             var imp = (TextureImporter)AssetImporter.GetAtPath(path + " shine.png"); imp.sRGBTexture = false; imp.SaveAndReimport(); s.shine = AssetDatabase.LoadAssetAtPath<Texture2D>(path + " shine.png");
         }
         if (any) { bumps.Apply(); s.bumps = Keep(bumps, path + " bumps.png", Mathf.Max(s.w, s.h) / 2, true, true, TextureWrapMode.Clamp); } else DestroyImmediate(bumps);
+    }
+
+    // A picture of fur has strands where it's solid, and the gaps between them can be any colour: on PC nobody sees those. Here the strands spread over
+    // them. Black fur is kept brighter than it is (its material makes it dark again), or the small texture turns it into green and purple blocks
+    static void Comb(Color32[] p, int w, int h, float up)
+    {
+        int R = up > 2 ? 3 : 2; var lin = new float[256]; for (int k = 0; k < 256; k++) lin[k] = Mathf.GammaToLinearSpace(k / 255f); var src = (Color32[])p.Clone(); Func<float, byte> to = v => (byte)(Mathf.LinearToGammaSpace(Mathf.Clamp01(v)) * 255 + .5f);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+        {
+            float r = 0, g = 0, b = 0, n = 0; for (int v = Mathf.Max(0, y - R); v <= Mathf.Min(h - 1, y + R); v++) for (int u = Mathf.Max(0, x - R); u <= Mathf.Min(w - 1, x + R); u++) { var c = src[v * w + u]; float a = c.a / 255f; a = a * a * a / (1 + (u - x) * (u - x) + (v - y) * (v - y)) + 1e-5f; r += lin[c.r] * a; g += lin[c.g] * a; b += lin[c.b] * a; n += a; }
+            r *= up / n; g *= up / n; b *= up / n; if (up > 2) { float l = r * .2126f + g * .7152f + b * .0722f; r = Mathf.Lerp(l, r, .5f); g = Mathf.Lerp(l, g, .5f); b = Mathf.Lerp(l, b, .5f); } p[y * w + x] = new Color32(to(r), to(g), to(b), 255);
+        }
+    }
+
+    // Satin gets its colour from its shine: a teal lapel is black in the picture and teal in the shine map. The shine is white on Quest, so the colour goes in the picture
+    static void Dye(Color32[] p, Color32[] shine)
+    {
+        for (int k = 0; k < p.Length; k++)
+        {
+            var c = p[k]; var s = shine[k]; int low = Mathf.Min(s.r, Mathf.Min(s.g, s.b)); if (Mathf.Max(s.r, Mathf.Max(s.g, s.b)) - low < 16) continue;
+            Func<byte, byte, byte> mix = (a, b) => (byte)(255 * Mathf.LinearToGammaSpace(Mathf.Clamp01(Mathf.GammaToLinearSpace(a / 255f) + (Mathf.GammaToLinearSpace(b / 255f) - Mathf.GammaToLinearSpace(low / 255f) * .6f) * .6f)) + .5f); p[k] = new Color32(mix(c.r, s.r), mix(c.g, s.g), mix(c.b, s.b), c.a);
+        }
     }
 
     // Quest has no cut-outs. What was cut away gets the colour beside it, so a string of beads is a ribbon of beads and not a black strip
@@ -493,7 +562,7 @@ public class TBRBQuest : EditorWindow
 
     // Shine on black: the light on him is multiplied with his colours, and black times anything is black. So satin collars, buttons and black shoes
     // become a material of their own, where the shine is added. In pieces, so each takes only its own corner of the texture sheet
-    static void Gloss(Part p, List<Part> to)
+    static void Gloss(Part p, List<Part> to, bool worn)
     {
         var f = p.i; if (f.cap == null || f.kind != 0 || f.see || f.furry || f.gloss == null) { to.Add(p); return; } const int S = 256;
         Func<Texture, Color32[]> read = x => { var rt = RenderTexture.GetTemporary(S, S, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(x ? x : Texture2D.whiteTexture, rt); var t = Read(rt); RenderTexture.ReleaseTemporary(rt); var q = t.GetPixels32(); DestroyImmediate(t); return q; };
@@ -501,6 +570,23 @@ public class TBRBQuest : EditorWindow
         for (int k = 0; k < hot.Length; k++) { float dark = Mathf.Max(.04f, Mathf.Max(a[k].r * f.tint.r, Mathf.Max(a[k].g * f.tint.g, a[k].b * f.tint.b)) / 255f), sp = Lum(Vector3.Scale(new Vector3(g[k].r, g[k].g, g[k].b) / 255f, f.glossTint)); hot[k] = sp > .17f && dark < .25f && (dark + .8f * sp) / dark > 2.25f; }
         Func<Vector2, int> at = u => hot[((Mathf.FloorToInt(u.y * S) % S + S) % S) * S + (Mathf.FloorToInt(u.x * S) % S + S) % S] ? 1 : 0;
         int n = p.tri.Length / 3; var yes = new bool[n]; for (int k = 0; k < n; k++) { Vector2 x = p.uv[k * 3], y = p.uv[k * 3 + 1], z = p.uv[k * 3 + 2], c = (x + y + z) / 3; yes[k] = at(c) * 2 + at((x + c) / 2) + at((y + c) / 2) + at((z + c) / 2) + at((x + y) / 2 * .8f + c * .2f) + at((y + z) / 2 * .8f + c * .2f) + at((z + x) / 2 * .8f + c * .2f) >= 5; }
+        // only real pieces: something that shines ends where the picture changes. Where it's one cloth that gets darker in the folds, half of its triangles
+        // would be in and half out, and that shows as patches. Things that aren't worn only get pieces that are loose on the picture
+        if (yes.Any(x => x))
+        {
+            var over = Enumerable.Range(0, n).ToArray(); Func<int, int> root = null; root = x => over[x] == x ? x : over[x] = root(over[x]); var sides = new Dictionary<(int, int, int, int), List<int>>(); Func<Vector2, (int, int)> spot = u => (Mathf.RoundToInt(u.x * 2048), Mathf.RoundToInt(u.y * 2048));
+            for (int k = 0; k < n; k++) for (int e = 0; e < 3; e++) { var x = spot(p.uv[k * 3 + e]); var y = spot(p.uv[k * 3 + (e + 1) % 3]); if (y.CompareTo(x) < 0) { var z = x; x = y; y = z; } var key = (x.Item1, x.Item2, y.Item1, y.Item2); List<int> l; if (!sides.TryGetValue(key, out l)) sides[key] = l = new List<int>(); l.Add(k); }
+            foreach (var l in sides.Values) for (int x = 1; x < l.Count; x++) for (int y = 0; y < x; y++) if (yes[l[x]] && yes[l[y]]) over[root(l[x])] = root(l[y]);
+            Func<Vector2, Vector2> what = u => { int x = (Mathf.FloorToInt(u.y * S) % S + S) % S * S + (Mathf.FloorToInt(u.x * S) % S + S) % S; return new Vector2(Lum(Vector3.Scale(new Vector3(g[x].r, g[x].g, g[x].b) / 255f, f.glossTint)), Mathf.Max(.04f, Mathf.Max(a[x].r * f.tint.r, Mathf.Max(a[x].g * f.tint.g, a[x].b * f.tint.b)) / 255f)); };
+            var step = new Dictionary<int, Vector2>(); var many = Enumerable.Range(0, n).Where(k => yes[k]).GroupBy(k => root(k)).ToDictionary(x => x.Key, x => x.Count());
+            foreach (var l in sides) foreach (int x in l.Value) if (yes[x]) foreach (int y in l.Value) if (!yes[y])
+            {
+                Vector2 A = new Vector2(l.Key.Item1, l.Key.Item2) / 2048, B = new Vector2(l.Key.Item3, l.Key.Item4) / 2048, along = B - A, c = (p.uv[x * 3] + p.uv[x * 3 + 1] + p.uv[x * 3 + 2]) / 3; float len = along.magnitude; if (len < 1e-6f) continue; var off = new Vector2(-along.y, along.x) / len; if (Vector2.Dot(c - A, off) < 0) off = -off; off *= 2.2f / S; float d = 0;
+                for (int s = 0; s < 5; s++) { var q = A + along * (.15f + .175f * s); Vector2 v = what(q + off), w = what(q - off); d += Mathf.Max(Mathf.Abs(v.x - w.x) / Mathf.Max(v.x + w.x, .05f), Mathf.Abs(v.y - w.y) / Mathf.Max(v.y + w.y, .12f)); }
+                Vector2 had; step.TryGetValue(root(x), out had); step[root(x)] = had + new Vector2(len, len * d / 5);
+            }
+            var real = new bool[n]; for (int k = 0; k < n; k++) if (yes[k]) { Vector2 v; int r = root(k); real[k] = !step.TryGetValue(r, out v) || worn && many[r] >= 4 && v.y / v.x >= .5f; } yes = real;
+        }
         if (!yes.Any(x => x)) { to.Add(p); return; }
         Func<IEnumerable<int>, Info, string, Part> take = (which, i, box) => { var l = which.SelectMany(k => new[] { k * 3, k * 3 + 1, k * 3 + 2 }).ToArray(); return new Part { tri = l.Select(x => p.tri[x]).ToArray(), uv = l.Select(x => p.uv[x]).ToArray(), i = i, box = box }; };
         var rest = Enumerable.Range(0, n).Where(k => !yes[k]).ToArray(); if (rest.Length > 0) to.Add(take(rest, f, ""));
@@ -533,7 +619,7 @@ public class TBRBQuest : EditorWindow
         int[] wb = null; float[] ww = null;
         if (bw.Length == v.Length) { wb = new int[v.Length * 4]; ww = new float[v.Length * 4]; for (int i = 0; i < v.Length; i++) { var b = bw[i]; int q = i * 4; wb[q] = b.boneIndex0; wb[q + 1] = b.boneIndex1; wb[q + 2] = b.boneIndex2; wb[q + 3] = b.boneIndex3; ww[q] = b.weight0; ww[q + 1] = b.weight1; ww[q + 2] = b.weight2; ww[q + 3] = b.weight3; } }
         var low = TBRBLowPoly.Run(P, N, U, wb, ww, tris.ToArray(), keep, target);
-        for (int i = 0; i < low.Length; i++) { if (low[i].Length == 0) continue; var part = new Part { tri = low[i], i = who[i], uv = Tile(low[i], uv, who[i]) }; s.after += part.tri.Length / 3; Snip(part); s.after += part.tri.Length / 3 - low[i].Length / 3; if (part.mix == null) Gloss(part, s.parts); else s.parts.Add(part); }
+        for (int i = 0; i < low.Length; i++) { if (low[i].Length == 0) continue; var part = new Part { tri = low[i], i = who[i], uv = Tile(low[i], uv, who[i]) }; s.after += part.tri.Length / 3; if (part.i.line != null) Thin(part); else Snip(part); s.after += part.tri.Length / 3 - low[i].Length / 3; if (part.mix == null) Gloss(part, s.parts, s.r.name.StartsWith("Outfit")); else s.parts.Add(part); }
     }
 
     // pieces that sit in another tile of a repeating texture move to the first one. It's the same picture there
@@ -629,7 +715,7 @@ public class TBRBQuest : EditorWindow
 
         // what he's made of
         var rs = avatar.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r) != null).ToArray();
-        var infos = rs.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToDictionary(m => m, Look_); if (infos.Count == 0) throw new Exception("There's nothing to change on " + avatar.name);
+        HowSolid(rs); var infos = rs.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToDictionary(m => m, Look_); if (infos.Count == 0) throw new Exception("There's nothing to change on " + avatar.name);
         if (o.look == Look.Bright) foreach (var i in infos.Values) if (i.sort == "Cloth" || i.sort == "Shiny things") i.sort = "Clothes";      // no shine baked in, so one material does for both
         bool lamps = o.look == Look.Era || o.look == Look.PC; string light = o.look == Look.PC ? White.name : o.era;
         // whose light: his clothes have their own place's, and the rest of him that of what he has on now
@@ -640,6 +726,7 @@ public class TBRBQuest : EditorWindow
             // every piece of clothing shines its own way, so each is a material. Guitars and the rest share one
             foreach (var r in rs) foreach (var m in r.sharedMaterials) { Info i; if (m && infos.TryGetValue(m, out i) && !i.see && !i.fur && (i.sort == "Cloth" || i.sort == "Shiny things")) { bool worn = r.name.StartsWith("Outfit_"); i.sort = worn ? Clean(m.name) : "Things"; if (worn) { Plain(i); i.edge = i.kind == 0 && i.rimAlways > .5f && Lum(Vector3.Scale(i.rim, i.rim)) > .06f; if (!own.ContainsKey(i.sort)) own[i.sort] = Where(r.name, light); } } }
             foreach (var g in infos.Values.Where(i => !i.see && !i.fur && !i.Mirror).GroupBy(i => i.sort)) { float top = Mathf.Max(.02f, g.Max(i => Top(i))); foreach (var i in g) { i.glossTop = top; if (lamps) i.cap = Texture2D.whiteTexture; } }
+            if (lamps) foreach (var i in infos.Values) if (i.furry && i.main) { var c = Average(i.main); float v = Mathf.GammaToLinearSpace(Mathf.Max(c.r * i.tint.r, Mathf.Max(c.g * i.tint.g, c.b * i.tint.b))); i.up = Mathf.Clamp(.13f / Mathf.Max(v, .001f), 1, 14); }
         }
         var shapes = new List<Shape>();
         for (int k = 0; k < rs.Length; k++) { EditorUtility.DisplayProgressBar("Quest version", "Fewer triangles: " + rs[k].name, (float)k / rs.Length); var s = new Shape { r = rs[k], src = MeshOf(rs[k]) }; Lower(s, infos, o); shapes.Add(s); }
@@ -708,7 +795,7 @@ public class TBRBQuest : EditorWindow
                         n.SetTexture("_Ramp", pale); n.SetFloat("_ShadowBoost", 0); n.SetFloat("_MinBrightness", .02f); n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256)); n.SetInt("_MatcapType", 0); n.SetFloat("_MatcapStrength", 1); n.SetTexture("_MatcapMask", solid.shine); n.SetFloat("_MatcapMaskChannel", 0); Key(n, "USE_MATCAP", true); caps++;
                         AssetDatabase.CreateAsset(n, dir + "/" + g.Key + ".mat"); mats[g.Key] = n; continue;
                     }
-                    { float v = Mathf.LinearToGammaSpace(Room); n.SetColor("_Color", new Color(v, v, v)); } n.SetTexture("_Ramp", pale); n.SetFloat("_ShadowBoost", 0); n.SetFloat("_MinBrightness", .02f); n.SetTexture("_Matcap", caps_[g.Key]); n.SetInt("_MatcapType", 1); n.SetFloat("_MatcapStrength", 1); n.SetTexture("_MatcapMask", solid.shine); n.SetFloat("_MatcapMaskChannel", 0); Key(n, "USE_MATCAP", true); caps++;
+                    { float v = Mathf.LinearToGammaSpace(Room / (all.Length == 1 ? all[0].up : 1)); n.SetColor("_Color", new Color(v, v, v)); } n.SetTexture("_Ramp", pale); n.SetFloat("_ShadowBoost", 0); n.SetFloat("_MinBrightness", .02f); n.SetTexture("_Matcap", caps_[g.Key]); n.SetInt("_MatcapType", 1); n.SetFloat("_MatcapStrength", 1); n.SetTexture("_MatcapMask", solid.shine); n.SetFloat("_MatcapMaskChannel", 0); Key(n, "USE_MATCAP", true); caps++;
                     if (all.Length == 1 && all[0].edge) Edge(n, all[0], at_(all[0]));
                 }
                 if (mirror) { Set(bake, 1, i, Lights.White, 0, o.shine); n.SetTexture("_Matcap", Draw(bake, dir + "/" + g.Key + " reflection.png", 256, 256)); caps++; n.SetInt("_MatcapType", 0); n.SetFloat("_MatcapStrength", 1); }
@@ -753,7 +840,7 @@ public class TBRBQuest : EditorWindow
 #endif
         Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Quest has no see-through edges, so these are cut out of the mesh instead. Look at beads and lace");
         if (stays != "") log.AppendLine("\nThe one from before is still there, because you changed its materials: " + stays);
-        Note(log, infos.Values, i => i.furry, "Fur can't work on Quest, so these are one solid layer, as thick as the fur"); if (tufts != "") log.AppendLine("\nThe rooftop coat has mesh fur: " + tufts);
+        Note(log, infos.Values, i => i.furry, "Fur can't work on Quest, so these are one solid layer, as thick as the fur"); if (tufts != "") log.AppendLine("\nMesh fur: " + tufts);
         // Unity's own sun is yellow, and most worlds' light isn't: the pictures of this one are taken in white light
         var suns = lamps ? FindObjectsOfType<Light>().Where(x => x.type == LightType.Directional).ToDictionary(x => x, x => x.color) : new Dictionary<Light, Color>(); foreach (var x in suns.Keys) x.color = Color.white;
         try {
@@ -765,7 +852,7 @@ public class TBRBQuest : EditorWindow
         }
         if (o.look == Look.Era) { EditorUtility.DisplayProgressBar("Quest version", "Every era's light", .9f); Sheet_(go, bake, capOf, gains, o.shine, dir + "/Eras"); log.AppendLine("\nLight: " + string.Join(", ", wears.Select(r => r.name.Replace("Outfit_", "") + " = " + Where(r.name, light).name)) + ". Eras.png has him in all of them, from the top: " + string.Join(", ", EraNames)); }
         DestroyImmediate(bake);
-        Picture(avatar, go, dir + "/PC and " + o.look + ".png");
+        Picture(avatar, go, dir + "/PC and " + o.look + ".png"); Guitars(avatar, go, dir + "/Guitars.png");
         } finally { foreach (var x in suns) x.Key.color = x.Value; }
         log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside it");
         Shrink(dir); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
@@ -1012,6 +1099,30 @@ public class TBRBQuest : EditorWindow
         finally { sun.transform.rotation = turn; sun.color = colour; sun.intensity = bright; sun.shadows = shadows; sun.useColorTemperature = kelvin; RenderSettings.ambientMode = mode; RenderSettings.ambientProbe = probe; }
     }
 
+    // every guitar he has, close up: the PC ones above
+    static void Guitars(GameObject pc, GameObject quest, string path)
+    {
+        const int S = 420; var names = quest.GetComponentsInChildren<Renderer>(true).Where(r => r.transform.parent && r.transform.parent.name == "Guitar").Select(r => r.name).ToArray(); if (names.Length == 0) return; var all = new Texture2D(S * names.Length, S * 2, TextureFormat.RGB24, false); int row = 1;
+        foreach (var who in new[] { pc, quest })
+        {
+            var go = Instantiate(who); go.hideFlags = HideFlags.HideAndDontSave; go.SetActive(true); go.transform.position = new Vector3(0, -50, 0); if (who == pc) go.transform.Rotate(0, 180, 0); var eye = new GameObject("Picture") { hideFlags = HideFlags.HideAndDontSave }; var rt = new RenderTexture(S, S, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            try
+            {
+                var c = eye.AddComponent<Camera>(); c.orthographic = true; c.orthographicSize = .2f; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.45f, .5f, .58f); c.nearClipPlane = .01f; c.farClipPlane = 12; c.targetTexture = rt; var f = go.transform; eye.transform.rotation = Quaternion.LookRotation(-f.forward);
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                for (int k = 0; k < names.Length; k++)
+                {
+                    var r = go.GetComponentsInChildren<Renderer>(true).FirstOrDefault(x => x.name == names[k] && x.transform.parent && x.transform.parent.name == "Guitar"); if (!r) continue; for (var t = r.transform; t && t != f; t = t.parent) t.gameObject.SetActive(true);
+                    r.enabled = true; var mid = r.bounds.center; eye.transform.position = mid + f.forward * 6; c.Render(); RenderTexture.active = rt; all.ReadPixels(new Rect(0, 0, S, S), k * S, row * S); RenderTexture.active = null; r.enabled = false;
+                }
+                c.targetTexture = null;
+            }
+            finally { DestroyImmediate(eye); DestroyImmediate(go); rt.Release(); DestroyImmediate(rt); }
+            row--;
+        }
+        all.Apply(); File.WriteAllBytes(Path.GetFullPath(path), all.EncodeToPNG()); DestroyImmediate(all); AssetDatabase.ImportAsset(path);
+    }
+
     // everything he can wear, side by side. The PC one is turned round, because a scene's sun usually comes from behind him
     const float Away = 6;                                   // from close by he's seen from above at his feet, and a matcap turns with that
     static Texture2D Outfits(GameObject who, bool turn, Material not = null, Material but = null, bool face = false)
@@ -1026,7 +1137,7 @@ public class TBRBQuest : EditorWindow
         {
             for (int i = 0; i < wear.Length; i++) { wear[i].gameObject.SetActive(i == k); wear[i].enabled = true; }
 #if VRC_SDK_VRCSDK3
-            var arms = wear.Length > 0 ? TBRBAvatarBuilder.ArmsOf(go, wear[k].name) : null; if (arms != null) { var a = go.transform.Find("Hands_short"); var b = go.transform.Find("Hands_long"); if (a && b) { a.gameObject.SetActive(arms == false); b.gameObject.SetActive(arms == true); } }
+            var arms = wear.Length > 0 ? TBRBAvatarBuilder.ArmsOf(go, wear[k].name) : null; if (arms != null) { var a = go.transform.Find("Hands_short"); var b = go.transform.Find("Hands_long"); if (a && b) { a.gameObject.SetActive(arms == 0); b.gameObject.SetActive(arms == 1); } }
 #endif
             if (who == dressed && wear.Length > 0) Dress(go, Where(wear[k].name, always));
             c.Render(); var old = RenderTexture.active; RenderTexture.active = rt; all.ReadPixels(new Rect(0, 0, W, H), k * W, 0); RenderTexture.active = old;

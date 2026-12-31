@@ -24,6 +24,9 @@ public static partial class TBRBAvatarBuilder
         var sleeve = at(outfit); var hand = at(Short); return sleeve.Length > 0 && hand.Length > 0 && sleeve.Max(v => Mathf.Abs(v.x)) < hand.Min(v => Mathf.Abs(v.x));
     }
 
+    // the Walrus wears mittens, and his own hands stick out of them
+    static bool Mitts(GameObject go, string outfit) { var r = go.GetComponentsInChildren<Renderer>(true).FirstOrDefault(x => x.name == outfit); return r && r.sharedMaterials.Any(m => m && m.name.Contains("_hands_wal")); }
+
 #if VRC_SDK_VRCSDK3
     const string Swap = P + "SwapArms";
 
@@ -39,6 +42,19 @@ public static partial class TBRBAvatarBuilder
         sm.defaultState = states[startLong ? 1 : 0];
         foreach (var w in wears.OrderBy(x => x.Key)) foreach (var other in new[] { false, true }) Any(sm, states[w.Value != other ? 1 : 0], 0, false).Eq(P + "Outfit", w.Key).If(Swap, other);
         EditorUtility.SetDirty(fx);
+    }
+
+    // with these outfits he has no hands of his own, whichever way the switch is
+    static bool NoHands(AnimatorController fx, string shorts, string longs, IEnumerable<int> values)
+    {
+        var l = fx.layers.FirstOrDefault(x => x.name == "Arms"); if (l == null) return false; var sm = l.stateMachine; bool did = false;
+        foreach (int v in values.ToArray()) foreach (var t in sm.anyStateTransitions.Where(t => t.destinationState.name != "None" && t.conditions.Any(c => c.parameter == P + "Outfit" && (int)c.threshold == v)).ToArray())
+        {
+            var none = sm.states.Select(s => s.state).FirstOrDefault(s => s.name == "None");
+            if (!none) { var c = new AnimationClip { name = "Arms none" }; foreach (var x in new[] { shorts, longs }) AnimationUtility.SetEditorCurve(c, EditorCurveBinding.FloatCurve(x, typeof(GameObject), "m_IsActive"), AnimationCurve.Constant(0, 1 / 60f, 0)); AssetDatabase.AddObjectToAsset(c, fx); none = State(sm, "None", c); }
+            t.destinationState = none; EditorUtility.SetDirty(t); did = true;
+        }
+        if (did) { EditorUtility.SetDirty(sm); EditorUtility.SetDirty(fx); } return did;
     }
 
     static AnimatorController Fx(GameObject go)
@@ -59,11 +75,11 @@ public static partial class TBRBAvatarBuilder
 
     static string Suit(AnimationClip c) { return AnimationUtility.GetCurveBindings(c).Where(b => b.propertyName == "m_IsActive" && b.path.Split('/').Last().StartsWith("Outfit_") && AnimationUtility.GetEditorCurve(c, b).Evaluate(0) > .5f).Select(b => b.path.Split('/').Last()).FirstOrDefault(); }
 
-    // the arms he has with this outfit before anyone swaps them: true = the long ones. Null if he has no Arms layer
-    public static bool? ArmsOf(GameObject go, string outfit)
+    // the arms he has with this outfit before anyone swaps them: 0 short, 1 long, 2 none. Null if he has no Arms layer
+    public static int? ArmsOf(GameObject go, string outfit)
     {
         var fx = Fx(go); var arms = fx ? fx.layers.FirstOrDefault(x => x.name == "Arms") : null; if (arms == null) return null;
-        foreach (var s in Suits(fx)) { var c = s.Value.motion as AnimationClip; if (!c || Suit(c) != outfit) continue; foreach (var t in arms.stateMachine.anyStateTransitions) if (t.conditions.Any(x => x.parameter == P + "Outfit" && (int)x.threshold == s.Key) && t.conditions.Any(x => x.parameter == Swap && x.mode == AnimatorConditionMode.IfNot)) return t.destinationState.name == "Long"; }
+        foreach (var s in Suits(fx)) { var c = s.Value.motion as AnimationClip; if (!c || Suit(c) != outfit) continue; foreach (var t in arms.stateMachine.anyStateTransitions) if (t.conditions.Any(x => x.parameter == P + "Outfit" && (int)x.threshold == s.Key) && t.conditions.Any(x => x.parameter == Swap && x.mode == AnimatorConditionMode.IfNot)) return t.destinationState.name == "Long" ? 1 : t.destinationState.name == "None" ? 2 : 0; }
         return null;
     }
 
@@ -82,6 +98,7 @@ public static partial class TBRBAvatarBuilder
             ArmsLayer(fx, Short, Long, wears, start);
             foreach (var x in new[] { shorts, longs }) if (x.gameObject.activeSelf != (x == longs == start)) { Undo.RecordObject(x.gameObject, "Swap Arms"); x.gameObject.SetActive(x == longs == start); PrefabUtility.RecordPrefabInstancePropertyModifications(x.gameObject); }
         }
+        if (NoHands(fx, Short, Long, Suits(fx).ToArray().Where(s => s.Value.motion is AnimationClip && Suit((AnimationClip)s.Value.motion) != null && Mitts(go, Suit((AnimationClip)s.Value.motion))).Select(s => s.Key))) said += ", and his hands are off under the Walrus' mittens";
         var ps = d.expressionParameters; if (!ps.parameters.Any(p => p.name == Swap)) { ps.parameters = ps.parameters.Concat(new[] { new VRCExpressionParameters.Parameter { name = Swap, valueType = VRCExpressionParameters.ValueType.Bool, defaultValue = 0, saved = true, networkSynced = true } }).ToArray(); EditorUtility.SetDirty(ps); }
         var menu = d.expressionsMenu.controls.Where(c => c.name == "Clothes" && c.subMenu).Select(c => c.subMenu).FirstOrDefault() ?? d.expressionsMenu;
         for (var m = menu; m; )

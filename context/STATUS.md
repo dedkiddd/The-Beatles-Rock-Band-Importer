@@ -7,7 +7,7 @@ Last updated: 2026-12-27. Work happens on the branch `unity-avatars`.
 | Task | Who | Since |
 |---|---|---|
 | Abbey Road, green screens | dedkiddd | 2026-12-26 |
-| Quest avatars (branch `quest-avatars`) | the other one of us | 2026-12-27 |
+| Quest avatars (branch `quest-avatars`) | the other one of us | 2026-12-31 |
 
 ## Up for grabs
 
@@ -62,7 +62,8 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
 - **Swap Arms** (branch `quest-avatars`): a toggle in Clothes for his short and long arms, in the Beatle Maker, for avatars already made (`TBRB > Add Swap Arms`, PC and Quest) and in the Blender add-on's TBRB tab. Next: Play mode and a headset.
-- **Mesh fur** (branch `quest-avatars`): the rooftop coat has fur made of little tufts on Quest. Next: see it move in game, then maybe the Yellow Submarine jacket.
+- **Mesh fur** (branch `quest-avatars`): the rooftop coat and the Walrus 1 costume have fur made of little tufts on Quest. Next: see it move in game, then maybe the Yellow Submarine jacket.
+- **Quest clean-up** (branch `quest-avatars`): grey patches on suits and guitars, dark strings and missing Walrus mittens are fixed in pictures of the owner's John with every outfit. Next: he looks at it in game.
 - Only John has been redone with the newest "Get everything" export.
 - Later: **switch the guitars' PhysBones off while a playing animation runs** (Play For Me), if that can be done. Otherwise the guitar starts going up and down and out of his hand. Asked for by the owner.
 - Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).

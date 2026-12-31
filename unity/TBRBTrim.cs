@@ -109,7 +109,7 @@ public static partial class TBRBAvatarBuilder
                 var body = by["Body"].GetComponent<SkinnedMeshRenderer>(); int i = body.sharedMesh.GetBlendShapeIndex(p); if (i >= 0) body.SetBlendShapeWeight(i, on.Contains(p) ? 0 : 100);
             }
         }
-        if (by.ContainsKey(Short) && by.ContainsKey(Long)) { bool far = suit.pieces.Contains(Long) || Bare(b.gameObject, "Outfit_" + suit.name); by[Short].gameObject.SetActive(!far); by[Long].gameObject.SetActive(far); }
+        if (by.ContainsKey(Short) && by.ContainsKey(Long)) { bool far = suit.pieces.Contains(Long) || Bare(b.gameObject, "Outfit_" + suit.name); bool none = Mitts(b.gameObject, "Outfit_" + suit.name); by[Short].gameObject.SetActive(!far && !none); by[Long].gameObject.SetActive(far && !none); }
     }
 
     static bool Kept(TBRBBeatle b, Category c, int i, Option[] suits)

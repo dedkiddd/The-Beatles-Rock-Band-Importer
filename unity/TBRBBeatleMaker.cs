@@ -262,7 +262,8 @@ public static partial class TBRBAvatarBuilder
         if (two)
         {
             Func<int, bool> longer = i => suits[i].pieces.Contains(Long) || Bare(r.go, "Outfit_" + suits[i].name); ArmsLayer(r.fx, r.Path(r.b[Short]), r.Path(r.b[Long]), Enumerable.Range(0, suits.Length).ToDictionary(i => value[i], longer), longer(first));
-            Rest(r, Short, !longer(first)); Rest(r, Long, longer(first));
+            Func<int, bool> mitts = i => Mitts(r.go, "Outfit_" + suits[i].name); NoHands(r.fx, r.Path(r.b[Short]), r.Path(r.b[Long]), Enumerable.Range(0, suits.Length).Where(mitts).Select(i => value[i]));
+            Rest(r, Short, !longer(first) && !mitts(first)); Rest(r, Long, longer(first) && !mitts(first));
         }
 
         // the rest follows the outfit until you pick something: 0 = as the outfit has it, 1 = none, 2.. = this one

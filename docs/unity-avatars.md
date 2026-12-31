@@ -94,7 +94,9 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 **Over 10 MB?** `TBRB > Shrink the Quest Avatar` packs one made before 30 December tighter. Newer ones already are. If it's still too big, leave out an outfit or pick the 2048 sheet.
 
-**Fur:** the rooftop coat gets mesh fur, thousands of little tufts, about 15,000 triangles and half a MB. For one made before that: **TBRB > Mesh Fur on the Rooftop Coat**. It also saves a picture next to the PC coat.
+**Fur:** the rooftop coat and the Walrus 1 costume get mesh fur, thousands of little tufts, about 15,000 triangles on the coat, and about half a MB each. **TBRB > Mesh Fur** does it to one that's already made, and saves a picture of each next to the PC one.
+
+**An older one with grey patches, dark strings or no Walrus mittens:** run **TBRB > Add Swap Arms** once on the PC avatar (it takes the bare hands off under the mittens), then make the Quest version again. It replaces the old one.
 
 What Quest can't do: see-through fur (other fur is one solid layer, as thick as the fur), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
 
