@@ -480,14 +480,14 @@ public class TBRBQuest : EditorWindow
     }
 
     // A picture of fur has strands where it's solid, and the gaps between them can be any colour: on PC nobody sees those. Here the strands spread over
-    // them. Black fur is kept brighter than it is (its material makes it dark again), or the small texture turns it into green and purple blocks
+    // them. Black fur is kept brighter than it is (its material makes it dark again), or the small texture turns it into green and purple blocks. Only nearly black fur loses colour: a brown coat keeps all of it
     static void Comb(Color32[] p, int w, int h, float up)
     {
-        int R = up > 2 ? 3 : 2; var lin = new float[256]; for (int k = 0; k < 256; k++) lin[k] = Mathf.GammaToLinearSpace(k / 255f); var src = (Color32[])p.Clone(); Func<float, byte> to = v => (byte)(Mathf.LinearToGammaSpace(Mathf.Clamp01(v)) * 255 + .5f);
+        int R = up > 4 ? 3 : 2; var lin = new float[256]; for (int k = 0; k < 256; k++) lin[k] = Mathf.GammaToLinearSpace(k / 255f); var src = (Color32[])p.Clone(); Func<float, byte> to = v => (byte)(Mathf.LinearToGammaSpace(Mathf.Clamp01(v)) * 255 + .5f);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
         {
             float r = 0, g = 0, b = 0, n = 0; for (int v = Mathf.Max(0, y - R); v <= Mathf.Min(h - 1, y + R); v++) for (int u = Mathf.Max(0, x - R); u <= Mathf.Min(w - 1, x + R); u++) { var c = src[v * w + u]; float a = c.a / 255f; a = a * a * a / (1 + (u - x) * (u - x) + (v - y) * (v - y)) + 1e-5f; r += lin[c.r] * a; g += lin[c.g] * a; b += lin[c.b] * a; n += a; }
-            r *= up / n; g *= up / n; b *= up / n; if (up > 2) { float l = r * .2126f + g * .7152f + b * .0722f; r = Mathf.Lerp(l, r, .5f); g = Mathf.Lerp(l, g, .5f); b = Mathf.Lerp(l, b, .5f); } p[y * w + x] = new Color32(to(r), to(g), to(b), 255);
+            r *= up / n; g *= up / n; b *= up / n; if (up > 4) { float l = r * .2126f + g * .7152f + b * .0722f; r = Mathf.Lerp(l, r, .5f); g = Mathf.Lerp(l, g, .5f); b = Mathf.Lerp(l, b, .5f); } p[y * w + x] = new Color32(to(r), to(g), to(b), 255);
         }
     }
 
@@ -571,21 +571,22 @@ public class TBRBQuest : EditorWindow
         Func<Vector2, int> at = u => hot[((Mathf.FloorToInt(u.y * S) % S + S) % S) * S + (Mathf.FloorToInt(u.x * S) % S + S) % S] ? 1 : 0;
         int n = p.tri.Length / 3; var yes = new bool[n]; for (int k = 0; k < n; k++) { Vector2 x = p.uv[k * 3], y = p.uv[k * 3 + 1], z = p.uv[k * 3 + 2], c = (x + y + z) / 3; yes[k] = at(c) * 2 + at((x + c) / 2) + at((y + c) / 2) + at((z + c) / 2) + at((x + y) / 2 * .8f + c * .2f) + at((y + z) / 2 * .8f + c * .2f) + at((z + x) / 2 * .8f + c * .2f) >= 5; }
         // only real pieces: something that shines ends where the picture changes. Where it's one cloth that gets darker in the folds, half of its triangles
-        // would be in and half out, and that shows as patches. Things that aren't worn only get pieces that are loose on the picture
+        // would be in and half out, and that shows as patches. Satin also shines at least twice as much as the cloth it's sewn on. Things that aren't worn only get pieces that are loose on the picture
         if (yes.Any(x => x))
         {
             var over = Enumerable.Range(0, n).ToArray(); Func<int, int> root = null; root = x => over[x] == x ? x : over[x] = root(over[x]); var sides = new Dictionary<(int, int, int, int), List<int>>(); Func<Vector2, (int, int)> spot = u => (Mathf.RoundToInt(u.x * 2048), Mathf.RoundToInt(u.y * 2048));
             for (int k = 0; k < n; k++) for (int e = 0; e < 3; e++) { var x = spot(p.uv[k * 3 + e]); var y = spot(p.uv[k * 3 + (e + 1) % 3]); if (y.CompareTo(x) < 0) { var z = x; x = y; y = z; } var key = (x.Item1, x.Item2, y.Item1, y.Item2); List<int> l; if (!sides.TryGetValue(key, out l)) sides[key] = l = new List<int>(); l.Add(k); }
             foreach (var l in sides.Values) for (int x = 1; x < l.Count; x++) for (int y = 0; y < x; y++) if (yes[l[x]] && yes[l[y]]) over[root(l[x])] = root(l[y]);
             Func<Vector2, Vector2> what = u => { int x = (Mathf.FloorToInt(u.y * S) % S + S) % S * S + (Mathf.FloorToInt(u.x * S) % S + S) % S; return new Vector2(Lum(Vector3.Scale(new Vector3(g[x].r, g[x].g, g[x].b) / 255f, f.glossTint)), Mathf.Max(.04f, Mathf.Max(a[x].r * f.tint.r, Mathf.Max(a[x].g * f.tint.g, a[x].b * f.tint.b)) / 255f)); };
-            var step = new Dictionary<int, Vector2>(); var many = Enumerable.Range(0, n).Where(k => yes[k]).GroupBy(k => root(k)).ToDictionary(x => x.Key, x => x.Count());
+            var step = new Dictionary<int, Vector2>(); var side = new Dictionary<int, Vector2>(); var many = Enumerable.Range(0, n).Where(k => yes[k]).GroupBy(k => root(k)).ToDictionary(x => x.Key, x => x.Count());
             foreach (var l in sides) foreach (int x in l.Value) if (yes[x]) foreach (int y in l.Value) if (!yes[y])
             {
                 Vector2 A = new Vector2(l.Key.Item1, l.Key.Item2) / 2048, B = new Vector2(l.Key.Item3, l.Key.Item4) / 2048, along = B - A, c = (p.uv[x * 3] + p.uv[x * 3 + 1] + p.uv[x * 3 + 2]) / 3; float len = along.magnitude; if (len < 1e-6f) continue; var off = new Vector2(-along.y, along.x) / len; if (Vector2.Dot(c - A, off) < 0) off = -off; off *= 2.2f / S; float d = 0;
                 for (int s = 0; s < 5; s++) { var q = A + along * (.15f + .175f * s); Vector2 v = what(q + off), w = what(q - off); d += Mathf.Max(Mathf.Abs(v.x - w.x) / Mathf.Max(v.x + w.x, .05f), Mathf.Abs(v.y - w.y) / Mathf.Max(v.y + w.y, .12f)); }
                 Vector2 had; step.TryGetValue(root(x), out had); step[root(x)] = had + new Vector2(len, len * d / 5);
+                Vector2 o = (p.uv[y * 3] + p.uv[y * 3 + 1] + p.uv[y * 3 + 2]) / 3; side.TryGetValue(root(x), out had); side[root(x)] = had + new Vector2(what(c).x, what(o).x) * len;
             }
-            var real = new bool[n]; for (int k = 0; k < n; k++) if (yes[k]) { Vector2 v; int r = root(k); real[k] = !step.TryGetValue(r, out v) || worn && many[r] >= 4 && v.y / v.x >= .5f; } yes = real;
+            var real = new bool[n]; for (int k = 0; k < n; k++) if (yes[k]) { Vector2 v; int r = root(k); real[k] = !step.TryGetValue(r, out v) || worn && many[r] >= 4 && v.y / v.x >= .7f && side[r].x >= side[r].y * 1.6f; } yes = real;
         }
         if (!yes.Any(x => x)) { to.Add(p); return; }
         Func<IEnumerable<int>, Info, string, Part> take = (which, i, box) => { var l = which.SelectMany(k => new[] { k * 3, k * 3 + 1, k * 3 + 2 }).ToArray(); return new Part { tri = l.Select(x => p.tri[x]).ToArray(), uv = l.Select(x => p.uv[x]).ToArray(), i = i, box = box }; };

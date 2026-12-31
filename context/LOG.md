@@ -4,10 +4,10 @@ Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, the other Claude (branch `quest-avatars`): grey patches, strings, Walrus mittens and fur on Quest
 - All four reported by the owner on his Quest John with every outfit.
-- **Grey patches** on suits and guitars: `Gloss` gave the shiny material to single triangles. Now only to parts with a real edge in the picture, or whole loose pieces. The teal Pepper suit went from 968 such triangles to 209, and its lapels kept theirs. Coloured satin (`Dye`) goes in the picture, so it isn't grey.
+- **Grey patches** on suits and guitars: `Gloss` gave the shiny material to single triangles. Now only to parts with a real edge in the picture that also shine much more than the cloth beside them (all real lapels and collars are over 2 times, folds are about 1), or whole loose pieces. The teal Pepper suit has none now. Coloured satin (`Dye`) goes in the picture, so it isn't grey.
 - **Strings:** each one was a flat ribbon with a mostly see-through picture, which is dark when solid. `Strings` trims it to a thin one in a steel colour. They're brighter than on PC.
 - **Walrus 1:** the mittens counted as see-through and were left out (`SolidOf` looks at the part of the picture in use now). The bare hands were on under them on PC too: the "Arms" layer has a third state, "None", and `TBRB > Add Swap Arms` adds it to avatars already made.
-- **Walrus fur:** `TBRBTufts` has a shaggy style next to the coat one. The menu is `TBRB > Mesh Fur` now. Dark fur is stored brighter and the material's colour takes it back down, or it turns blotchy green and purple when compressed.
+- **Walrus fur:** `TBRBTufts` has a shaggy style next to the coat one. The menu is `TBRB > Mesh Fur` now. Nearly black fur is stored brighter and the material's colour takes it back down, or it turns blotchy green and purple when compressed.
 - Making a Quest version also saves `Guitars.png`: every guitar, PC above and Quest below.
 - Tested in Unity on the owner's John: pictures of all of that next to the PC one, the "Arms" layer for all 19 outfits, 2 PhysBones. The Budokan 2 lapel is a bit paler than on PC. **Not tested**: Play mode, an upload, a headset, the other three Beatles.
 
