@@ -119,9 +119,12 @@ public static partial class TBRBAvatarBuilder
     }
 
     // hair, moustaches, glasses, hats and so on: they go with the outfits unless somebody asked for more (keep) or less (off)
+    static Manifest lastMan; static string lastKey; static List<Group> lastExtras;
     public static List<Group> Extras(string member, ICollection<string> outfits, ICollection<string> off, ICollection<string> keep)
     {
         var man = Read(member); var all = new List<Group>(); if (man == null) return all; var suits = man.wardrobe.First(c => c.name == "Outfit").options;
+        // the window asks for these each time it's drawn
+        string key = string.Join("|", outfits) + "#" + string.Join("|", off) + "#" + string.Join("|", keep); if (lastMan == man && lastKey == key) return lastExtras;
         foreach (var c in man.wardrobe.Where(c => c.name != "Outfit"))
         {
             var g = new Group { name = c.name };
@@ -133,6 +136,7 @@ public static partial class TBRBAvatarBuilder
             }
             all.Add(g);
         }
+        lastMan = man; lastKey = key; lastExtras = all;
         return all;
     }
 

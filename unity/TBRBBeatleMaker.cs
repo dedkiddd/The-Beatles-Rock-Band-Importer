@@ -32,12 +32,15 @@ using TrackingType = VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType;
 public static partial class TBRBAvatarBuilder
 {
     // where the builder scripts are: the avatars go next to them
+    static string home;
     public static string Home
     {
         get
         {
+            // searching a big project takes ages, and the window asks for this many times each time it's drawn
+            if (home != null && File.Exists(home + "/TBRBBeatleMaker.cs")) return home;
             var g = AssetDatabase.FindAssets("TBRBBeatleMaker t:MonoScript").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p => p.EndsWith("/TBRBBeatleMaker.cs"));
-            return g == null ? "Assets/TBRB Avatars" : Path.GetDirectoryName(g).Replace('\\', '/');
+            return g == null ? "Assets/TBRB Avatars" : (home = Path.GetDirectoryName(g).Replace('\\', '/'));
         }
     }
     static readonly Dictionary<string, string> InstNames = new Dictionary<string, string>
@@ -507,7 +510,11 @@ public class TBRBBeatleMaker : EditorWindow
         return "";
     }
 
-    bool Ready { get { return Directory.Exists(set.game + "/char") && File.Exists(set.blender); } }
+    bool Ready
+    {
+        get { if (EditorApplication.timeSinceStartup > readyAt) { readyAt = EditorApplication.timeSinceStartup + 1; ready = Directory.Exists(set.game + "/char") && File.Exists(set.blender); } return ready; }
+    }
+    bool ready; double readyAt;
     string Member { get { return Members[who]; } }
 
     Picks Mine
@@ -635,7 +642,7 @@ public class TBRBBeatleMaker : EditorWindow
             set.ps3 = PathField("PS3 game files", set.ps3, false);
             set.wii = PathField("Wii game files", set.wii, false);
             set.blender = PathField("Blender", set.blender, true);
-            if (EditorGUI.EndChangeCheck()) Store();
+            if (EditorGUI.EndChangeCheck()) { readyAt = 0; Store(); }
         }
         if (!Ready) EditorGUILayout.HelpBox("Point it at the Xbox game files (the folder that holds \"char\") and at blender.exe. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's real Cavern kit, the Premier.", MessageType.Info);
         var p = Mine; string he = char.ToUpper(Member[0]) + Member.Substring(1);

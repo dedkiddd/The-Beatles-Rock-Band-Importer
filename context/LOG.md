@@ -3,6 +3,7 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **Beatle Maker lag:** the window searched the whole project for its own folder several times per redraw and on every click. Now once. Measured in the owner's project: one search 91 ms, a whole redraw now 17 to 60 ms.
 - **Quest avatars:** `TBRBQuest.cs` and `TBRBBake.shader`. Compared with the PC shader side by side in the editor on all four Beatles, in normal, dim and bright light. Not tested: a real Quest, uploading, the ID hand-over.
 - **All four Beatles rebuilt**, with the owner's list (see STATUS). Tested: every menu clip shows and hides what it should, no missing scripts, all under 256 synced bits. Not tested: VRChat itself, the gestures live, VR.
 - **Worlds on Quest:** the crowd was marked PC only, so Quest never drew it. Fog and beams no longer use random numbers that differ between the chip's two passes, and can't make broken pixels. The color filters, film looks and Come Together's ink read the pixel straight from the chip instead of copying the screen. Kaleidoscopes and moving ripples need a copy, so Quest skips those. Quest gets the crowd's far pictures only, filmed every third frame.

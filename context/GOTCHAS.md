@@ -74,6 +74,9 @@ Things that cost time once already.
 - A script that doesn't compile while a Beatle is being built breaks that build.
 - Never put a `//` comment in the middle of a long line. It eats the rest, and it still compiles.
 
+**Editor windows**
+- `AssetDatabase.FindAssets` searches the whole project: 91 ms in the owner's. `OnGUI` runs several times per redraw, so nothing in it may search, not even hidden in a property (`TBRBAvatarBuilder.Home` did). Look things up once and keep them.
+
 **Unity in the background**
 - A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
