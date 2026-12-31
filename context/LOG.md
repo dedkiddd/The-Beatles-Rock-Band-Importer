@@ -2,6 +2,14 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): mesh fur on the rooftop coat
+- Asked for by the owner. `unity/TBRBTufts.cs`: 7,400 tufts of two triangles on the coat's fur, lying the way it falls (down, and towards the hands on the sleeves), each with the piece of the coat's picture that it lies on. Vertex colours (`_VertexColor` on Toon Standard) darken the roots.
+- Tried first in Blender next to the PC fur: thick spikes look like leaves. Thin, flat ones with nearly the coat's own normals look like fur.
+- Quest Version does it by itself for `Outfit_rooftop`, and `TBRB > Mesh Fur on the Rooftop Coat` does it to one that's already made. Doing it again starts over from the smooth coat: tufts are marked with 254 in the vertex colour's alpha. It needs a look where the coat has a material of its own (PC Colors, Era Light, Game Shine).
+- The coat goes from 1,688 to 16,488 triangles, and about half a MB more to download.
+- **Hair with every hairstyle on:** 32 locks were over 64 bones, so `QuestLimits` took the hair's PhysBone off. Now the locks that move the least stay still (`Fit`, 44 bones at most), and `TBRB > Fix Quest PhysBones` gives it back to one that lost it.
+- Tested in Unity on the owner's John (every outfit), Quest PC Colors: a picture next to the PC coat, the saved mesh and material, 2 of 8 PhysBones and 44 of 64 bones. **Not tested**: moving in game, a headset, George's coat, a new Quest Version made with this.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): the Beatle Maker window ate all the memory
 - On the owner's new PC (8 GB) Unity went from 0.4 to 5.7 GB and crashed with the Beatle Maker open. The crash was inside `AssetDatabase.FindAssets`, from `TBRBAvatarBuilder.Home`, which `OnGUI` asked for on every redraw. It's looked up once now.
 - **Not tested**: the window left open for a long time after the fix.

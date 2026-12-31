@@ -94,7 +94,9 @@ How the drums know where they are: each head and cymbal is measured from the kit
 
 **Over 10 MB?** `TBRB > Shrink the Quest Avatar` packs one made before 30 December tighter. Newer ones already are. If it's still too big, leave out an outfit or pick the 2048 sheet.
 
-What Quest can't do: fur (one solid layer, as thick as the fur), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
+**Fur:** the rooftop coat gets mesh fur, thousands of little tufts, about 15,000 triangles and half a MB. For one made before that: **TBRB > Mesh Fur on the Rooftop Coat**. It also saves a picture next to the PC coat.
+
+What Quest can't do: see-through fur (other fur is one solid layer, as thick as the fur), a highlight that follows each strand of hair, and shine that differs across one piece of clothing.
 
 How: `TBRBQuestBake.shader` draws a ball with the maths in `TBRBCore.cginc`. The matcap multiplies the texture, and highlights are divided by the usual texture colour first. A matcap can't go above white, so it's stored darker and the material's colour is above 1 to match. If you pick a new colour by hand, that part is lost.
 

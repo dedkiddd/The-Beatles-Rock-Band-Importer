@@ -735,6 +735,7 @@ public class TBRBQuest : EditorWindow
             var smr = r as SkinnedMeshRenderer; if (smr) { var w = Enumerable.Range(0, s.src.blendShapeCount).Select(b => smr.GetBlendShapeWeight(b)).ToArray(); smr.sharedMesh = s.made; for (int b = 0; b < w.Length; b++) smr.SetBlendShapeWeight(b, w[b]); } else r.GetComponent<MeshFilter>().sharedMesh = s.made;
             r.sharedMaterials = s.sorts.Select(x => mats[x]).ToArray();
         }
+        string tufts = TBRBTufts.On(go);
 
 #if VRC_SDK_VRCSDK3
         if (id != "" && TBRBAvatarBuilder.UploadId(go) == "") TBRBAvatarBuilder.ShareId(id, go);
@@ -752,7 +753,7 @@ public class TBRBQuest : EditorWindow
 #endif
         Note(log, infos.Values, i => i.cut && i.main && Average(i.main).a < .995f, "Quest has no see-through edges, so these are cut out of the mesh instead. Look at beads and lace");
         if (stays != "") log.AppendLine("\nThe one from before is still there, because you changed its materials: " + stays);
-        Note(log, infos.Values, i => i.furry, "Fur can't work on Quest, so these are one solid layer, as thick as the fur");
+        Note(log, infos.Values, i => i.furry, "Fur can't work on Quest, so these are one solid layer, as thick as the fur"); if (tufts != "") log.AppendLine("\nThe rooftop coat has mesh fur: " + tufts);
         // Unity's own sun is yellow, and most worlds' light isn't: the pictures of this one are taken in white light
         var suns = lamps ? FindObjectsOfType<Light>().Where(x => x.type == LightType.Directional).ToDictionary(x => x, x => x.color) : new Dictionary<Light, Color>(); foreach (var x in suns.Keys) x.color = Color.white;
         try {
@@ -1064,30 +1065,49 @@ public static partial class TBRBAvatarBuilder
     {
         var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true).Where(p => p.transform.parent && p.transform.parent.name == "Head" && p.name.StartsWith("hair") && !p.rootTransform).ToArray();
         var head = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Head" && t.Cast<Transform>().Any(c => c.name.StartsWith("hair"))); if (!head || head.Find("Hair Bones")) return "";
-        var used = new HashSet<Transform>();
+        var used = new Dictionary<Transform, float>();                       // and how much hair each one moves
         foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             if (!r.sharedMesh) continue; var bones = r.bones; var w = r.sharedMesh.GetAllBoneWeights();
             for (int i = 0; i < w.Length; i++)
             {
                 if (w[i].weight < .02f || w[i].boneIndex >= bones.Length) continue; var t = bones[w[i].boneIndex]; if (!t || !t.name.StartsWith("hair")) continue;
-                while (t && t.parent != head) t = t.parent; if (t) used.Add(t);
+                while (t && t.parent != head) t = t.parent; if (t) { float x; used.TryGetValue(t, out x); used[t] = x + w[i].weight; }
             }
         }
         // how it swings, and where a lock ends that has no bone to say so, come from the PhysBones it had on PC (Dedkidd's settings). A lock that
         // lost its PhysBone here already ends as far out as the others do
-        var like = all.FirstOrDefault(); foreach (var p in all) if (used.Contains(p.transform)) { like = p; break; }
+        var like = all.FirstOrDefault(); foreach (var p in all) if (used.ContainsKey(p.transform)) { like = p; break; }
         if (used.Count == 0 || !like) { foreach (var p in all) UnityEngine.Object.DestroyImmediate(p); return ""; }
         var one = new GameObject("Hair Bones"); one.transform.SetParent(head, false); var pb = one.AddComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(); EditorUtility.CopySerialized(like, pb);
         pb.rootTransform = null; pb.ignoreTransforms = new List<Transform>(); pb.multiChildType = VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore; pb.endpointPosition = Vector3.zero;
-        foreach (var t in used.OrderBy(t => t.name).ToArray())
+        foreach (var t in used.Keys.OrderBy(t => t.name).ToArray())
         {
             var mine = all.FirstOrDefault(p => p.transform == t); var last = t; while (last.childCount > 0) last = last.GetChild(0);
             Vector3 end = mine && mine.endpointPosition != Vector3.zero ? mine.endpointPosition : TipOf(go, last);
             var tip = new GameObject(last.name + "_end"); tip.transform.SetParent(last, false); tip.transform.localPosition = end; t.SetParent(one.transform, true);
         }
         int had = all.Length; foreach (var p in all) UnityEngine.Object.DestroyImmediate(p);
-        return "\nHair: " + used.Count + " locks on one PhysBone (it was " + had + ")\n";
+        int still = Fit(pb, used); return "\nHair: " + used.Count + " locks on one PhysBone (it was " + had + ")" + (still == 0 ? "" : ". The " + still + " that move the least stay still, or he'd be over Quest's limit") + "\n";
+    }
+
+    // somebody with every hairstyle has more locks than Quest allows, and one PhysBone over the limit means none at all. The smallest ones stay still
+    const int MostHair = 44;                                                     // leaves room for the guitar and a tail
+    static int Fit(VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone pb, Dictionary<Transform, float> moves)
+    {
+        int still = 0; foreach (var t in moves.OrderBy(x => x.Value).Select(x => x.Key)) { if (Parts(pb) <= MostHair) break; pb.ignoreTransforms.Add(t); still++; } return still;
+    }
+
+    // hair that lost its PhysBone to that limit gets it back
+    static string HairBack(GameObject go)
+    {
+        var one = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Hair Bones"); if (!one || one.childCount == 0 || one.GetComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>()) return "";
+        var moves = one.Cast<Transform>().ToDictionary(t => t, t => 0f);
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true)) { if (!r.sharedMesh) continue; var bones = r.bones; foreach (var w in r.sharedMesh.GetAllBoneWeights()) { if (w.boneIndex >= bones.Length) continue; var t = bones[w.boneIndex]; while (t && t.parent != one) t = t.parent; if (t) moves[t] += w.weight; } }
+        var pb = one.gameObject.AddComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(); pb.version = VRC.Dynamics.VRCPhysBoneBase.Version.Version_1_1; pb.multiChildType = VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore; pb.ignoreTransforms = new List<Transform>();
+        pb.pull = .5f; pb.spring = .8f; pb.stiffness = .2f; pb.gravity = 0; pb.radius = 0; pb.limitType = VRC.Dynamics.VRCPhysBoneBase.LimitType.Angle; pb.maxAngleX = 35;       // the same as TBRBPlayBuilder's Hair
+        pb.allowCollision = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False; pb.allowGrabbing = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False; pb.allowPosing = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False;
+        int still = Fit(pb, moves); return "\nHair: it moves again, " + (moves.Count - still) + " of " + moves.Count + " locks. All of them would be over Quest's limit\n";
     }
 
     // the middle of the hair that a bone moves, seen from the bone: that's where it points
@@ -1124,8 +1144,8 @@ public static partial class TBRBAvatarBuilder
             try
             {
                 string path = PrefabUtility.IsPartOfPrefabInstance(go) ? PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go) : "", said;
-                if (path.StartsWith(Home + "/Quest/")) { var inside = PrefabUtility.LoadPrefabContents(path); try { said = HairAsOne(inside); if (said != "") PrefabUtility.SaveAsPrefabAsset(inside, path); } finally { PrefabUtility.UnloadPrefabContents(inside); } }
-                else { Undo.RegisterFullObjectHierarchyUndo(go, "Fix Quest PhysBones"); said = HairAsOne(go); }
+                if (path.StartsWith(Home + "/Quest/")) { var inside = PrefabUtility.LoadPrefabContents(path); try { said = HairAsOne(inside) + HairBack(inside); if (said != "") PrefabUtility.SaveAsPrefabAsset(inside, path); } finally { PrefabUtility.UnloadPrefabContents(inside); } }
+                else { Undo.RegisterFullObjectHierarchyUndo(go, "Fix Quest PhysBones"); said = HairAsOne(go) + HairBack(go); }
                 var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); int parts = all.Sum(Parts); bool over = all.Length > MostBones || parts > MostParts;
                 string line = "[TBRB] " + go.name + ": " + said.Trim() + " PhysBones " + all.Length + " of 8, bones " + parts + " of 64" + (over ? ". STILL OVER, so VRChat takes off all of them" : "") + "\n" + string.Join("\n", all.Select(p => "  " + AnimationUtility.CalculateTransformPath(p.transform, go.transform) + ": " + Parts(p) + (p.enabled ? "" : ", off")));
                 var hit = go.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneColliderBase>(true).Length; line += "\n  colliders " + hit + " of 16"; if (over) Debug.LogWarning(line); else Debug.Log(line);

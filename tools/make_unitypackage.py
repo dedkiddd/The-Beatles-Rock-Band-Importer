@@ -49,6 +49,7 @@ MAKER = {
     'TBRBPlayBuilder.cs': ('fc04ed4f9f905074ca46a6cd778e62d4', 'TBRB Avatars'),
     'TBRBQuest.cs': ('ed9707266efd7bc4e8ecdf5c1c106901', 'TBRB Avatars'),
     'TBRBTrim.cs': ('0715ca7f4c247d6498eeb989e860ef8b', 'TBRB Avatars'),
+    'TBRBTufts.cs': ('b7c40e2d915f4a6e8d3b06f1a29ce574', 'TBRB Avatars'),
     'TBRBCharacter.shader': ('27c7cc06c9d9bc34182aaeb1d9e19c6c', 'TBRB Avatars/Shader'),
     'TBRBCore.cginc': ('9ff668b53d43f544688123bf334a3536', 'TBRB Avatars/Shader'),
     'TBRBQuestBake.cginc': ('04f23da2c83f6e8409ae332332efaee1', 'TBRB Avatars/Shader'),
