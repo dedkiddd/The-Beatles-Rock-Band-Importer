@@ -50,7 +50,7 @@ public class TBRBQuest : EditorWindow
         var pick = new[] { Selection.activeGameObject }.Concat(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()).Where(g => g && g.scene.IsValid()).Select(g => g.transform.root.gameObject)
             .FirstOrDefault(g => g.GetComponentsInChildren<Renderer>(true).Any(r => r.sharedMaterials.Any(m => m && m.shader.name == "TBRB/Character")));
         if (!pick) { Debug.LogWarning("[TBRB] There's no Beatle in this scene to make a Quest version of"); return; }
-        try { string said; Make(pick, new Options { look = look, clothes = look == Look.PC ? .85f : .6f }, out said); }
+        try { string said; Make(pick, new Options { look = look, clothes = .6f }, out said); }
         catch (Exception e) { Debug.LogException(e); }
         finally { EditorUtility.ClearProgressBar(); }
     }
@@ -669,14 +669,14 @@ public class TBRBQuest : EditorWindow
     }
 
     // ---------------------------------------------------------------- a smaller download
-    // Quest avatars have to stay under 10 MB. This packs what's in his folder tighter, in place: nothing on him changes that you'd see
+    // Quest avatars have to stay under 10 MB. This packs what's in his folder tighter, in place: next to nothing on him changes that you'd see
     [MenuItem("TBRB/Shrink the Quest Avatar")]
     static void ShrinkOne()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return; Func<GameObject, string> home = g => { string f = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g); f = f == "" ? "" : Path.GetDirectoryName(f).Replace('\\', '/'); return f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/") ? f : ""; };
         var pick = Selection.activeGameObject ? home(Selection.activeGameObject.transform.root.gameObject) : ""; var all = pick != "" ? new[] { pick } : UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects().Select(home).Where(f => f != "").Distinct().ToArray();
         if (all.Length == 0) { Debug.LogWarning("[TBRB] There's no avatar in this scene that Quest Version made"); return; }
-        try { foreach (var f in all) Debug.Log("[TBRB] " + f + " is packed tighter now: " + Shrink(f)); } catch (Exception e) { Debug.LogException(e); } finally { EditorUtility.ClearProgressBar(); }
+        try { foreach (var f in all) { Tight(f); Debug.Log("[TBRB] " + f + " is packed tighter now: " + Shrink(f)); } } catch (Exception e) { Debug.LogException(e); } finally { EditorUtility.ClearProgressBar(); }
     }
 
     static string Shrink(string dir)
@@ -706,6 +706,43 @@ public class TBRBQuest : EditorWindow
         m.ClearBlendShapes(); foreach (var x in all) m.AddBlendShapeFrame(x.Item1, x.Item2, x.Item3, x.Item4.Any(v => v != Vector3.zero) ? x.Item4 : null, null);
     }
 
+    // Clothes that shine the same way share a material. The ones that look most alike in a matcap go together, until the next two would show
+    const float AlikeEnough = .035f; const int MostCloths = 14;
+    static string Alike(Info[] worn, Dictionary<string, Place> own, Material bake, float shine)
+    {
+        const int S = 32; bake.SetVector("_Rect", new Vector4(0, 0, 1, 1)); var groups = new List<KeyValuePair<List<Info>, float[]>>(); int before = worn.Select(i => i.sort).Distinct().Count();
+        foreach (var i in worn.Where(i => !i.furry && !i.edge && !i.Mirror).GroupBy(i => i.sort).Select(g => g.ToList()))
+        {
+            Cap(bake, i[0], own[i[0].sort], shine); float gain = bake.GetFloat("_Gain"); var rt = RenderTexture.GetTemporary(S, S, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(null, rt, bake); var t = Read(rt); RenderTexture.ReleaseTemporary(rt);
+            var px = t.GetPixels32(); DestroyImmediate(t); var v = new List<float>(); for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { float a = (x + .5f) / S * 2 - 1, b = (y + .5f) / S * 2 - 1; if (a * a + b * b > .97f) continue; var c = px[y * S + x]; v.Add(Mathf.LinearToGammaSpace(Mathf.GammaToLinearSpace(Mathf.Max(c.r, Mathf.Max(c.g, c.b)) / 255f) * gain)); }
+            groups.Add(new KeyValuePair<List<Info>, float[]>(i, v.ToArray()));
+        }
+        DestroyImmediate(bake); if (groups.Count < 2) return ""; float worst = 0;
+        while (groups.Count > 1)
+        {
+            float best = float.MaxValue; int A = 0, B = 0;
+            for (int a = 0; a < groups.Count; a++) for (int b = a + 1; b < groups.Count; b++)
+            {
+                if (own[groups[a].Key[0].sort] != own[groups[b].Key[0].sort]) continue; var x = groups[a].Value; var y = groups[b].Value; float d = 0; for (int k = 0; k < x.Length; k++) d += (x[k] - y[k]) * (x[k] - y[k]); d = Mathf.Sqrt(d / x.Length);
+                if (d < best) { best = d; A = a; B = b; }
+            }
+            if (best == float.MaxValue || best > AlikeEnough && groups.Count <= MostCloths) break; worst = Mathf.Max(worst, best);
+            float n = groups[A].Key.Count, m = groups[B].Key.Count; var mid = groups[A].Value.Zip(groups[B].Value, (x, y) => (x * n + y * m) / (n + m)).ToArray(); groups[A] = new KeyValuePair<List<Info>, float[]>(groups[A].Key.Concat(groups[B].Key).ToList(), mid); groups.RemoveAt(B);
+        }
+        int c_ = 0; foreach (var g in groups.Where(g => g.Key.Select(i => i.sort).Distinct().Count() > 1)) { string name = "Cloth " + ++c_; own[name] = own[g.Key[0].sort]; foreach (var i in g.Key) i.sort = name; }
+        return "Clothes: " + before + " materials to " + worn.Select(i => i.sort).Distinct().Count() + ", the two least alike that share one differ by " + (worst * 100).ToString("0.0") + "%";
+    }
+
+    // the big textures at the same size, packed tighter: 15 MB came down to 11 on a John with every outfit
+    static void Tight(string dir)
+    {
+        foreach (var x in new[] { ("Sheet.png", 0), ("Sheet bumps.png", 1024), ("Sheet shine.png", 1024) })
+        {
+            var i = AssetImporter.GetAtPath(dir + "/" + x.Item1) as TextureImporter; if (!i) continue; var a = i.GetPlatformTextureSettings("Android"); int size = x.Item2 == 0 ? a.maxTextureSize : Mathf.Min(a.maxTextureSize, x.Item2);
+            if (a.format == TextureImporterFormat.ASTC_8x8 && a.maxTextureSize == size) continue; Android(i, size, TextureImporterFormat.ASTC_8x8); i.SaveAndReimport();
+        }
+    }
+
     // ---------------------------------------------------------------- the whole thing
     public static GameObject Make(GameObject avatar, Options o, out string report)
     {
@@ -722,10 +759,12 @@ public class TBRBQuest : EditorWindow
         // whose light: his clothes have their own place's, and the rest of him that of what he has on now
         var own = new Dictionary<string, Place>(); always = light; var wears = rs.Where(r => r.name.StartsWith("Outfit_")).ToArray(); var first = wears.FirstOrDefault(r => r.gameObject.activeSelf) ?? wears.FirstOrDefault(); var era = Where(first ? first.name : "", light); var places = wears.Select(r => Where(r.name, light)).Concat(new[] { era }).Distinct().ToArray();
         Func<Info, Place> at_ = i => { Place e; return own.TryGetValue(i.add ? i.sort.Substring(0, i.sort.Length - 6) : i.sort, out e) ? e : era; }; Lit.Clear(); SortOf.Clear(); dressed = null;
+        string log_ = ""; bool full = wears.Length > 8;                                // that many outfits don't fit in 10 MB unless they're packed tighter
         if (o.look == Look.Shine || lamps)
         {
             // every piece of clothing shines its own way, so each is a material. Guitars and the rest share one
             foreach (var r in rs) foreach (var m in r.sharedMaterials) { Info i; if (m && infos.TryGetValue(m, out i) && !i.see && !i.fur && (i.sort == "Cloth" || i.sort == "Shiny things")) { bool worn = r.name.StartsWith("Outfit_"); i.sort = worn ? Clean(m.name) : "Things"; if (worn) { Plain(i); i.edge = i.kind == 0 && i.rimAlways > .5f && Lum(Vector3.Scale(i.rim, i.rim)) > .06f; if (!own.ContainsKey(i.sort)) own[i.sort] = Where(r.name, light); } } }
+            if (lamps) log_ = Alike(infos.Values.Where(i => own.ContainsKey(i.sort)).ToArray(), own, new Material(bakeShader), o.shine);
             foreach (var g in infos.Values.Where(i => !i.see && !i.fur && !i.Mirror).GroupBy(i => i.sort)) { float top = Mathf.Max(.02f, g.Max(i => Top(i))); foreach (var i in g) { i.glossTop = top; if (lamps) i.cap = Texture2D.whiteTexture; } }
             if (lamps) foreach (var i in infos.Values) if (i.furry && i.main) { var c = Average(i.main); float v = Mathf.GammaToLinearSpace(Mathf.Max(c.r * i.tint.r, Mathf.Max(c.g * i.tint.g, c.b * i.tint.b))); i.up = Mathf.Clamp(.13f / Mathf.Max(v, .001f), 1, 14); }
         }
@@ -740,7 +779,7 @@ public class TBRBQuest : EditorWindow
         }
 
         // the one this made of him before is replaced, but it stays if you've changed one of its materials
-        string name = avatar.name + " (Quest " + o.look + ")"; Vector3 spot = avatar.transform.position + Vector3.right * (o.look == Look.Bright ? 1.6f : o.look == Look.Matcap ? 3.2f : o.look == Look.Shine ? 4.8f : o.look == Look.Era ? 6.4f : 8); string id = "", stays = "";
+        string name = avatar.name + " (Quest " + o.look + ")"; Vector3 spot = avatar.transform.position + Vector3.right * (o.look == Look.Bright ? 1.6f : o.look == Look.Matcap ? 3.2f : o.look == Look.Shine ? 4.8f : o.look == Look.Era ? 6.4f : 8); string id = "", stays = ""; var added = new List<KeyValuePair<string, GameObject>>();      // what somebody put on it by hand goes on the new one
         foreach (var g in avatar.scene.IsValid() ? avatar.scene.GetRootGameObjects().Where(g => g.name == name).ToArray() : new GameObject[0])
         {
             string pf = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g), f = pf == "" ? "" : Path.GetDirectoryName(pf).Replace('\\', '/'); if (!f.StartsWith(TBRBAvatarBuilder.Home + "/Quest/")) continue;
@@ -748,6 +787,7 @@ public class TBRBQuest : EditorWindow
 #if VRC_SDK_VRCSDK3
             if (id == "") id = TBRBAvatarBuilder.UploadId(g);
 #endif
+            foreach (var a in PrefabUtility.GetAddedGameObjects(g).Select(a => a.instanceGameObject).Where(a => a).ToArray()) { string at = AnimationUtility.CalculateTransformPath(a.transform.parent, g.transform); a.transform.SetParent(null, false); added.Add(new KeyValuePair<string, GameObject>(at, a)); }
             spot = g.transform.position; DestroyImmediate(g); AssetDatabase.MoveAssetToTrash(f);
         }
 
@@ -758,7 +798,7 @@ public class TBRBQuest : EditorWindow
             var i = g.Count() == 1 ? g.First() : Shared(g.ToArray(), g.Key); Cap(bake, i, at_(i.sort == null ? new Info { sort = g.Key } : i), o.shine); capOf[g.Key] = i; gains[g.Key] = bake.GetFloat("_Gain"); var t = Draw(bake, dir + "/" + g.Key + " matcap.png", 256, 256); caps_[g.Key] = t; foreach (var x in g) x.cap = t;
         }
         bake.SetFloat("_Whole", 0); bake.SetFloat("_Gain", 1);
-        if (solid.cells.Count > 0) Paint(solid, bake, dir + "/Sheet", o.sheet, at_); if (clear.cells.Count > 0) Paint(clear, bake, dir + "/See-through", 512, at_);
+        if (solid.cells.Count > 0) Paint(solid, bake, dir + "/Sheet", o.sheet, at_); if (clear.cells.Count > 0) Paint(clear, bake, dir + "/See-through", 512, at_); if (full) Tight(dir);
 
         // a material for each sort of thing
         var mats = new Dictionary<string, Material>(); var ramp = new Texture2D[2]; var falls = new Dictionary<int, Texture2D>(); Texture2D pale = null; int caps = 0;
@@ -832,10 +872,10 @@ public class TBRBQuest : EditorWindow
         log.AppendLine(go.name + " is in the scene, next to the PC one.\n");
         log.AppendLine("Triangles: " + shapes.Sum(s => s.before).ToString("N0") + " to " + shapes.Sum(s => s.after).ToString("N0") + " with everything on him counted");
         log.AppendLine("Textures: " + infos.Values.SelectMany(i => new[] { i.main, i.bump }).Where(t => t).Distinct().Count() + " to " + ((solid.colour ? 1 : 0) + (solid.bumps ? 1 : 0) + (clear.colour ? 1 : 0)) + ", plus " + caps + " little matcaps. The sheet is " + solid.w + " x " + solid.h + (solid.scale < 1 ? ", at " + Mathf.RoundToInt(solid.scale * 100) + "% of the game's size" : ", at the game's full size"));
-        log.AppendLine("Materials: " + infos.Count + " to " + mats.Count);
+        log.AppendLine("Materials: " + infos.Count + " to " + mats.Count); if (log_ != "") log.AppendLine(log_);
         double tex = (solid.w * (double)solid.h + (solid.bumps ? solid.w * (double)solid.h / 4 : 0) + clear.w * (double)clear.h) * 16 / 36 * 4 / 3; log.AppendLine("Before animations and compression: about " + (tex / 1048576).ToString("0.0") + " MB of textures and " + (bytes / 1048576.0).ToString("0.0") + " MB of meshes. Quest's limit is 10 MB to download and 40 MB unpacked: the SDK window shows the real numbers when you build");
 #if VRC_SDK_VRCSDK3
-        log.Append(TBRBAvatarBuilder.QuestLimits(go)); log.Append(TBRBAvatarBuilder.QuestMenu(go, dir));
+        log.Append(TBRBAvatarBuilder.QuestLimits(go)); log.Append(TBRBAvatarBuilder.QuestMenu(go, dir)); log.Append(TBRBAvatarBuilder.QuestLoops(go, dir));
         if (Lit.Count > 0) { int n = Switches(go, dir); log.AppendLine("\nHis face, hands, hair and things change light with " + n + " outfits"); }
         dressed = go;
 #endif
@@ -857,6 +897,7 @@ public class TBRBQuest : EditorWindow
         } finally { foreach (var x in suns) x.Key.color = x.Value; }
         log.AppendLine("\nEverything is in " + dir + ", with a picture of the PC one beside it");
         Shrink(dir); PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + Clean(go.name) + ".prefab", InteractionMode.AutomatedAction);
+        foreach (var x in added) { var to = x.Key == "" ? go.transform : go.transform.Find(x.Key); if (!to) to = go.transform; if (to.Find(x.Value.name)) DestroyImmediate(x.Value); else { x.Value.transform.SetParent(to, false); log.AppendLine("Kept what you added: " + x.Value.name); } }
         Undo.RegisterCreatedObjectUndo(go, "Quest version"); Selection.activeGameObject = go; report = log.ToString(); Debug.Log("[TBRB] " + report); return go;
     }
 
@@ -1154,6 +1195,16 @@ public class TBRBQuest : EditorWindow
 }
 
 #if VRC_SDK_VRCSDK3
+public class TBRBQuestOnBuild : VRC.SDKBase.Editor.BuildPipeline.IVRCSDKPreprocessAvatarCallback
+{
+    public int callbackOrder { get { return 1000; } }
+    public bool OnPreprocessAvatar(GameObject avatar)
+    {
+        var on = EditorUserBuildSettings.activeBuildTarget; if (on == BuildTarget.Android || on == BuildTarget.iOS) try { TBRBAvatarBuilder.LastCheck(avatar); } catch (Exception e) { Debug.LogException(e); }
+        return true;
+    }
+}
+
 public static partial class TBRBAvatarBuilder
 {
     public static string UploadId(GameObject go) { var p = go ? go.GetComponent<VRC.Core.PipelineManager>() : null; return p && p.blueprintId != null ? p.blueprintId : ""; }
@@ -1200,27 +1251,59 @@ public static partial class TBRBAvatarBuilder
             var tip = new GameObject(last.name + "_end"); tip.transform.SetParent(last, false); tip.transform.localPosition = end; t.SetParent(one.transform, true);
         }
         int had = all.Length; foreach (var p in all) UnityEngine.Object.DestroyImmediate(p);
-        int still = Fit(pb, used); return "\nHair: " + used.Count + " locks on one PhysBone (it was " + had + ")" + (still == 0 ? "" : ". The " + still + " that move the least stay still, or he'd be over Quest's limit") + "\n";
+        return "\nHair on one PhysBone (it was " + had + "): " + Fit(go, pb, RoomForHair(go)) + "\n";
     }
 
-    // somebody with every hairstyle has more locks than Quest allows, and one PhysBone over the limit means none at all. The smallest ones stay still
-    const int MostHair = 44;                                                     // leaves room for the guitar and a tail
-    static int Fit(VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone pb, Dictionary<Transform, float> moves)
+    // Somebody with every hairstyle has more locks than Quest allows, and one PhysBone over the limit means none at all. Each lock takes two bones at
+    // least: one that turns, and one after it to say where it points. So every hairstyle gets its biggest lock, the one he's
+    // wearing first, then the biggest of all the others, and what's left makes the long ones bend in more places. The rest of a lock goes along with the part that moves
+    static string Fit(GameObject go, VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone pb, int room)
     {
-        int still = 0; foreach (var t in moves.OrderBy(x => x.Value).Select(x => x.Key)) { if (Parts(pb) <= MostHair) break; pb.ignoreTransforms.Add(t); still++; } return still;
+        var one = pb.transform; var locks = one.Cast<Transform>().ToList(); var chain = locks.ToDictionary(t => t, t => { var l = new List<Transform>(); for (var x = t; x; x = x.childCount > 0 ? x.GetChild(0) : null) l.Add(x); return l; });
+        var styles = new List<KeyValuePair<bool, Dictionary<Transform, float>>>(); var all = locks.ToDictionary(t => t, t => 0f);
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true).OrderBy(r => r.name))
+        {
+            // how far a lock can carry each point of the hair
+            var m = r.sharedMesh; if (!m) continue; var bones = r.bones; var top = bones.Select(b => { while (b && b.parent != one) b = b.parent; return b; }).ToArray(); if (!top.Any(t => t)) continue;
+            var at = top.Select((t, k) => t ? Array.IndexOf(bones, t) : -1).ToArray(); var v = m.vertices; var bw = m.boneWeights; var bind = m.bindposes; var had = new Dictionary<Transform, float>();
+            for (int i = 0; i < v.Length && i < bw.Length; i++)
+            {
+                var b = bw[i]; Action<int, float> add = (k, w) => { if (w < .02f || k >= top.Length || !top[k]) return; float x, d = at[k] >= 0 && at[k] < bind.Length ? bind[at[k]].MultiplyPoint3x4(v[i]).magnitude : .02f; had.TryGetValue(top[k], out x); had[top[k]] = x + w * d; };
+                add(b.boneIndex0, b.weight0); add(b.boneIndex1, b.weight1); add(b.boneIndex2, b.weight2); add(b.boneIndex3, b.weight3);
+            }
+            if (had.Count == 0) continue; styles.Add(new KeyValuePair<bool, Dictionary<Transform, float>>(r.gameObject.activeSelf, had)); foreach (var h in had) all[h.Key] += h.Value;
+        }
+        var turns = styles.OrderByDescending(x => x.Key).Select(x => x.Value.OrderByDescending(h => h.Value).Select(h => h.Key).ToList()).ToList(); var order = new List<Transform>();
+        foreach (var l in turns) if (!order.Contains(l[0])) order.Add(l[0]); order.AddRange(all.Where(x => x.Value > 0 && !order.Contains(x.Key)).OrderByDescending(x => x.Value).Select(x => x.Key).ToArray());
+        int left = room - 1; var parts = locks.ToDictionary(t => t, t => 0); foreach (var t in order) if (left >= 2 && chain[t].Count >= 2) { parts[t] = 2; left -= 2; }
+        for (bool more = true; more && left > 0;) { more = false; foreach (var t in order.OrderByDescending(t => all[t])) if (left > 0 && parts[t] >= 2 && parts[t] < chain[t].Count) { parts[t]++; left--; more = true; } }
+        pb.ignoreTransforms = new List<Transform>(); foreach (var t in locks) if (parts[t] == 0) pb.ignoreTransforms.Add(t); else if (parts[t] < chain[t].Count) pb.ignoreTransforms.Add(chain[t][parts[t]]);
+        return order.Count(t => parts[t] > 0) + " of " + order.Count + " locks move";
+    }
+
+    // what's free for the hair next to everything else on him. Two stay free
+    static int RoomForHair(GameObject go) { return MostParts - 2 - go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true).Where(p => p.name != "Hair Bones" && !(p.name.StartsWith("hair") && p.transform.parent && p.transform.parent.name == "Head")).Sum(Parts); }
+
+    // the last check, on the copy that's uploaded and after VRCFury: with a tail or ears added to him, his hair makes room for them
+    public static void LastCheck(GameObject go)
+    {
+        var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); var hair = all.FirstOrDefault(p => p.name == "Hair Bones"); if (!hair) return;
+        if (all.Sum(Parts) > MostParts) { int room = RoomForHair(go); if (room >= 3) Debug.Log("[TBRB] " + go.name + ": his hair made room for what's added to him. " + Fit(go, hair, room)); else { UnityEngine.Object.DestroyImmediate(hair); Debug.LogWarning("[TBRB] " + go.name + ": what's added to him leaves no room for moving hair, so it stays still"); } }
+        all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); int parts = all.Sum(Parts); string line = "[TBRB] " + go.name + ": PhysBones " + all.Length + " of 8, bones " + parts + " of 64";
+        if (all.Length > MostBones || parts > MostParts) Debug.LogError(line + ". VRChat will take off ALL of them on Quest. Take some off what you added"); else Debug.Log(line);
     }
 
     // hair that lost its PhysBone to that limit gets it back
     static string HairBack(GameObject go)
     {
         var one = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Hair Bones"); if (!one || one.childCount == 0 || one.GetComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>()) return "";
-        var moves = one.Cast<Transform>().ToDictionary(t => t, t => 0f);
-        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true)) { if (!r.sharedMesh) continue; var bones = r.bones; foreach (var w in r.sharedMesh.GetAllBoneWeights()) { if (w.boneIndex >= bones.Length) continue; var t = bones[w.boneIndex]; while (t && t.parent != one) t = t.parent; if (t) moves[t] += w.weight; } }
         var pb = one.gameObject.AddComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(); pb.version = VRC.Dynamics.VRCPhysBoneBase.Version.Version_1_1; pb.multiChildType = VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore; pb.ignoreTransforms = new List<Transform>();
         pb.pull = .5f; pb.spring = .8f; pb.stiffness = .2f; pb.gravity = 0; pb.radius = 0; pb.limitType = VRC.Dynamics.VRCPhysBoneBase.LimitType.Angle; pb.maxAngleX = 35;       // the same as TBRBPlayBuilder's Hair
         pb.allowCollision = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False; pb.allowGrabbing = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False; pb.allowPosing = VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.False;
-        int still = Fit(pb, moves); return "\nHair: it moves again, " + (moves.Count - still) + " of " + moves.Count + " locks. All of them would be over Quest's limit\n";
+        return "\nHair: it moves again\n";
     }
+
+    static string Refit(GameObject go, int room) { var pb = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true).FirstOrDefault(p => p.name == "Hair Bones"); return !pb ? "" : room < 3 ? "No room for moving hair" : "\nHair: " + Fit(go, pb, room) + "\n"; }
 
     // the middle of the hair that a bone moves, seen from the bone: that's where it points
     static Vector3 TipOf(GameObject go, Transform bone)
@@ -1256,8 +1339,8 @@ public static partial class TBRBAvatarBuilder
             try
             {
                 string path = PrefabUtility.IsPartOfPrefabInstance(go) ? PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go) : "", said;
-                if (path.StartsWith(Home + "/Quest/")) { var inside = PrefabUtility.LoadPrefabContents(path); try { said = HairAsOne(inside) + HairBack(inside); if (said != "") PrefabUtility.SaveAsPrefabAsset(inside, path); } finally { PrefabUtility.UnloadPrefabContents(inside); } }
-                else { Undo.RegisterFullObjectHierarchyUndo(go, "Fix Quest PhysBones"); said = HairAsOne(go) + HairBack(go); }
+                if (path.StartsWith(Home + "/Quest/")) { var inside = PrefabUtility.LoadPrefabContents(path); try { said = HairAsOne(inside) + HairBack(inside) + Refit(inside, RoomForHair(go)); PrefabUtility.SaveAsPrefabAsset(inside, path); } finally { PrefabUtility.UnloadPrefabContents(inside); } }
+                else { Undo.RegisterFullObjectHierarchyUndo(go, "Fix Quest PhysBones"); said = HairAsOne(go) + HairBack(go) + Refit(go, RoomForHair(go)); }
                 var all = go.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true); int parts = all.Sum(Parts); bool over = all.Length > MostBones || parts > MostParts;
                 string line = "[TBRB] " + go.name + ": " + said.Trim() + " PhysBones " + all.Length + " of 8, bones " + parts + " of 64" + (over ? ". STILL OVER, so VRChat takes off all of them" : "") + "\n" + string.Join("\n", all.Select(p => "  " + AnimationUtility.CalculateTransformPath(p.transform, go.transform) + ": " + Parts(p) + (p.enabled ? "" : ", off")));
                 var hit = go.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneColliderBase>(true).Length; line += "\n  colliders " + hit + " of 16"; if (over) Debug.LogWarning(line); else Debug.Log(line);
@@ -1265,6 +1348,27 @@ public static partial class TBRBAvatarBuilder
             catch (Exception e) { Debug.LogException(e); }
         }
         if (!any) Debug.LogWarning("[TBRB] There's no Quest Beatle in this scene");
+    }
+
+    // Play For Me is seven animations with a key on every frame, 3 MB of a Quest avatar's 10. This one gets a copy of its own without the keys that
+    // change next to nothing. A copied file keeps the IDs of what's in it, so his controllers only have to look at the copy
+    public static string QuestLoops(GameObject go, string dir)
+    {
+        var d = go.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(); if (!d || d.baseAnimationLayers == null) return ""; var layers = d.baseAnimationLayers; string from = "", to = dir + "/Loops.fbx"; int n = 0; AssetDatabase.SaveAssets();
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var c = layers[i].animatorController; string at = c ? AssetDatabase.GetAssetPath(c) : ""; if (at == "" || !(c is AnimatorController)) continue;
+            string fbx = AssetDatabase.GetDependencies(at, true).FirstOrDefault(x => x.StartsWith(Home + "/") && x.EndsWith("/loops.fbx")); if (fbx == null || from != "" && from != fbx) continue;
+            if (from == "")
+            {
+                if (!AssetDatabase.CopyAsset(fbx, to)) return ""; from = fbx; var imp = (ModelImporter)AssetImporter.GetAtPath(to);
+                imp.animationCompression = ModelImporterAnimationCompression.Optimal; imp.animationRotationError = .2f; imp.animationPositionError = .2f; imp.animationScaleError = .5f; imp.SaveAndReimport();
+            }
+            string mine = at.StartsWith(dir + "/") ? at : dir + "/" + layers[i].type + ".controller"; if (mine != at && !AssetDatabase.CopyAsset(at, mine)) continue;
+            string file = Path.GetFullPath(mine); File.WriteAllText(file, File.ReadAllText(file).Replace(AssetDatabase.AssetPathToGUID(from), AssetDatabase.AssetPathToGUID(to))); AssetDatabase.ImportAsset(mine, ImportAssetOptions.ForceUpdate);
+            layers[i].animatorController = AssetDatabase.LoadAssetAtPath<AnimatorController>(mine); n++;
+        }
+        d.baseAnimationLayers = layers; return n == 0 ? "" : "\nPlay For Me: packed tighter, " + n + " controllers use the copy\n";
     }
 
     // his Stage Lights dial can't do anything on Quest, so it goes. The parameter stays, or PC and Quest would fall out of step

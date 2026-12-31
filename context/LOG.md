@@ -2,6 +2,15 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, the other Claude (branch `quest-avatars`): every outfit under 10 MB, and hair that moves in every hairstyle
+- The owner wants all 19 outfits on Quest. His John was 15.2 MB packed for Android, now 8.7 with GoGo Loco on him.
+- **Hair:** 12 of 32 locks moved, and none of the Ed Sullivan ones he wears by default. A lock with two bones doesn't need the extra end bone, so 29 of 32 fit in the same limit. `Fit`: each hairstyle's biggest lock first, then the biggest of all the others. The three smallest stay still.
+- **On upload** (`TBRBQuestOnBuild`, Android and iOS only): if something added to him puts him over 64 bones, his hair gives up locks until he's under. More than 8 PhysBones it can't fix, and it says so in the Console.
+- **Size:** with more than 8 outfits the sheet is ASTC 8x8 (same resolution) and its bumps and shine 1024 (`Tight`). `QuestLoops` gives the Quest one its own compressed copy of `loops.fbx` and of the controllers that play it. PC keeps the original.
+- **Materials and triangles**, asked for by the owner: clothes that shine alike share a material (`Alike`), and Quick PC Colors keeps 60% of the clothes' triangles (it was 85%).
+- Making it again keeps what was added to the old one by hand (GoGo Loco). Only added objects, not added components.
+- Tested in Unity on his John: VRChat's own counter (2 PhysBones, 62 bones), shaken in Play mode (29 locks turn 30 to 35 degrees, the guitar 11), the loops next to the originals (fingers at most 2.3 mm off), pictures of all 19 outfits. The shake test was on the build before the size work. The final one has the same hair bones. **Not tested**: a real upload, a headset, the check on upload with a real tail.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): grey patches, strings, Walrus mittens and fur on Quest
 - All four reported by the owner on his Quest John with every outfit.
 - **Grey patches** on suits and guitars: `Gloss` gave the shiny material to single triangles. Now only to parts with a real edge in the picture that also shine much more than the cloth beside them (all real lapels and collars are over 2 times, folds are about 1), or whole loose pieces. The teal Pepper suit has none now. Coloured satin (`Dye`) goes in the picture, so it isn't grey.

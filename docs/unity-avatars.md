@@ -92,7 +92,11 @@ How the drums know where they are: each head and cymbal is measured from the kit
 - The colours and directions of the lamps come from the venues' files. How each place's picture is graded was matched to faces in recorded gameplay. Rooftop, Field, Hillside, Good Morning and Walrus had no clean face to match, so those are close guesses.
 - The light stays on the same side of him as you walk round him. In the game's dreamscapes it does too.
 
-**Over 10 MB?** `TBRB > Shrink the Quest Avatar` packs one made before 30 December tighter. Newer ones already are. If it's still too big, leave out an outfit or pick the 2048 sheet.
+**Over 10 MB?** Make the Quest version again: with more than 8 outfits it packs itself tighter now. A John with all 19 outfits and GoGo Loco came to 8.7 MB. `TBRB > Shrink the Quest Avatar` packs the pictures and meshes of an older one tighter, but not its playing animations. If it's still too big, leave out an outfit or pick the 2048 sheet.
+
+**Hair and guitar that swing:** VRChat takes ALL PhysBones off a Quest avatar with more than 8, or over 64 bones. His hair is on one, his guitar on another, and each hairstyle's biggest locks move. Add a tail or ears and his hair makes room by itself when you upload. `TBRB > Fix Quest PhysBones` does that now, and prints the count.
+
+**Things you added to him**, like GoGo Loco, go along when you make the Quest version again.
 
 **Fur:** the rooftop coat and the Walrus 1 costume get mesh fur, thousands of little tufts, about 15,000 triangles on the coat, and about half a MB each. **TBRB > Mesh Fur** does it to one that's already made, and saves a picture of each next to the PC one.
 
