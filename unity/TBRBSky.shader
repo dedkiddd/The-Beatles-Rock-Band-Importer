@@ -25,7 +25,7 @@ Shader "TBRB/Sky"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma shader_feature_local _ _BIRD _PUFF
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
@@ -42,10 +42,10 @@ Shader "TBRB/Sky"
                 p += v.way * f * v.life.y; o.uv.z *= saturate(min(f, 1 - f) * 12);
             #elif defined(_PUFF)
                 // way = half the box. A new place, size and colour each time round
-                float4 h = frac(sin(n * float4(12.9898, 39.346, 73.156, 27.61) + v.life.z * float4(78.233, 11.135, 52.235, 94.673)) * 43758.5453);
+                float4 h = TBRBRandom(n, v.life.z);
                 p += v.way * (h.xyz * 2 - 1) + _Wander * (sin(_Time.y * float3(0.43, 0.31, 0.37) + h.yzw * 6.28) + 0.35 * sin(_Time.y * float3(1.3, 1.7, 1.1) + h.zwx * 6.28)); v.life.x *= 0.7 + 0.6 * h.w; o.uv.z *= min(1, (1 - abs(2 * f - 1)) * 1.6); o.uv.x = h.x > 0.5 ? 1 - v.uv.x : v.uv.x; o.tint = lerp(1, _Tint2.rgb, h.w);
             #else
-                float a = frac(sin(n * 12.9898 + v.life.z * 78.233) * 43758.5453) * UNITY_TWO_PI, s, c; sincos(a, s, c); float3 q = p - _Middle.xyz;      // the next one is somewhere else
+                float a = TBRBRandom(n, v.life.z).x * UNITY_TWO_PI, s, c; sincos(a, s, c); float3 q = p - _Middle.xyz;      // the next one is somewhere else
                 p = _Middle.xyz + float3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); o.uv.z *= 1 - abs(2 * f - 1);
             #endif
                 float3 w = mul(unity_ObjectToWorld, float4(p, 1)).xyz;

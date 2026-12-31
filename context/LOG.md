@@ -2,6 +2,13 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2026-12-31, dedkiddd's Claude
+- **Worlds on Quest:** the crowd was marked PC only, so Quest never drew it. Fog and beams no longer use random numbers that differ between the chip's two passes, and can't make broken pixels. The color filters, film looks and Come Together's ink read the pixel straight from the chip instead of copying the screen. Kaleidoscopes and moving ripples need a copy, so Quest skips those. Quest gets the crowd's far pictures only, filmed every third frame.
+  Tested: every shader and material compiles for Android, for one eye and two. Not tested: a real Quest. The fog fix is a best guess.
+- **All five worlds:** video player with a button, Find Your Friends, saved in the owner's scenes. Cavern's stairs: the slope goes through the steps instead of floating over them, smooth walls instead of flyers and bulbs that catch you. Abbey Road: chairs and couches have no colliders, and green screens hide the floor in VR too.
+  Tested in Play mode: each world, every button, no errors. Not tested: VR, a second player, a real video.
+- **Shea's lights on the Beatle avatars:** `TBRBCharacter` gives each colour of a light probe its own direction. Shea lights them warm from one side and cool from the other, and that used to be squashed into one light. Avatars need a new upload for it. Compiles, not looked at in Shea yet.
+
 ## 2026-12-27, dedkiddd's Claude
 - **Come Together:** its stripes, spots and plain white as two more green screens, everybody turned to ink with them, and six of the song's screen effects as color filters. Read from the song's own file and compared with the owner's video.
 - **Green screens fixed:** Stripes 1 to 5, Indian 1 and 3 had the wrong colours (see GREEN-SCREENS, blend 5).

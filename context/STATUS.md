@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-27. Work happens on the branch `unity-avatars`.
+Last updated: 2026-12-31. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
@@ -34,6 +34,13 @@ Free to take. Put your name in the table above first.
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
 
+### In every world since 2026-12-31
+- **Video player** (the owner's ProTV Hangout) with a VIDEO button for everybody, one beside it and one on the world's panel. It starts off, and costs nothing while it's off (`TBRBVideo`).
+- **Find Your Friends** by the spawn.
+- **Quest:** the crowd, fog, lights and most color filters are made for it now. **Nobody has seen it on a real Quest yet.** The rules are in [GOTCHAS.md](GOTCHAS.md).
+- `TBRB > Worlds > Update This World` (`Editor/TBRBFit.cs`) put these into the finished scenes without a rebuild. After a rebuild, run it again.
+- All five are saved and were played in Unity with every button pressed. **They still have to be uploaded, Windows and Android.**
+
 ### Abbey Road, what's there
 - The studio with 11 layouts, the control room (mixer swaps, tape reels turn), the back room with every button, and the ashtray's smoke turning.
 - **Green screens:** all 39 and Come Together's own two (41), with loops that close and birds and sun like the game's videos.
@@ -64,9 +71,8 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 - Later: **switch the guitars' PhysBones off while a playing animation runs** (Play For Me), if that can be done. Otherwise the guitar starts going up and down and out of his hand. Asked for by the owner.
 - Ideas for later: a real solo for the Solo animation, emotes, a texture atlas (last).
 
-## Way later: Quest
-The owner's **live** worlds already have an old Android version each. Uploading only for Windows leaves that one up for Quest players.
-The owner's plan, not started. PC stays the priority.
+## Quest avatars
+The worlds are ready to upload for it. This is the plan for the **avatars**, being worked on. PC stays the priority.
 - Two shaders: one that matches the game, and one like VRChat's Toon Standard that's just bright.
 - The bright one is `VRChat/Mobile/Toon Standard`, set up like the owner's own Quest avatar material: main colour white, vertex colour off, normal map off, culling Back, shading Realistic Soft, shadow boost 1, shadow tint 1, min brightness 0.1, limit brightness on.
 - Everything for Quest goes on a texture atlas and uses shared textures.

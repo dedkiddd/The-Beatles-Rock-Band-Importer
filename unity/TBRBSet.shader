@@ -73,7 +73,7 @@ Shader "TBRB/Set"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 4.0
+            #pragma target 3.5
             #pragma shader_feature_local _LIT
             #pragma shader_feature_local _PIXEL
             #pragma shader_feature_local _MIXED
@@ -93,7 +93,7 @@ Shader "TBRB/Set"
 
             sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _ProjX2, _ProjY2, _ProjX3, _ProjY3, _P4, _C4, _D4, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
-            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D _SlideTex, _MoveTex;
+            float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D_float _SlideTex, _MoveTex;
             float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4]; float _ToneIx, _UdonTBRBToneOn; float4 _UdonTBRBToneAmb, _UdonTBRBTone[12];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
 
             // the studio's looks (TBRBRoom): another light from all around for what's in the room, and the finished picture recoloured. _ToneIx: 0 = never, 1 the room, 2 mics and stands, 3 the control room

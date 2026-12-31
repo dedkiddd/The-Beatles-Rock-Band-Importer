@@ -16,7 +16,7 @@ public class TBRBGreen : UdonSharpBehaviour
     public float[] lengths;
     public GameObject sky, film;             // what shows it, and the camera
     public Renderer[] walls;                 // the game fades these out for a green screen
-    public Renderer[] floors;                // these too, but you'd be standing on nothing in a headset, so there they stay
+    public Renderer[] floors;                // these too, in a headset as well: the owner wants nothing but the picture under you
     public Renderer[] box;                   // the control room. Gone only for those down in the studio, whose view it would block
     public float boxEdge = -11f, stairs = .5f;       // on the stairs between the two you see the room, or you'd be climbing thin air
     public int[] first, count;               // the favourites: where each one's versions are in "order"
@@ -26,9 +26,9 @@ public class TBRBGreen : UdonSharpBehaviour
     public Material skyLook, inkLook;        // Come Together: the film over the picture, and the ink everybody turns into
     public GameObject ink;
     public Vector4[] inkRows;                // six for each screen: ink, then film. The very first has w = -99 if it has none
-    bool _inked, _on, _far, _boxed = true, _vr, _climbs; int _last = -1; VRCPlayerApi _me;
+    bool _inked, _on, _far, _boxed = true, _climbs; int _last = -1; VRCPlayerApi _me;
 
-    void Start() { _me = Networking.LocalPlayer; _vr = _me != null && _me.IsUserInVR(); _last = -1; Show(); }
+    void Start() { _me = Networking.LocalPlayer; _last = -1; Show(); }
     public override void OnDeserialization() { Show(); }
 
     void Show()
@@ -38,7 +38,7 @@ public class TBRBGreen : UdonSharpBehaviour
         if (on && (_last != up || !_on)) { float at = (float)((Networking.GetServerTimeInSeconds() % lengths[up - 1] + lengths[up - 1]) % lengths[up - 1]) / lengths[up - 1]; clips[up - 1].Play("Loop", 0, at); }
         if (on != _on || _last < 0)
         {
-            sky.SetActive(on); film.SetActive(on); for (int i = 0; i < walls.Length; i++) walls[i].enabled = !on; for (int i = 0; i < floors.Length; i++) floors[i].enabled = !on || _vr;
+            sky.SetActive(on); film.SetActive(on); for (int i = 0; i < walls.Length; i++) walls[i].enabled = !on; for (int i = 0; i < floors.Length; i++) floors[i].enabled = !on;
         }
         if (on && (_last != up || !_on))
         {

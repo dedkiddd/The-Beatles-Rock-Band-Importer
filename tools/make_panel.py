@@ -246,4 +246,4 @@ if __name__ == '__main__':
     elif kind == 'room':
         cells = [button(n, w, on, SHARED) for n, w, on in ROOM] + [head('STUDIO TWO')] + [button(*x) for x in TONES[:6]]; save(cells + [board()] * (32 - len(cells)), to, game)
     else:
-        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()], to, game)
+        save([button(name, words, on, row) for name, words, row in BUTTONS for on in range(len(words))] + [head(SHARED), head(MINE), board()] + [button('VIDEO', ('on', 'off'), i, SHARED) for i in (0, 1)], to, game)

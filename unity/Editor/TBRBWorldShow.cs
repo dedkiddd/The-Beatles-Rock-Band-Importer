@@ -23,7 +23,7 @@ public static class TBRBWorldShow
     public static bool Programs()
     {
         bool ready = true;
-        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBFilter", "TBRBMirror", "TBRBPlaces", "TBRBDirector", "TBRBLights" })
+        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBFilter", "TBRBMirror", "TBRBPlaces", "TBRBDirector", "TBRBLights", "TBRBVideo" })
         {
             string cs = TBRBWorldBuilder.Home + "/" + n + ".cs", at = TBRBWorldBuilder.Home + "/" + n + ".asset"; if (AssetDatabase.LoadAssetAtPath<UdonSharpProgramAsset>(at)) continue;
             var a = ScriptableObject.CreateInstance<UdonSharpProgramAsset>(); a.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(cs); AssetDatabase.CreateAsset(a, at); ready = false;
@@ -103,7 +103,7 @@ public static class TBRBWorldShow
         }
         UdonSharpEditorUtility.CopyProxyToUdon(show); return made;
     }
-    static Material Picture(string file, string name)
+    public static Material Picture(string file, string name)
     {
         string pic = TBRBWorldBuilder.Home + "/" + file + ".png"; var ti = (TextureImporter)AssetImporter.GetAtPath(pic); ti.sRGBTexture = false; ti.mipmapEnabled = true; ti.anisoLevel = 8; ti.maxTextureSize = 2048; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.CompressedHQ; if (AssetDatabase.WriteImportSettingsIfDirty(pic)) ti.SaveAndReimport();
         var mat = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/" + name + ".mat", "TBRB/Set"); mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(pic)); mat.SetFloat("_Lit", 0); mat.DisableKeyword("_LIT"); mat.SetFloat("_Cull", 0); return mat;
@@ -153,7 +153,7 @@ public static class TBRBWorldShow
         UdonSharpEditorUtility.CopyProxyToUdon(room); return made;
     }
     // one cell of the picture. share = how much of its height, from the middle
-    static GameObject Quad(string dir, Transform home, string name, int cell, Vector3 at, float w, float h, float share, Material mat)
+    public static GameObject Quad(string dir, Transform home, string name, int cell, Vector3 at, float w, float h, float share, Material mat)
     {
         cell %= 32; float x = cell % 4 * .25f, y = 1 - (cell / 4 + 1) * .125f, e = .001f, cut = .125f * (1 - share) / 2; w /= 2; h /= 2;
         var g = TBRBWorldBuilder.Put(dir, home, name, new List<Vector3> { new Vector3(-w, -h, 0), new Vector3(w, -h, 0), new Vector3(-w, h, 0), new Vector3(w, h, 0) }, new List<Vector2> { new Vector2(x + e, y + cut + e), new Vector2(x + .25f - e, y + cut + e), new Vector2(x + e, y + .125f - cut - e), new Vector2(x + .25f - e, y + .125f - cut - e) },
@@ -178,6 +178,7 @@ public static class TBRBWorldShow
         if (b.man.venue == "rooftop") Ways(b);
         if (System.IO.File.Exists(System.IO.Path.GetFullPath(b.dir + "/green/green.json"))) TBRBGreenBuilder.Add(b.dir + "/green", b.root, new[] { new Pose(new Vector3(-21.9f, 5.05f, -7.27f), Quaternion.Euler(0, 180, 0)), new Pose(TBRBExtras.Box + new Vector3(-1.1f, 1.5f, -TBRBExtras.Half + .03f), Quaternion.Euler(0, 180, 0)) }, Picture, Quad);      // beside the panel for the room, and in the empty box
         if (b.man.venue == "abbeyroad01") TBRBExtras.Add(b, Picture, Quad);
+        TBRBFit.Crowd(b.root.gameObject); TBRBFit.Walk(b.man.venue, b.root);
         TBRBWorldBuilder.Log(made + " switches, " + b.looks.Length + " film looks" + (UdonSharpProgramAsset.AnyUdonSharpScriptHasError() ? "; PROBLEM: UdonSharp has a compile error" : ""));
     }
 }

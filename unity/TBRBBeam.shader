@@ -45,7 +45,7 @@ Shader "TBRB/Beam"
                 float f = saturate(dot(normalize(i.n), normalize(i.v)));
                 float a = pow(f, _Soft) * saturate(i.along / 0.1) * pow(saturate(1 - i.along), 1.5);
                 // as measured in the game: brightness falls evenly from the middle to the edge, and from a seventh of the way down to the end
-                if (_Measured > 0.5) a = (1 - sqrt(1 - f * f)) * smoothstep(0, 0.14, i.along) * saturate(1 - (i.along - 0.14) / 1.05);
+                if (_Measured > 0.5) a = (1 - sqrt(max(1 - f * f, 0))) * smoothstep(0, 0.14, i.along) * saturate(1 - (i.along - 0.14) / 1.05);
                 if (_Measured > 1.5) a = Smoky(i);
                 return float4(TBRBFilmGlow(min(_Tint.rgb * _Tint.a * i.c * a, 1)), 1);
             }

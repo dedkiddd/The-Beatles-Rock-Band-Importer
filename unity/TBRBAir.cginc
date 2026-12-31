@@ -7,7 +7,21 @@
 float4 _ColP0, _ColD0, _ColC0, _ColP1, _ColD1, _ColC1, _ColP2, _ColD2, _ColC2;
 float4 _GradeMul, _GradeAdd, _GradeMix; float _UdonTBRBPlain, _UdonTBRBClear;
 
-float TBRBErf(float x) { float a = x * x; return sign(x) * sqrt(1 - exp(-a * (1.2732 + 0.14 * a) / (1 + 0.14 * a))); }
+// Random numbers from whole-number sums. The usual frac(sin(x) * 43758) is worked out slightly differently in the two passes a Quest's chip makes over
+// every triangle (first to sort it into tiles, then to draw it), so the cards jumped about between them and flickered like a badly tuned TV
+#if !defined(SHADER_API_GLES)
+float4 TBRBRandom(float a, float b)
+{
+    uint4 v = uint4(asuint(a), asuint(b), asuint(a) ^ 0x9E3779B9u, asuint(b) ^ 0x7F4A7C15u); v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; v ^= v >> 16; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    return float4(v >> 8) / 16777216.0;
+}
+#endif
+#if defined(SHADER_API_MOBILE)
+float TBRBErf(float x) { x *= 1.3; return x / sqrt(1 + x * x); }        // near enough, and never the root of something just below zero, which leaves broken pixels
+#else
+float TBRBErf(float x) { float a = x * x; return sign(x) * sqrt(max(1 - exp(-a * (1.2732 + 0.14 * a) / (1 + 0.14 * a)), 0)); }
+#endif
 
 // the light one column puts between the eye and a point: a soft round column, thickest in the middle, added up along the way
 float3 TBRBColumn(float3 eye, float3 way, float far, float4 P, float4 D, float4 C)

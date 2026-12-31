@@ -9,6 +9,42 @@ Shader "TBRB/Filter"
         _More ("Steps, below, grain, dark edges", Vector) = (0,0,0,0) _Edge ("Edge colour", Vector) = (0,0,0,0) _Kal ("Kaleidoscope: slices, size, turn, offset", Vector) = (0,.5,0,0)
         _Bend ("Ripple: how far, across, down. Colours apart", Vector) = (0,1,1,0) [NoScaleOffset] _BendTex ("Ripple", 2D) = "bump" {}
     }
+    // Quest and phones: copying the screen is slow there and doesn't work for two eyes at once. The chip can hand over the colour that's already in a
+    // pixel instead, which is all a colour change needs. What moves the picture about (the kaleidoscopes, ripples, colours coming apart) can't be done like that
+    SubShader
+    {
+        Tags { "RenderType"="Overlay" "Queue"="Overlay+950" "IgnoreProjector"="True" "DisableBatching"="True" "ForceNoShadowCasting"="True" }
+        Pass
+        {
+            ZTest Always ZWrite Off Cull Off
+            CGPROGRAM
+            #pragma only_renderers gles3 metal
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #include "UnityCG.cginc"
+            float4 _R, _G, _B, _More, _Edge;
+            float _VRChatMirrorMode; struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct v2f { float4 pos : SV_POSITION; float2 scr : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            v2f vert(appdata v)
+            {
+                v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); bool skip = _VRChatMirrorMode > 0.5 || unity_OrthoParams.w > 0.5;
+                o.pos = skip ? float4(2, 2, 2, 1) : float4(v.vertex.xy * 2, UNITY_NEAR_CLIP_VALUE, 1); o.scr = v.vertex.xy * 2; return o;
+            }
+            void frag(v2f i, inout half4 screen : SV_Target)
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i); float3 c = LinearToGammaSpace(saturate(screen.rgb)); float2 mid = 0;
+            #if defined(USING_STEREO_MATRICES)
+                float4x4 eye = UNITY_MATRIX_P; mid = -float2(eye._m02, eye._m12);
+            #endif
+                float2 cell = floor(i.pos.xy / 1.5); c += (frac(sin(dot(cell + floor(frac(_Time.y) * 24) * float2(37.3, 17.1), float2(12.9898, 78.233)) * .1) * 43758.5453) - .5) * _More.z * .12;
+                if (_More.x > 1 && dot(c, float3(.299, .587, .114)) < _More.y) c = floor(c * _More.x + .5) / _More.x;
+                float4 q = float4(c, 1); c = saturate(float3(dot(q, _R), dot(q, _G), dot(q, _B))); c = lerp(c, _Edge.rgb, saturate(dot(i.scr - mid, i.scr - mid) * .5 * _More.w));
+                screen = half4(GammaToLinearSpace(saturate(c)), 1);
+            }
+            ENDCG
+        }
+    }
     SubShader
     {
         Tags { "RenderType"="Overlay" "Queue"="Overlay+950" "IgnoreProjector"="True" "DisableBatching"="True" "ForceNoShadowCasting"="True" }
@@ -20,6 +56,7 @@ Shader "TBRB/Filter"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.5
+            #pragma exclude_renderers gles gles3 glcore vulkan metal
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             UNITY_DECLARE_SCREENSPACE_TEXTURE(_TBRBFiltered); float4 _R, _G, _B, _More, _Edge, _Kal, _Bend; sampler2D _BendTex; float _VRChatMirrorMode;

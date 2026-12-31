@@ -4,6 +4,36 @@
 Shader "TBRB/Look"
 {
     Properties { _R ("Red", Vector) = (1,0,0,0) _G ("Green", Vector) = (0,1,0,0) _B ("Blue", Vector) = (0,0,1,0) }
+    // Quest and phones: copying the screen is slow there and doesn't work for two eyes at once. The chip can hand over the colour that's already in a
+    // pixel instead, which is all a colour change needs.
+    SubShader
+    {
+        Tags { "RenderType"="Overlay" "Queue"="Overlay+900" "IgnoreProjector"="True" "DisableBatching"="True" "ForceNoShadowCasting"="True" }
+        Pass
+        {
+            ZTest Always ZWrite Off Cull Off
+            CGPROGRAM
+            #pragma only_renderers gles3 metal
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #include "UnityCG.cginc"
+            float4 _R, _G, _B;
+            float _VRChatMirrorMode; struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct v2f { float4 pos : SV_POSITION; float2 scr : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            v2f vert(appdata v)
+            {
+                v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); bool skip = _VRChatMirrorMode > 0.5 || unity_OrthoParams.w > 0.5;
+                o.pos = skip ? float4(2, 2, 2, 1) : float4(v.vertex.xy * 2, UNITY_NEAR_CLIP_VALUE, 1); o.scr = v.vertex.xy * 2; return o;
+            }
+            void frag(v2f i, inout half4 screen : SV_Target)
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i); float4 c = float4(LinearToGammaSpace(saturate(screen.rgb)), 1);
+                screen = half4(GammaToLinearSpace(saturate(float3(dot(c, _R), dot(c, _G), dot(c, _B)))), 1);
+            }
+            ENDCG
+        }
+    }
     SubShader
     {
         Tags { "RenderType"="Overlay" "Queue"="Overlay+900" "IgnoreProjector"="True" "DisableBatching"="True" "ForceNoShadowCasting"="True" }
@@ -14,7 +44,8 @@ Shader "TBRB/Look"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 3.5
+            #pragma exclude_renderers gles gles3 glcore vulkan metal
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             UNITY_DECLARE_SCREENSPACE_TEXTURE(_TBRBPicture); float4 _R, _G, _B; float _VRChatMirrorMode;

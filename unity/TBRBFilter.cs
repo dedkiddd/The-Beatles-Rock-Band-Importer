@@ -50,10 +50,19 @@ public class TBRBFilter : UdonSharpBehaviour
         for (int i = 0; i < on.Length; i++) { on[i].SetActive(now > 0); off[i].SetActive(now == 0); }
     }
     void Put(int n) { now = n; Show(); }
-    void Favourite(int i) { Put(now == favourites[i] ? 0 : favourites[i]); }        // the same one again takes it off
+    // a Quest can change colours but can't move the picture about, so there the kaleidoscopes and those that only ripple are passed over
+    bool Can(int n)
+    {
+#if UNITY_ANDROID || UNITY_IOS
+        return n == 0 || kaleido[n - 1].x < .5f && how[n - 1] == 0;
+#else
+        return true;
+#endif
+    }
+    void Favourite(int i) { if (Can(favourites[i])) Put(now == favourites[i] ? 0 : favourites[i]); }        // the same one again takes it off
 
-    public void Next() { Put(now >= count ? 0 : now + 1); }
-    public void Previous() { Put(now <= 0 ? count : now - 1); }
+    public void Next() { int n = now; do n = n >= count ? 0 : n + 1; while (!Can(n)); Put(n); }
+    public void Previous() { int n = now; do n = n <= 0 ? count : n - 1; while (!Can(n)); Put(n); }
     public void Off() { Put(0); }
     public void Pick0() { Favourite(0); }
     public void Pick1() { Favourite(1); }

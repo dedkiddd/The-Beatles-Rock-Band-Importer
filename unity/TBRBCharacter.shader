@@ -162,6 +162,8 @@ Shader "TBRB/Character"
     float  Brightest (float3 c) { return max(c.r, max(c.g, c.b)); }
     float3 Limit (float3 c)    { return c * min(1.0, _MaxLight / max(Brightest(c), 0.0001)); }
 
+    float3 ProbeDir (float3 d) { return dot(d, d) > 0.0000001 ? normalize(d) : float3(0, 1, 0); }
+
     float3 HeadPos ()
     {
         #if defined(USING_STEREO_MATRICES)
@@ -252,17 +254,23 @@ Shader "TBRB/Character"
                 float3 sun = Limit(ToGame(_LightColor0.rgb * atten));
                 float3 sunDir = dot(_WorldSpaceLightPos0.xyz, _WorldSpaceLightPos0.xyz) > 0.0001
                     ? normalize(_WorldSpaceLightPos0.xyz) : float3(0, 1, 0);
-                float3 probe = unity_SHAr.xyz + unity_SHAg.xyz + unity_SHAb.xyz;
-                float3 probeDir = dot(probe, probe) > 0.000001 ? normalize(probe) : float3(0, 1, 0);
-                float3 hi = Limit(ToGame(ShadeSH9(float4(probeDir, 1))));
-                float3 lo = min(hi, Limit(ToGame(ShadeSH9(float4(-probeDir, 1)))));
+                // Each colour of the probes has a direction of its own: warm light from one side and cool light from the other is common (Shea Stadium)
+                float3 pr = ProbeDir(unity_SHAr.xyz), pg = ProbeDir(unity_SHAg.xyz), pb = ProbeDir(unity_SHAb.xyz);
+                float3 hi = Limit(ToGame(float3(ShadeSH9(float4(pr, 1)).r, ShadeSH9(float4(pg, 1)).g, ShadeSH9(float4(pb, 1)).b)));
+                float3 lo = min(hi, Limit(ToGame(float3(ShadeSH9(float4(-pr, 1)).r, ShadeSH9(float4(-pg, 1)).g, ShadeSH9(float4(-pb, 1)).b))));
                 float world = 1.0 - _Stage;
                 float bright = saturate(max(Brightest(sun), Brightest(hi)));
 
                 if (world > 0.001)
                 {
                     TBRBLight(s, V, sunDir, sun * world, dif, spe, rim);
-                    TBRBLight(s, V, probeDir, (hi - lo) * world, dif, spe, rim);
+                    float3 p = (hi - lo) * world;
+                    TBRBLight(s, V, pr, float3(p.r, 0, 0), dif, spe, rim);
+                    TBRBLight(s, V, pg, float3(0, p.g, 0), dif, spe, rim);
+                    TBRBLight(s, V, pb, float3(0, 0, p.b), dif, spe, rim);
+                    // and what those three leave out: a second light of the same colour from somewhere else
+                    float3 all = Limit(ToGame(ShadeSH9(float4(s.nDiffuse, 1)))) * world;
+                    dif = max(dif + all - lo * world - p * saturate(float3(dot(s.nDiffuse, pr), dot(s.nDiffuse, pg), dot(s.nDiffuse, pb))), 0);
                     for (int k = 0; k < 4; k++)
                     {
                         float3 to = float3(unity_4LightPosX0[k], unity_4LightPosY0[k], unity_4LightPosZ0[k]) - i.wpos;

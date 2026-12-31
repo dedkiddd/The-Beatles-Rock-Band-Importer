@@ -31,12 +31,10 @@ Shader "TBRB/People"
             Tags { "LightMode"="ForwardBase" }
             Cull Off AlphaToMask [_A2C]
             CGPROGRAM
-// Upgrade NOTE: excluded shader from OpenGL ES 2.0 because it uses non-square matrices
-#pragma exclude_renderers gles
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 4.5
-            #pragma only_renderers d3d11
+            #pragma target 3.5
+            #pragma exclude_renderers gles
             #pragma shader_feature_local _ _FILM _CARD _CREW
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
@@ -46,7 +44,7 @@ Shader "TBRB/People"
             #define TILE float2(1.6, 2.4)
             #define FEET 0.06
 
-            sampler2D _MainTex, _Film; Texture2D<float4> _Moves, _Seats;
+            sampler2D _MainTex, _Film; Texture2D_float _Moves, _Seats;             // _float: a phone chip would round their numbers
             float4 _Ambient, _AmbientDark, _P0, _C0, _K0, _P1, _C1, _K1, _C2; float _Near, _Mood, _Girls, _NearFall;
             float _UdonTBRBDark, _UdonTBRBMood, _UdonTBRBFlat;             // the world's switches: 0 = as the material says
 
@@ -62,12 +60,20 @@ Shader "TBRB/People"
             {
                 float2 m = _Seats.Load(int3(move, 3, 0)).xy; float t = fmod(_Time.y * 30 + phase * m.y, m.y); int a = (int)t, b = a + 1; if (b >= (int)m.y) b = 0;
                 p = 0; n = 0;
+            #if defined(SHADER_API_MOBILE)
+                [unroll] for (int i = 0; i < 3; i++)                       // Quest: the nearest frame, half the reading
+                {
+                    if (v.weights[i] < 0.004) continue; float3x4 M = Bone((int)(v.uv.w + 0.5) + 3 * (int)(v.bones[i] * 255 + 0.5), m.x + a);
+                    p += v.weights[i] * mul(M, float4(v.vertex, 1)); n += v.weights[i] * mul((float3x3)M, v.normal);
+                }
+            #else
                 [unroll] for (int i = 0; i < 3; i++)
                 {
                     int x = (int)(v.uv.w + 0.5) + 3 * (int)(v.bones[i] * 255 + 0.5);
                     float3x4 M = Bone(x, m.x + a) * (1 - frac(t)) + Bone(x, m.x + b) * frac(t);
                     p += v.weights[i] * mul(M, float4(v.vertex, 1)); n += v.weights[i] * mul((float3x3)M, v.normal);
                 }
+            #endif
             }
             // which of the 3 moves a girl does in each mood, and a mood change that she slides through
             void Girl(appdata v, float girl, out float3 p, out float3 n)

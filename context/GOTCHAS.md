@@ -42,6 +42,18 @@ Things that cost time once already.
 - A tiny camera that films a flat scene has to look down on it (`LookRotation(down, forward)`). The game's film scenes lie flat.
 - A bought or old Udon prefab can have buttons whose program no longer exists. They look fine and do nothing (`3.0 Mirror`). `TBRBMirror` drives the mirrors instead.
 
+**Quest**
+- VRChat on Android draws with OpenGL ES 3 only, both eyes at once. `#pragma only_renderers d3d11` means nothing at all is drawn there, without any warning.
+- No `GrabPass`. Take the pixel that's already there: `void frag(v2f i, inout half4 screen : SV_Target)` in a first SubShader with `only_renderers gles3 metal`. It can't read the pixel next door.
+- `sampler2D` holds only rough numbers there. Use `sampler2D_float` or `Texture2D_float` for textures that hold positions.
+- Random numbers from `frac(sin(x) * 43758)` come out different in the chip's two passes, so things flicker or stand in the wrong place. `TBRBRandom` counts in whole numbers instead.
+- `sqrt` of a hair below 0 is a broken pixel there. Use `max(x, 0)`.
+- To check a shader for it without switching the project: `ShaderUtil.GetShaderData(...).CompileVariant(..., ShaderCompilerPlatform.GLES3x, BuildTarget.Android)`. A SubShader that isn't for PC is missing there, so compile a copy without the `only_renderers` line.
+- **Never build an Android asset bundle to test something.** It switches the owner's whole project to Android, and his Unity freezes at that.
+
+**Unity in the background**
+- A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
+
 **Rebuilding**
 - The owner sets things by hand. The builder keeps what's changed on a set's **materials** (it compares with `_made~`, a copy from the last build). Anything else, like moved objects or removed colliders, still has to go in the builder.
 - The control room's window and mixer have no colliders on purpose. The owner asked.
