@@ -30,7 +30,7 @@ Free to take. Put your name in the table above first.
 | Cavern Club | done |
 | Abbey Road, Studio Two | nearly done. See below |
 | Budokan and the rest | not started |
-| ABC Cinema, Manchester (not in the game, built from footage) | first build works in Unity (`Assets/TBRB Worlds/abc/abc_test.unity`). The newest version (dark hall, new curtains, boxed footlights, painted walls) is exported but not built there yet, and nothing was tried in Play mode. See `docs/unity-worlds.md` |
+| ABC Cinema, Manchester (not in the game, built from footage) | built and tested in Play mode: `Assets/TBRB Worlds/abc/abc_test.unity`. Needs its own world ID. Not tried in VRChat or VR. See `docs/unity-worlds.md` |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
 
