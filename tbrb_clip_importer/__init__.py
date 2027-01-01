@@ -5710,11 +5710,12 @@ def see_through_alpha(had=()):
 
 
 def with_see_through(cls):
-    """an import that leaves its pictures right for Solid view"""
+    """an import that reads its materials and leaves its pictures right for Solid view"""
     run = cls.execute
 
     def execute(self, context):
         had = set(bpy.data.images)
+        milo_tool('texture_importer')       # reads Paul's stripped Rickenbacker right (plain_mat): first, or his bass is already in without its picture
         out = run(self, context)
         if 'FINISHED' in out:
             try:
@@ -6766,13 +6767,21 @@ def _anim_local(base, rk, pk, sk, f):
             return None
         if f <= keys[0][1]:
             return keys[0][0]
-        for (a, fa), (b, fb) in zip(keys, keys[1:]):
-            if fa <= f <= fb:
-                return mix(a, b, 0.0 if fb <= fa else (f - fa) / (fb - fa))
-        return keys[-1][0]
+        if f > keys[-1][1]:
+            return keys[-1][0]
+        lo, hi = 1, len(keys) - 1       # the first key at or after f (Come Together's props have thousands: one by one took 20 minutes)
+        while lo < hi:
+            k = (lo + hi) // 2
+            if keys[k][1] < f:
+                lo = k + 1
+            else:
+                hi = k
+        (a, fa), (b, fb) = keys[lo - 1], keys[lo]
+        return mix(a, b, 0.0 if fb <= fa else (f - fa) / (fb - fa))
     loc, rot, sca = base.decompose()
-    qk = [(Quaternion((v[3], v[0], v[1], v[2])), fr) for v, fr in rk]
-    q = at(qk, f, lambda a, b, u: a.slerp(b, u))
+    quat = lambda v: v if isinstance(v, Quaternion) else Quaternion((v[3], v[0], v[1], v[2]))
+    q = at(rk, f, lambda a, b, u: quat(a).slerp(quat(b), u))
+    q = quat(q) if q is not None else None
     if q is not None:
         rot = q
     lin = lambda a, b, u: Vector(a[:3]).lerp(Vector(b[:3]), u)
@@ -7122,12 +7131,28 @@ def play_set_propanims(sets, director, set_keys, start_frame, log, max_end=None,
             pk = [(v, fr) for fr, v in chans.get('position', [])]
             sk = [(v, fr) for fr, v in chans.get('scale', [])]
             o.rotation_mode = 'QUATERNION'
-            for fr in frames:
-                o.matrix_basis = P @ _anim_local(L, rk, pk, sk, fr)     # (milo space: a composited scene's
-                #                                                        objects sit under its view empty)
-                F = int(round(start_frame + fr))
-                for path in ('location', 'rotation_quaternion', 'scale'):
-                    o.keyframe_insert(path, frame=F, group='PropAnim')
+            # (milo space: a composited scene's objects sit under its view empty)
+            paths = (('location', 3), ('rotation_quaternion', 4), ('scale', 3))
+            if len(frames) < 200:
+                for fr in frames:
+                    o.matrix_basis = P @ _anim_local(L, rk, pk, sk, fr)
+                    for path, _ in paths:
+                        o.keyframe_insert(path, frame=int(round(start_frame + fr)), group='PropAnim')
+            else:       # key by key gets slower with every key: thousands go in at once
+                rows = {}
+                for fr in frames:
+                    o.matrix_basis = P @ _anim_local(L, rk, pk, sk, fr)
+                    rows[int(round(start_frame + fr))] = (*o.location, *o.rotation_quaternion, *o.scale)
+                for path, _ in paths:       # (makes the action, its slot and the group)
+                    o.keyframe_insert(path, frame=min(rows), group='PropAnim')
+                act = o.animation_data.action; at = sorted(rows); col = 0
+                for path, n in paths:
+                    for i in range(n):
+                        fc = next(c for c in _act_fcurves(act) if c.data_path == path and c.array_index == i); kp = fc.keyframe_points
+                        kp.add(len(at) - len(kp)); kp.foreach_set('co', [x for F in at for x in (F, rows[F][col])]); col += 1
+                        for k in kp:
+                            k.interpolation = 'BEZIER'; k.handle_left_type = k.handle_right_type = 'AUTO_CLAMPED'
+                        fc.update()
             stats['xfm'] += 1
         if look_ev:
             for o in objs:
