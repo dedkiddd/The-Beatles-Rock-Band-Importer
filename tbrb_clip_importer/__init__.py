@@ -2129,7 +2129,7 @@ def plan_song(mid_path, member, opts, log):
             used = sorted({sg[2].name for sg in add_track.segs})
             log("  groove (body_add): %d takes in a row from %s, on the song's beat (x%.2f): %s"
                 % (len(add_track.segs), os.path.basename(ab.path),
-                   add_track.segs[0][4] if add_track.segs else 1.0, ", ".join(used)))
+                   add_track.segs[0][2].clip.secs / max(add_track.segs[0][2].secs, .01) if add_track.segs else 1.0, ", ".join(used)))
     stick_tracks = {}
     if opts.get('hands', True) and member == 'ringo':
         rot = {}
