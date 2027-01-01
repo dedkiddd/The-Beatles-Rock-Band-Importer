@@ -30,6 +30,7 @@ Free to take. Put your name in the table above first.
 | Cavern Club | done |
 | Abbey Road, Studio Two | nearly done. See below |
 | Budokan and the rest | not started |
+| ABC Cinema, Manchester (not in the game, built from footage) | references collected, waiting for the owner's answers |
 
 "Done" means checked in Unity's Play mode. **None has been tried by Claude in VR or with a second player.**
 
