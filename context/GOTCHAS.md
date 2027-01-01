@@ -96,3 +96,9 @@ Things that cost time once already.
 - The control room's window and mixer have no colliders on purpose. The owner asked.
 - Sullivan and Shea were tuned before some lighting rules were found. Rebuilding them changes how they look. Ask first.
 - Builders replace only `<venue> set`. The VRCWorld (world ID), spawn and anything added outside it stay. Don't put your own things inside it.
+
+**Green Day: Rock Band**
+- Line sound up with the sung notes as well as the drums. Drums alone fit just as well a whole bar off (Holiday: 0.27 s against the right -1.37 s).
+- `mikedirnt_skeleton` has his hips at 0. Don't use it to place his meshes, they're right as imported.
+- Every member's face shapes have the same names, so importing the next one replaces them. Rename the finished ones first.
+- Filmed cameras `cam_a`, `cam_b`, `cam_c` follow Billie Joe, Mike and Tre, in the band's own space and counted from the song's start. American Idiot also has `cam_a_ramp_bj` and so on: other clips, don't mix them up.

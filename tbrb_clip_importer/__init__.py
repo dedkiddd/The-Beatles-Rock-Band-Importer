@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 7, 0),
+    "version": (2, 8, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -160,6 +160,15 @@ def read_group(d, o):
     frames = struct.unpack('>%df' % nfr, d[o:o + 4 * nfr]); o += 4 * nfr
     npos = counts[1] - counts[0]; nscl = counts[2] - counts[1]; nq = counts[3] - counts[2]
     nr = counts[6] - counts[3]
+    if comp == 1:                               # Green Day's short drum clips: positions in inches (4 floats each), the rest as usual
+        ss = (npos * 16 + nscl * 16 + nq * 8 + nr * 2 + 15) & ~15
+        samples = []
+        for s in range(nsamp):
+            q = o + s * ss
+            pos = tuple(v / POS_SCALE for i in range(npos) for v in struct.unpack('>3f', d[q + 16 * i:q + 16 * i + 12])); q += 16 * (npos + nscl)
+            qu = struct.unpack('>%dh' % (4 * nq), d[q:q + 8 * nq]); q += 8 * nq
+            samples.append((pos, qu, struct.unpack('>%dh' % nr, d[q:q + 2 * nr])))
+        return dict(names=names, counts=counts, nsamp=nsamp, frames=frames, samples=samples), o + nsamp * ss
     ss = (npos * 6 + nscl * 6 + nq * 8 + nr * 2 + 15) & ~15
     samples = []
     for s in range(nsamp):
@@ -14234,6 +14243,7 @@ def draw_setup(L):
     if toolset_state() == 'on':
         L.label(text="Milo Toolset is on: ready to import", icon='CHECKMARK')
         L.operator(IMPORT_OT_tbrb_band.bl_idname, text="Import a song's band (.mid)", icon='IMPORT')
+        L.operator("import_anim.gdrb_song", text="Green Day song (.mid)", icon='IMPORT')
         return
     L.label(text="One thing missing: Milo Toolset", icon='ERROR')
     L.operator(TBRB_OT_get_toolset.bl_idname, icon='IMPORT')
@@ -14265,9 +14275,12 @@ def menu_func(self, context):
     self.layout.operator(IMPORT_OT_tbrb_song.bl_idname, text="TBRB Song Performance (.mid)")
     self.layout.operator(IMPORT_OT_tbrb_band.bl_idname, text="TBRB Band for a Song (.mid)")
     self.layout.operator(IMPORT_OT_tbrb_camera_shots.bl_idname, text="TBRB Camera Shots for a built song (.mid)")
+    self.layout.operator("import_anim.gdrb_song", text="Green Day: Rock Band Song (.mid)")
 
 
 def register():
+    from . import greenday
+    bpy.utils.register_class(greenday.IMPORT_OT_gdrb_song)
     for c in _SETUP_CLASSES:
         bpy.utils.register_class(c)
     bpy.utils.register_class(IMPORT_OT_tbrb_clips)
@@ -14294,6 +14307,8 @@ _SETUP_CLASSES = (TBRB_OT_get_toolset, TBRB_OT_toolset_zip, VIEW3D_PT_tbrb_start
 
 
 def unregister():
+    from . import greenday
+    bpy.utils.unregister_class(greenday.IMPORT_OT_gdrb_song)
     for c in reversed(_SETUP_CLASSES):
         bpy.utils.unregister_class(c)
     bpy.types.TOPBAR_MT_file_import.remove(menu_func)

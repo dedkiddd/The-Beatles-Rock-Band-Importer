@@ -46,6 +46,9 @@ To port *The Beatles: Rock Band* as close to the original as possible. The impor
 
 ![Copies trailing behind the band](images/frame_copies.jpg)
 
+**Green Day: Rock Band**
+- Billie Joe, Mike and Tre playing a whole song, with their filmed performance, faces, drums, the song's camera cuts and its sound: [Green Day songs](docs/green-day.md)
+
 **Garry's Mod export**
 - Playermodels with outfits as bodygroups, face flexes, ragdolls and hair physics
 - Song animations as ActMod emotes, with animated instruments

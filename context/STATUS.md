@@ -20,6 +20,10 @@ Free to take. Put your name in the table above first.
 
 `unity-avatars` stays its own branch and isn't merged into `main`. Start your own branch from it.
 
+## Green Day in Blender
+
+The importer builds whole songs (`greenday.py`). Next: the band's spot on the Dookie and 21st Century stages (`STAGE`), and the stages themselves. The worlds for VRChat are on the branches `fox-theater` and `american-idiot`.
+
 ## VRChat worlds
 
 | World | State |
