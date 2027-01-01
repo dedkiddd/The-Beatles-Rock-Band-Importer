@@ -179,10 +179,13 @@ ROLL = [(.03, .24), (.13, .2), (.17, .1), (.14, 0), (.03, -.06)]
 UNDER = [(.03, -.06), (-.14, -.2), (-.5, -.34), (-.9, -.42)]
 
 
-def parapet(s, path, out, room):
+def parapet(s, path, out, room, open_=None):
     """what goes round the circle and the boxes: a padded burgundy rim, a band of gold relief, a roll, and plaster curving away underneath"""
+    s.sweep('wall_cream', path, UNDER, out, room, 1.6, 1, flip=True)
+    if open_ is not None:                                              # a way through, next to the wall: only the underside goes on there
+        path, out = path[open_], out[open_]
     s.sweep('wall_cream', path, FACE_IN, out, room, 1.6, .7, flip=True); s.sweep('burgundy', path, RIM, out, room, 1.2, 1.2, flip=True); s.sweep('gold_relief', path, GOLD, out, room, 1.08, 1.5, flip=True, uv='strip')
-    s.sweep('burgundy', path, ROLL, out, room, 1.2, 1.2, flip=True); s.sweep('wall_cream', path, UNDER, out, room, 1.6, 1, flip=True)
+    s.sweep('burgundy', path, ROLL, out, room, 1.2, 1.2, flip=True)
 
 
 def hall(s, T):
@@ -286,7 +289,14 @@ def circle(s, T):
         for xi, yf, yb, z in BOXES:
             o = outline(xi, yf, yb); P = np.c_[o[:, 0] * q, o[:, 1], 0 * o[:, 0] + z]; N = outward(P, 1)
             N = np.where(((P[:, :2] - [q * HALF, yb]) * N[:, :2]).sum(1)[:, None] < 0, -N, N); N[0] = N[1] = (0, 1, 0); N[-1] = N[-2] = (-q, 0, 0)
-            (parapet if q < 0 else _mirror)(s, P, N, R); fl = [tuple(p) for p in P] + [(q * HALF, yb, z)]; s.flat('carpet', fl, R, tile=1.3); s.flat('wall_cream', [(a + n[0] * -.88, b + n[1] * -.88, c - .42) for (a, b, c), n in zip(P[1:], N[1:])] + [(q * HALF, yb, z - .42), (q * HALF, yf - .88, z - .42)], R, True, 1.6)
+            way = HALF - .98; E, EN = P, N; keep = None
+            if z == CIRCLE:                                            # the last one is open to the circle
+                E = np.concatenate([P[:-2], [[q * xi, -23.0, z]]]); EN = N[:-1]
+            if z > BOXES[0][3]:                                        # each but the first: a gap to the box below, a step, and a post where the rim ends
+                E = np.concatenate([E[:1], [[q * way, yf, z]], E[np.abs(E[:, 0]) < way - .05]]); EN = np.concatenate([N[:1], N[:1], EN[len(EN) - len(E) + 2:]]); keep = slice(1, None) if q < 0 else slice(None, -1)
+                xs = sorted((q * (way - .06), q * (way + .05))); s.box('burgundy', (xs[0], yf - .4, z - .06), (xs[1], yf + .19, z + 1.03), 'lrfbt', room=R, tile=1.2)
+                xs = sorted((q * (way + .05), q * HALF)); s.box('carpet', (xs[0], yf - .05, z - .5), (xs[1], yf + .02, z + .002), 'ft', room=R, tile=1.3); s.box('carpet', (xs[0], yf + .02, z - .5), (xs[1], yf + .32, z - .25), 'ft' + ('l' if q > 0 else 'r'), room=R, tile=1.3)
+            (parapet if q < 0 else _mirror)(s, E, EN, R, keep); fl = [tuple(p) for p in P] + [(q * HALF, yb, z)]; s.flat('carpet', fl, R, tile=1.3); s.flat('wall_cream', [(a + n[0] * -.88, b + n[1] * -.88, c - .42) for (a, b, c), n in zip(P[1:], N[1:])] + [(q * HALF, yb, z - .42), (q * HALF, yf - .88, z - .42)], R, True, 1.6)
             if z < CIRCLE:                                             # the step up to the next one
                 up = BOXES[[b[3] for b in BOXES].index(z) + 1]; s.quad('carpet', (q * HALF, up[1] + .0, z), (q * up[0], up[1], z), (q * up[0], up[1], up[3]), (q * HALF, up[1], up[3]), room=R, flip=q > 0) if False else None
     # steps with the seats on them
@@ -313,8 +323,8 @@ def circle(s, T):
         s.tube('brass', np.stack([p + [0, 0, .98], p + [0, 0, 1.12]]), .014, 5, R)
 
 
-def _mirror(s, P, N, room):
-    parapet(s, P[::-1], N[::-1], room)
+def _mirror(s, P, N, room, open_=None):
+    parapet(s, P[::-1], N[::-1], room, open_)
 
 
 def down(s, at, r=.11):
@@ -334,8 +344,8 @@ def seat_plan():
     for b, (xi, yf, yb, z) in enumerate(BOXES):
         for k in range(3 if b == 3 else 2):
             y = yf - 1.15 - k * .95
-            for j in range(6):
-                x = HALF - .45 - j * P
+            for j in range(6):                                         # a way along the wall stays free
+                x = HALF - 1.24 - j * P
                 if x > xi + (1.05 if k == 0 else .62):
                     out += [(q * x, y, z, 2) for q in SIDES]
     return out
@@ -497,15 +507,20 @@ def gear(s, K):
             d = (.012 + .03 * (1 - z / h)) * (1 + np.sin(t * L / .23 * 6.283 + a[0])); rw.append(np.c_[np.outer(1 - t, a) + np.outer(t, b) + N[None] * d[:, None], 0 * t + z])
         s.grid('riser_cloth', np.stack(rw), np.stack([np.stack([.03 + .66 * ((t * L / 1.1) % 1.0001), 0 * t + .07 + .9 * v], 1) for v in (0, .47, 1)]), 'Gear', dense=3)
     drum = [m['name'] for m in K['parts']['drum_sullivan']['meshes'] if 'lod00' in m['name'] or 'basshead' in m['name']]; put('drum_sullivan', drum, place((DRUMS[0], DRUMS[1], h), DRUMS[2]))
+    own = lambda k, M: [s.part(m['props']['milo_material'][:-4], m, M) for m in K['parts']['own ' + k]['meshes']]
     amp = lambda at, turn, z=0, k='ac_30_black': put(k, [k], place((at[0], at[1], z + 10.9 * INCH), turn))
-    def on_stand(at, turn, k='ac_30_black', lift=0):
-        put(k, [k, k + '_stand'], place((at[0], at[1], lift), turn)) if STAND is None else (put(k, [k], place((at[0], at[1], STAND), turn)), put(k, [k + '_stand'], place((at[0], at[1], .4 * INCH), turn)))
+    def on_stand(at, turn, k='ac_30_black'):                           # the stand is made as low as the film's, and the amp stands on it
+        put(k, [k], place((at[0], at[1], STAND + 10.9 * INCH), turn)); put(k, [k + '_stand'], place((at[0], at[1], 0), turn) @ np.diag([1, 1, STAND / (21.6 * INCH), 1]))
     for at, turn, kind in AMPS:
         if kind == 'stand':
             on_stand(at, turn)
         elif kind == 'column':
-            m = dict(get('space02', 'vox_ac_100_body_01')); low = m['co'][m['tri']][:, :, 2].max(1) < HEAD; m.update(tri=m['tri'][low], uv=m['uv'][low], n=m['n'][low]); c = m['co'][m['tri']].reshape(-1, 3); d = c.max(0) - c.min(0)      # the cabinet without its head, as tall and narrow as Paul's
-            S = np.diag([.5 / d[0], .28 / d[1], 1.24 / d[2], 1]); S[2, 3] = -c[:, 2].min() * S[2, 2]; s.part('vox_ac_100', m, place((at[0], at[1], 0), turn, 1) @ S)
+            own('cab', place((at[0], at[1], 0), turn))
+        elif kind == 'small':
+            for m in K['parts']['own small']['meshes']:
+                M = place((at[0], at[1], 0), turn); s.part(m['props']['milo_material'][:-4], m, M @ np.diag([1, 1, LOW / (20.95 * INCH), 1]) if 'stand' in m['name'] else place((at[0], at[1], LOW - 20.95 * INCH), turn))
+        elif kind == 'head':
+            own(kind, place((at[0], at[1], 0), turn))
         elif kind == 'stool':
             stool(s, at, turn); amp(at, turn, .5)
         elif kind == 'top':
@@ -513,7 +528,7 @@ def gear(s, K):
         else:
             amp(at, turn)
     for (x, y), turn, low in MICS:
-        put('sullivan', ['mic_stand_sullivan'], place((x, y, 0), turn)); m = get('sullivan', 'mic_sullivan'); put('sullivan', ['mic_sullivan'], place((x, y, 0), turn) @ mic_top(G))
+        own('mic', place((x, y, 0), turn + 180))
     # cables, from the mics and guitars back to the amps
     r = np.random.default_rng(3)
     for a, b in CABLES:
@@ -534,8 +549,25 @@ def aim(at, to):
     f = np.asarray(to, 'f8') - at; f /= np.linalg.norm(f); r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r); u = np.cross(r, f); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2] = r * INCH * 1.7, f * INCH * 1.7, u * INCH * 1.7; M[:3, 3] = at; return M
 
 
-def mic_top(G):
-    c = G[('sullivan', 'mic_stand_sullivan')]['co']; top = c[c[:, 2] > c[:, 2].max() - 1.5].mean(0); M = np.eye(4); a = math.radians(-35); M[:3, :3] = [[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]; M[:3, 3] = top + [0, 0, 2.6]; return M
+OWN = {'cab': (-29.45, ('ac_100_bass',)), 'head': (0, ('ac_50_supertwin',)), 'small': (-106.87, ('ac_50_supertwin', 'ac_30_black_stand')), 'mic': (84.67, ('mic_shea', 'mic_stand_sullivan'))}
+
+
+def own_props(file, fbx):
+    """adds the owner's own amps and mic to the parts: the games' models, cut and put together by him after the film (ABC_prop_pack.fbx, in inches, side by side)"""
+    import bpy
+    K = pickle.load(open(file, 'rb')); was = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=fbx); new = [o for o in bpy.data.objects if o not in was and o.type == 'MESH']
+    for key, (x, names) in OWN.items():
+        got = []
+        for o in new:
+            b = o.name.split('.mesh')[0]; M = np.array(o.matrix_world)
+            if not b.startswith(names) or abs(M[0, 3] - x) > 1:
+                continue
+            me = o.data; me.calc_loop_triangles(); tl = np.array([t.loops[:] for t in me.loop_triangles]).ravel(); uv = me.uv_layers[0].data; co = np.c_[np.array([v.co[:] for v in me.vertices]), np.ones(len(me.vertices))] @ M.T[:, :3] - [x, 0, 0]
+            got.append({'name': b, 'co': co, 'tri': np.array([t.vertices[:] for t in me.loop_triangles], 'i4'), 'uv': np.array([uv[i].uv[:] for i in tl], 'f').reshape(-1, 3, 2), 'n': (np.array([me.corner_normals[i].vector[:] for i in tl]) @ np.linalg.inv(M[:3, :3])).reshape(-1, 3, 3), 'props': {'milo_material': o.data.materials[0].name.split('.mat')[0] + '.mat'}})
+        assert len(got) >= len(names), key; K['parts']['own ' + key] = {'meshes': got, 'materials': {}}
+    for o in new:
+        bpy.data.objects.remove(o)
+    pickle.dump(K, open(file, 'wb'), 4)
 
 
 def stool(s, at, turn):
@@ -551,8 +583,8 @@ def stool(s, at, turn):
 # worked out from the colour film's wide shot (the camera solved from the men, the mics and the amps, a few centimetres off at most)
 OFF = 0.0
 HEAD = 76.0
-RISER = (-1.55 + OFF, 2.6, 1.15 + OFF, 4.95); DRUMS = (.05 + OFF, 3.6, 167); STAND = .38 + 10.9 * INCH
-AMPS = [((x + OFF, y), t, k) for x, y, t, k in ((-3.3, 2.98, 4, 'floor'), (-2.55, 2.92, 6, 'stool'), (-1.98, 2.6, 3, 'floor'), (-1.6, 1.84, 0, 'column'), (-.7, 1.98, 2, 'stand'), (.8, 2.08, -2, 'stand'), (1.62, 2.1, 0, 'stand'), (1.95, 2.85, 0, 'floor'), (1.98, 2.9, 0, 'top'), (2.72, 2.86, 2, 'floor'), (3.42, 2.8, 4, 'floor'))]
+RISER = (-1.55 + OFF, 2.6, 1.15 + OFF, 4.95); DRUMS = (.05 + OFF, 3.6, 167); STAND, LOW = .38, .32      # how high the stands are
+AMPS = [((x + OFF, y), t, k) for x, y, t, k in ((-3.3, 2.98, 4, 'floor'), (-2.55, 2.92, 6, 'stool'), (-1.98, 2.6, 3, 'floor'), (-1.6, 1.84, 0, 'column'), (-.7, 1.98, 2, 'stand'), (.84, 2.04, -2, 'small'), (1.62, 2.1, 0, 'stand'), (1.95, 2.85, 0, 'floor'), (1.98, 2.9, 0, 'top'), (2.2, 2.52, 1, 'head'), (2.72, 2.86, 2, 'floor'), (3.42, 2.8, 4, 'floor'))]
 MICS = [((-1.28 + OFF, -.62), 20, 0), ((1.23 + OFF, -.75), -15, 0)]
 CABLES = [((-1.25, -.55), (-3.0, .4)), ((-3.0, .4), (-4.6, 2.3)), ((.9, -.65), (2.4, .7)), ((2.4, .7), (3.3, 2.5)), ((-1.3, .1), (-1.2, 1.6)), ((-.9, .5), (1.2, 1.9)), ((1.1, -.2), (.5, 1.8)), ((-4.6, 1.9), (-2.2, 2.4)), ((3.6, 2.4), (5.4, 1.0)), ((5.4, 1.0), (7.6, 1.4))]
 
@@ -567,7 +599,7 @@ def pictures(K):
     M = {'ceiling_swirl': A.swirls(), 'wall_green': A.smooth((40, 76, 64), 31), 'wall_maroon': A.smooth((104, 38, 44), 35), 'wall_cream': A.plaster((196, 172, 142), seed=3, much=.22), 'burgundy': A.plaster((112, 32, 42), seed=5), 'gold_line': A.plaster((206, 156, 74), seed=7, much=.35), 'ceiling_dark': A.plaster((92, 54, 52), seed=9), 'black': A.plaster((20, 18, 19), 64), 'stage_edge': A.plaster((70, 54, 44), 128, 4),
          'gold_relief': strip('Altar_WarriorBase.tex', .02, .98), 'carpet': A.carpet(), 'brass': A.plaster((190, 150, 80), 64), 'stage_boards': A.planks(top('floor_black.tex'), t['floor_black_NORM.tex'], (116, 98, 86)), 'steps': A.planks(top('floor_black.tex'), t['floor_black_NORM.tex'], (84, 58, 48)), 'riser_top': A.planks(top('floor_black.tex'), t['floor_black_NORM.tex'], (58, 48, 44)), 'stage_front': A.dye(t['Stage_Front_Edge_Diff.tex'], (54, 30, 30)),
          'curtain_green': A.dye(sp, (30, 86, 62)), 'curtain_red': A.dye(sp, (132, 58, 42)), 'curtain_cream': A.dye(sp, (160, 144, 127)), 'curtain_gold': A.dye(sp, (136, 99, 64)), 'curtain_house': A.dye(sp, (168, 128, 82)), 'black_cloth': A.dye(sp, (26, 23, 24)), 'curtain_ruched': A.festoon(), 'curtain_ruched_cream': A.festoon(rgb=(146, 116, 96)), 'curtain_rose': A.dye(sp, (150, 74, 66)), 'curtain_dark': A.dye(sp, (74, 34, 38)), 'drape_cream': A.drape((170, 155, 138), 'cream', 2.6, 3.0), 'drape_red': A.drape((138, 46, 34)), 'drape_house': A.drape((168, 128, 82)),
-         'seat_velvet': A.seat(), 'riser_cloth': A.dye(t['drum_riser_cloth.tex'], (40, 37, 38), 1, .1), 'cables': A.plaster((22, 20, 20), 32), 'stand_iron': A.plaster((48, 46, 46), 32), 'wood_stool': A.plaster((104, 66, 40), 64), 'door': t['Door.tex'], 'beans': A.beans(),
+         'seat_velvet': A.seat(), 'riser_cloth': A.dye(t['drum_riser_cloth.tex'], (40, 37, 38), 1, .1), 'cables': A.plaster((22, 20, 20), 32), 'stand_iron': A.plaster((48, 46, 46), 32), 'ac_30_black_stand': A.plaster((186, 184, 180), 32, much=.15), 'wood_stool': A.plaster((104, 66, 40), 64), 'door': t['Door.tex'], 'beans': A.beans(),
          'cove_glow': glow((255, 150, 58), cove), 'wall_glow': glow((255, 196, 120), disc), 'port_glow': glow((150, 120, 84), disc * .6), 'foot_red': hot((255, 52, 22)), 'foot_white': hot((255, 244, 226)), 'foot_blue': hot((34, 78, 255)), 'exit_sign': t['Exit_Diff.tex']}
     f = t['Window_Frame_Balcony_Deco.tex']; c = f[:, int(f.shape[1] * .27):]; a = A.im(A.paint((214, 186, 130), np.full(c.shape[:2], .9) * (.85 + .3 * A.noise(c.shape[0], c.shape[1], 1.2, 4)[:c.shape[0], :c.shape[1]]))); a[..., 3] = 255 - c[..., 0]; M['fretwork'] = a
     return M
@@ -597,6 +629,8 @@ def face_people(s, log=print):
                     d = e - m; l = d.length; d /= l; a = d.dot(q)
                     if abs(a) > .04 and tree.ray_cast(m + d * .012, d, l)[0] is None:
                         vote += 1 if a > 0 else -1
+            if k[1] == 'carpet':                                       # floors look up, whoever sees them
+                i = fs[0]; p = [Vector(v[j]) for j in o['f'][i]]; up = (p[1] - p[0]).cross(p[2] - p[0]); up.normalize(); vote = up.z if abs(up.z) > .9 else vote
             if vote < 0:
                 turned += 1
                 for i in fs:
@@ -704,7 +738,7 @@ def rig(s, layer):
 GLOW_POWER = {'house': {'cove_glow': 7.5, 'wall_glow': 14.0, 'port_glow': 1, 'exit_sign': 2.0}, 'stage': dict.fromkeys(FOOT, 1)}
 
 
-def bake(s, K, M, size=2048, samples=32, layers=LAYERS, log=print):
+def bake(s, K, M, size=2048, samples=32, layers=LAYERS, log=print, only=None):
     """-> {layer: height x width x 3, real light}, where each chart went, and which are turned"""
     import bpy, time
     obs = meshes(s); where, turn, k = pack(s.charts, size); log('light picture: %d charts, %.1f pixels to a metre' % (len(s.charts), k)); col = {}
@@ -733,6 +767,8 @@ def bake(s, K, M, size=2048, samples=32, layers=LAYERS, log=print):
     sc.render.bake.use_pass_direct = sc.render.bake.use_pass_indirect = True; sc.render.bake.use_pass_color = False; sc.render.bake.margin = 3; sc.render.bake.margin_type = 'EXTEND'
     for o in bpy.context.selected_objects:
         o.select_set(False)
+    if only:                                                           # just these (room, material), to mend an older picture with `mend`
+        targets = [obs[k][0] for k in only]
     for o in targets:
         o.select_set(True)
     bpy.context.view_layer.objects.active = targets[0]; res = {}
@@ -746,6 +782,16 @@ def bake(s, K, M, size=2048, samples=32, layers=LAYERS, log=print):
             bpy.data.objects.remove(o)
         log('  %s: %.0f s, brightest %.2f' % (L, time.time() - t, res[L].max()))
     return res, where, turn
+
+
+def mend(s, old, new, only):
+    """puts the pieces baked again into the picture from before. Only while the charts are still the same"""
+    assert np.allclose(old[1], new[1]); cs = {int(c) for k in only for l in s.parts[k]['lit'] for c in np.unique(l[:, 0]) if c >= 0}
+    for c in cs:
+        x, y, w, h = new[1][c].astype(int)
+        for L in new[0]:
+            old[0][L][y - 1:y + h + 1, x - 1:x + w + 1] = new[0][L][y - 1:y + h + 1, x - 1:x + w + 1]
+    return old
 
 
 def smooth(a, where, r=1.3):
@@ -842,7 +888,7 @@ def export(s, K, M, baked, shade, folder, write, join, fbx, log=print):
                 mats.append(material(mat, diffuse=mat + '.png', cull=False))
             elif room == 'Gear':
                 g = next((v['materials'][mat + '.mat'] for v in K['parts'].values() if mat + '.mat' in v['materials']), None) or {}
-                mats.append(material(mat, env='gear', lit=True, ambient=[.25, .235, .225], ambientDark=[.09, .085, .09], lights=lights, diffuse=mat + '.png' if mat in M else tex(g.get('diffuse')), normal=tex(g.get('normal')), specularMap=tex(g.get('specular')), emissive=tex(g.get('emissive')), reflects=bool(g.get('environ_map')) or 'chrome' in mat or 'rims' in mat,
+                mats.append(material(mat, env='gear', lit=True, ambient=[.25, .235, .225], ambientDark=[.09, .085, .09], lights=lights, diffuse=mat + '.png' if mat in M else tex(g.get('diffuse')), normal=tex(g.get('normal')), specularMap=tex(g.get('specular')), emissive=tex(g.get('emissive')), reflects=bool(g.get('environ_map')) or 'chrome' in mat or 'rims' in mat or mat == 'ac_30_black_stand',
                                      specular=[round(x, 4) for x in g.get('specular_rgb', (0, 0, 0))], power=g.get('specular_power', 10), rim=[round(x * .5, 4) for x in g.get('rim_rgb', (0, 0, 0))], rimPower=g.get('rim_power', 4), perPixel=True, cull=mat not in BOTH and bool(g.get('cull', True))))
             else:
                 mats.append(material(mat, diffuse=mat + '.png', baked=True, cull=mat not in BOTH, cut=.5 if mat in CUTS else 0, repeat=mat not in ('beans', 'door', 'fretwork')))
@@ -873,7 +919,7 @@ def crowd(s, baked, source, folder, share=.9, real=420, seed=4):
         nv, nt, _s = struct.unpack_from('<iii', b, o); o += 12 + nv * 56 + nt * 12
     k = struct.unpack_from('<i', b, o)[0]; end = o + 4 + k * 48; r = np.random.default_rng(seed); res, where, turn = baked; L = sum(res[k] * v for k, v in MIX['bright'].items()); size = L.shape[0]; lit = np.array([(c, u, v) for c, u, v in s.where]); uv = light_uv(lit, where, turn, size) * size
     got = np.stack([L[np.clip(uv[:, 1].astype(int) + d, 0, size - 1), np.clip(uv[:, 0].astype(int) + e, 0, size - 1)] for d in (-1, 0, 1) for e in (-1, 0, 1)]).mean(0); rows = []; order = np.argsort([-p[1] for p in s.plan])
-    cloth = np.array([(1, 1, 1), (1, .98, .95), (.93, .95, 1), (1, .92, .88), (.82, .81, .81), (.72, .72, .75), (1, .95, .88)])      # skin and hair get it too, so barely a colour
+    was_ = np.frombuffer(b, np.dtype([('m', '<i4'), ('f', '<f4', 11)]), k, o + 4)['f']; hair = [was_[was_[:, 5] == g][:, 8:] for g in range(8)]      # the colours the game gives each of the 8 girls: hair, or a blouse
     lamps = [(near3(a), _way(a, b), w, math.cos(math.radians(c / 2)), k, m) for a, b, w, c, k, m in FILM]
     def film(x, y, z):                                                 # on a face turned to the stage, which the level sheet doesn't see
         e = 0
@@ -884,8 +930,8 @@ def crowd(s, baked, source, folder, share=.9, real=420, seed=4):
         x, y, z, bank = s.plan[i]
         if r.random() > share:
             continue
-        c = np.clip(got[i] + film(x, y, z) * r.uniform(.45, 1.15), 0, 3); c = np.where(c > 1, 1 + np.log(np.maximum(c, 1)) * .5, c) ** (1 / 2.2) * cloth[r.integers(len(cloth))] * r.uniform(.85, 1.12); g = int(r.integers(8)); stand = .0
-        rows.append(struct.pack('<i11f', g * 2 + 1, -(x + r.uniform(-.05, .05)), z + stand, -(y + .14 + r.uniform(-.04, .06)), float(math.atan2(-x * .25, -y) * .5 * 0 + r.uniform(-.25, .25) + math.atan((x) / max(4, 3 - y)) * .8), float(r.random() < .5), g, r.uniform(.9, 1.03), 0.0 if len(rows) < real else 1.0, *[float(min(1.6, q)) for q in c * 1.25]))
+        c = np.clip(got[i] + film(x, y, z) * r.uniform(.45, 1.15), 0, 3); c = float((np.where(c > 1, 1 + np.log(np.maximum(c, 1)) * .5, c) ** (1 / 2.2)).mean()) * r.uniform(.85, 1.12); g = int(r.integers(8)); stand = .0
+        rows.append(struct.pack('<i11f', g * 2 + 1, -(x + r.uniform(-.05, .05)), z + stand, -(y + .14 + r.uniform(-.04, .06)), float(math.atan2(-x * .25, -y) * .5 * 0 + r.uniform(-.25, .25) + math.atan((x) / max(4, 3 - y)) * .8), float(r.random() < .5), g, r.uniform(.9, 1.03), (0.0 if len(rows) < real else 2.0) + min(1.6, c * 1.25), *[float(q) for q in hair[g][r.integers(len(hair[g]))]]))
     open(os.path.join(folder, 'crowd.bytes'), 'wb').write(b[:o] + struct.pack('<i', len(rows)) + b''.join(rows) + b[end:]); was = json.load(open(os.path.join(source, 'manifest.json')))['crowds'][0]; import shutil; shutil.copy(os.path.join(source, 'Textures', 'people.png'), os.path.join(folder, 'Textures', 'people.png'))
     m = json.load(open(os.path.join(folder, 'manifest.json'))); m['crowds'] = [dict(was, people=len(rows), mood=2, ambient=[.62, .6, .6], ambientDark=[.17, .165, .17], color=[.5, .47, .42], dark=[.12, .12, .13], dir=[0, -.25, .97])]; json.dump(m, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1); return len(rows)
 

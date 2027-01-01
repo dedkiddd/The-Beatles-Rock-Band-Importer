@@ -3,6 +3,9 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **ABC Cinema, Manchester:** a new world that isn't in the game, built by script from the colour film, photos and the owner's own notes (`unity_abc.py`, `unity_abc_art.py`, menu TBRB > Worlds > Build ABC Cinema). Dark hall with the film crew's lamps, boxed red, white and blue footlights, green and maroon walls, draped curtains, jelly beans, the owner's own amps and mics (`own_props`).
+  Tested in the editor and in Play mode: every button and door, and a player-sized body that walks the steps, aisles, circle, side boxes and riser. 2 to 4 ms a picture at 720p. Not tested: VRChat itself, VR, a second player, a Quest, an upload.
+- **Small fixes to a light picture take a minute now:** `bake(only=[(room, material)])` and `mend`, as long as no piece changed its size.
 - **Avatar fixes:** guitar Up / Down works (see GOTCHAS, Animators), the pick sits between thumb and finger, the three 4001s are one mesh, all kits share one set of pads (14 contacts, was 107), no more "hasn't got these yet" for Ringo's third Pepper suit. George also got the Fender VI and ES-345.
 - **Quest avatars fit:** fewer polys (three steps in the Maker), no mesh over 65,535 corners, compressed loops, and an estimate of the upload size. With every outfit and the owner's instrument lists, weighed from built parts: Paul 7.2, John 8.0, George 7.3, Ringo with 11 kits about 8.5 MB.
   Tested in the editor: both dials through the real FX controller, pads on all 11 kits, his hands in the loops (1.2 mm off at most), pictures of PC and Quest side by side. Not tested: a real upload, VRChat, a real Quest.

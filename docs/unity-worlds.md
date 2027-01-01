@@ -97,7 +97,8 @@ Not a venue of the game: the hall where Pathé filmed the Beatles in colour on 2
 - **Blue haze:** two beams from the back of the circle, and a flare that you only see from in front of the lamp (`tight`). These two stay when the lights go off (`dark` in the manifest).
 - **Hanging cloth:** the folds of a swag come from one height map, `swag_form`. The mesh is pushed out by it and the picture is shaded by it, so the two always fit. Same for the ruched curtain (`festoon_form`).
 - **Footlights:** red, white and blue in boxes that are closed to the hall. Jelly beans borrow the light of the boards under them, they aren't baked.
-- Geometry changed: bake again (17 minutes at 2048). Only colours, or `MIX`: just export.
+- **Gear:** the tall bass cabinet, the little amps, and the mics are the owner's own (`ABC_prop_pack.fbx`, read by `own_props`), made from the game's models. The stands are as low as the film's.
+- Geometry changed: bake again (20 minutes at 2048). Pieces that kept their size: `bake(only=...)` and `mend`, a minute. Only colours, or `MIX`: just export.
 - `face_people` turns every piece so its front is the side people can see, by looking from 22 places.
-- **Crowd:** Ed Sullivan's girls in 9 of 10 seats, each in the light at her seat. Only the front rows have real girls up close, the rest are always cards (the 8th number of a seat).
+- **Crowd:** Ed Sullivan's girls in 9 of 10 seats, each in the light at her seat (added to the 8th number, `_SeatLight`), and darker from behind (`_Behind`). Her three colour numbers are her hair or blouse, the game's own: don't put light in there. Only the front rows have real girls up close, the rest are always cards (the 8th number of a seat).
 - **The doors** lead to the circle and back (`TBRBWay`). The real stairs are in the lobby, which isn't built.

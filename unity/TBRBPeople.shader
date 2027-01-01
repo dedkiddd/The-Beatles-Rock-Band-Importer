@@ -12,6 +12,7 @@ Shader "TBRB/People"
         _Near ("Real people within (metres)", Range(0, 60)) = 5
         _Mood ("Mood: 0 calm, 1 into it, 2 screaming", Range(0, 2)) = 1
         _Girls ("Girls", Float) = 8
+        _SeatLight ("Each seat has its own light", Range(0, 1)) = 0 _Behind ("Darker seen from behind, where no lamp is", Range(0, 1)) = 0
         _Ambient ("Ambient", Vector) = (0,0,0,0) _AmbientDark ("Ambient, lights off", Vector) = (0,0,0,0)
         _P0 ("Light 1 place or direction", Vector) = (0,-1,0,0) _C0 ("Light 1 colour, range", Vector) = (0,0,0,1) _K0 ("Light 1 colour, lights off", Vector) = (0,0,0,0)
         _P1 ("Light 2 place", Vector) = (0,1,0,0) _C1 ("Light 2 colour, range", Vector) = (0,0,0,1) _K1 ("Light 2 colour, lights off", Vector) = (0,0,0,0)
@@ -45,7 +46,7 @@ Shader "TBRB/People"
             #define FEET 0.06
 
             sampler2D _MainTex, _Film; Texture2D_float _Moves, _Seats;             // _float: a phone chip would round their numbers
-            float4 _Ambient, _AmbientDark, _P0, _C0, _K0, _P1, _C1, _K1, _C2; float _Near, _Mood, _Girls, _NearFall;
+            float4 _Ambient, _AmbientDark, _P0, _C0, _K0, _P1, _C1, _K1, _C2; float _Near, _Mood, _Girls, _NearFall, _SeatLight, _Behind;
             float _UdonTBRBDark, _UdonTBRBMood, _UdonTBRBFlat;             // the world's switches: 0 = as the material says
 
             struct appdata
@@ -134,10 +135,10 @@ Shader "TBRB/People"
                         + Lamp(n, p, _P1.xyz, lerp(_C1.rgb, _K1.rgb, _UdonTBRBDark), _C1.w, _P1.w) + Lamp(n, p, tint.xyz, _C2.rgb, _C2.w, _NearFall);
                     o.haze = Haze(p); return o;
                 #else
-                    float3 eye = mul(unity_WorldToObject, float4(Eye(), 1)).xyz - at.xyz; o.tint = tint.rgb;
+                    float3 eye = mul(unity_WorldToObject, float4(Eye(), 1)).xyz - at.xyz; o.tint = tint.rgb; float seat = lerp(1, more.w, _SeatLight) * lerp(1 - _Behind, 1, smoothstep(-0.8, 0.4, dot(normalize(eye.xz + 1e-4), normalize(float2(-0.5 * at.x, -at.z)))));
                     bool real = more.z < 0.5 && _UdonTBRBFlat < 0.5 && length(eye - float3(0, 1.2, 0)) < _Near;
                     #if defined(_CARD)
-                        if (real) return o;
+                        if (real) return o; o.light = seat;
                         float3 to = normalize(float3(eye.x, 0, eye.z) + float3(1e-4, 0, 0)), l = Turn(to, -at.w); float a = atan2(l.x, l.z); if (more.y > 0.5) a = -a;
                         float side = round(a / UNITY_TWO_PI * SIDES); side -= SIDES * floor(side / SIDES);
                         float3 right = float3(-to.z, 0, to.x);             // to your right, facing her
@@ -155,6 +156,9 @@ Shader "TBRB/People"
             #endif
             #if !defined(_CREW) && !defined(_CARD)
                 o.light = lerp(_Ambient.rgb, _AmbientDark.rgb, _UdonTBRBDark) + saturate(dot(normalize(n), -_P0.xyz)) * lerp(_C0.rgb, _K0.rgb, _UdonTBRBDark);
+                #if !defined(_FILM)
+                    o.light *= seat;
+                #endif
             #endif
                 return o;
             }
@@ -165,7 +169,7 @@ Shader "TBRB/People"
             #if defined(_CARD)
                 float4 c = tex2D(_Film, i.uv);                             // alpha: 0 nobody, half = this part takes the seat's colour, 1 = it doesn't
                 float a = saturate((c.a - 0.24) / max(fwidth(c.a), 0.02) + 0.5); clip(a - 0.04);
-                return float4(Seen(c.rgb * lerp(1, i.tint, saturate(2 - 2 * c.a)), i.haze), a);
+                return float4(Seen(c.rgb * i.light * lerp(1, i.tint, saturate(2 - 2 * c.a)), i.haze), a);
             #else
                 float4 c = tex2D(_MainTex, i.uv); c.rgb = saturate(c.rgb * i.light);
                 #if defined(_FILM)

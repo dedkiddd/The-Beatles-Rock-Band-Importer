@@ -430,7 +430,7 @@ public static class TBRBWorldBuilder
         {
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var u2 = new List<Vector2>(); var t = new List<int>(); var d = way == null ? null : new List<Vector3>(); int n = 0;
             foreach (var p in at) { int b = v.Count; for (int k = 0; k < 4; k++) { v.Add(p); if (d != null) d.Add(way(n)); uv.Add(new Vector2(k & 1, k >> 1)); u2.Add(more(n)); } t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 }); n++; }
-            if (n == 0) return; var m = Asset(dir + "/Materials/" + name + ".mat", "TBRB/Flare"); m.SetTexture("_MainTex", Tex(dir, tex)); On(m, "_Flash", "_FLASH", flash); m.SetFloat("_Pull", flash ? .97f : .75f); InAir(m, man, stage.localToWorldMatrix);
+            if (n == 0) return; var m = Asset(dir + "/Materials/" + name + ".mat", "TBRB/Flare"); m.SetTexture("_MainTex", Tex(dir, tex)); On(m, "_Flash", "_FLASH", flash); m.SetFloat("_Pull", flash ? .97f : way != null ? .25f : .75f); InAir(m, man, stage.localToWorldMatrix);
             var g = Put(dir, stage, name, v, uv, t, d, Enumerable.Repeat(tint, v.Count).ToArray(), m); var mesh = g.GetComponent<MeshFilter>().sharedMesh; mesh.SetUVs(1, u2); var bb = mesh.bounds; bb.Expand(60); mesh.bounds = bb; EditorUtility.SetDirty(mesh);
         };
         if (man.flares != null && man.flares.Length > 0)
@@ -518,6 +518,8 @@ public static class TBRBWorldBuilder
             slope("Steps to the stage" + side, new Vector3(q * 9.6f, -1.25f, 2.75f), new Vector3(q * 9.6f, 0, .25f), 1.3f);
             // the gallery's two ways up, between the seats, and from each side box to the next
             slope("Circle steps" + side, new Vector3(q * 4.85f, 3.2f, 26.0f), new Vector3(q * 4.85f, 7.95f, 42.34f), 1);
+            var fl = new[] { new Vector4(11.3f, 10.9f, 14.6f, 1.7f), new Vector4(10.7f, 14, 17.9f, 2.2f), new Vector4(9.95f, 17.2f, 21, 2.7f), new Vector4(9.15f, 20.2f, 25.9f, 3.2f) };
+            foreach (var f in fl) { b = at(f.x, 13.45f, f.w - .25f, f.w - .004f, f.y, f.z); box("Box floor" + side, b[0], b[1], no); }
             float[] xi = { 11.3f, 10.7f, 9.95f }, z0_ = { 14.0f, 17.2f, 20.2f }, y0_ = { 1.7f, 2.2f, 2.7f };
             for (int i = 0; i < 3; i++) slope("Box steps " + i + side, new Vector3(q * (xi[i] + 13.4f) / 2, y0_[i], z0_[i] - 1.1f), new Vector3(q * (xi[i] + 13.4f) / 2, y0_[i] + .5f, z0_[i] + .05f), 13.4f - xi[i] - .1f);
         }
@@ -703,8 +705,8 @@ public static class TBRBWorldBuilder
             for (int i = 0; i < people; i++)
             {
                 kind[i] = f.ReadInt32(); var s = new float[11]; for (int k = 0; k < 11; k++) s[k] = f.ReadSingle();
-                place[i] = px[i] = new Vector4(s[0], s[1], s[2], s[3]); px[sw + i] = new Vector4(s[8], s[9], s[10], s[6]); flat[i] = c.girls > 0 && s[7] > .5f;      // only ever a card: too far back for a real one
-                px[2 * sw + i] = c.girls > 0 ? new Vector4(s[5], s[4], s[7], 0) : new Vector4(0, 0, s[5], 0);
+                place[i] = px[i] = new Vector4(s[0], s[1], s[2], s[3]); px[sw + i] = new Vector4(s[8], s[9], s[10], s[6]); bool own = built.man.venue == "abc"; flat[i] = c.girls > 0 && s[7] > (own ? 1.99f : .5f);      // only ever a card: too far back for a real one. The cinema adds the light at her seat to that number
+                px[2 * sw + i] = c.girls > 0 ? new Vector4(s[5], s[4], flat[i] ? 1 : 0, own ? s[7] % 2 : 1) : new Vector4(0, 0, s[5], 0);
             }
             for (int i = 0; i < c.moves.Length; i++) px[3 * sw + i] = new Vector4(c.moves[i].start, c.moves[i].length, 0, 0);
             seats = new Texture2D(sw, 4, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point, name = c.name + " seats" }; seats.SetPixelData(px, 0); seats.Apply(false, false); Save(seats, dir + "/Meshes/" + c.name + " seats.asset");
@@ -714,7 +716,7 @@ public static class TBRBWorldBuilder
         Func<string, string, Material> mat = (name, key) =>
         {
             var m = Asset(dir + "/Materials/" + c.name + name + ".mat", "TBRB/People"); foreach (var k in new[] { "_FILM", "_CARD", "_CREW" }) if (k == key) m.EnableKeyword(k); else m.DisableKeyword(k);
-            m.SetTexture("_MainTex", Tex(dir, "people.png")); m.SetTexture("_Moves", moves); m.SetTexture("_Seats", seats); m.SetVector("_Ambient", V4(c.ambient, 1)); m.SetVector("_AmbientDark", V4(c.ambientDark, 1)); m.SetFloat("_Girls", Mathf.Max(1, c.girls)); if (c.girls > 0) m.SetFloat("_Mood", c.mood);
+            m.SetTexture("_MainTex", Tex(dir, "people.png")); m.SetTexture("_Moves", moves); m.SetTexture("_Seats", seats); m.SetVector("_Ambient", V4(c.ambient, 1)); m.SetVector("_AmbientDark", V4(c.ambientDark, 1)); m.SetFloat("_Girls", Mathf.Max(1, c.girls)); m.SetFloat("_SeatLight", built.man.venue == "abc" ? 1 : 0); m.SetFloat("_Behind", built.man.venue == "abc" ? .6f : 0); if (c.girls > 0) m.SetFloat("_Mood", c.mood);
             if (c.girls > 0) { m.SetVector("_P0", V4(c.dir, 0)); m.SetVector("_C0", V4(c.color, 1)); m.SetVector("_K0", V4(c.dark, 1)); }
             else
             {
