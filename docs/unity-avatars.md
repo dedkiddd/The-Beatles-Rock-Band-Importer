@@ -44,7 +44,11 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 - **Atlas:** one for him and his clothes, one for instruments and props, each with colour, normals and shine. It's as small as everything fits, 2048 x 2048 at most. What repeats too often (amp cloth, chrome) keeps its own texture.
 - **See-through parts** become real mesh, cut along the edge in the picture. Guitar strings become thin strips. Spectacle lenses use VRChat's Multiply particle shader, which only tints.
 - **Fur:** real mesh too. One smooth coat halfway up the fur, with up to 15,000 thin hairs (24,000 on everything he owns) growing out of it along the curve the game's fur takes. Each has two triangles and the colour of the coat on its spot, darker at the root and lighter at the tip.
-- **What Quest won't do:** no stage lights, 8 PhysBones (the guitar's and the hair he's wearing come first), and 10 MB. John in his fur coat came to 3.5 MB, the walrus with a guitar, an amp and a mic to 5.9 MB, two outfits and a drum kit to 8.5 MB. He's still far over Quest's "Poor" limit in triangles, so others have to choose **Show Avatar** to see him.
+- **Polys:** "Fewer polys" (the default) slides corners together wherever that moves the surface, its picture or how it bends by less than about 3 mm in all, "Fewest" allows 5.5 mm, "Every poly" leaves all of them. Mouth and eyelids keep every corner, and nothing new is invented, so face shapes and seams stay exact. Fur gets fewer, thicker hairs.
+- **Size:** when he's made, the Maker says about how many MB he'll be (Quest allows 10). It's an estimate from parts that were really built. If he's over, his atlases are packed tighter by themselves (ASTC 8x8), first what he plays, then his clothes.
+- **Same thing, other finish:** guitars and kits with the same mesh (the three Rickenbacker 4001s, most Ludwig kits) share one, with materials that look at another spot of the atlas.
+- **Drum pads:** all kits share one set of 12 contacts that moves to the kit that's out. With his sticks that's 14, and Quest switches all of them off above 16.
+- **What Quest won't do:** no stage lights, 8 PhysBones (the guitar's and the hair he's wearing come first), and 10 MB. He's still far over Quest's "Poor" limit in triangles, so others have to choose **Show Avatar** to see him.
 
 ## His menu
 

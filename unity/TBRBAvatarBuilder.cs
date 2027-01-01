@@ -31,7 +31,7 @@ public static partial class TBRBAvatarBuilder
     }
     [Serializable] class Part { public string mesh; public Mat[] materials; public string[] shapes; public int triangles; public bool rigged; public KitPlay play; }
     [Serializable] class Pick { public string category; public int option; }
-    [Serializable] class Option { public string name, label; public string[] pieces, of; public Pick[] auto; }
+    [Serializable] class Option { public string name, label; public string[] pieces, of, also; public Pick[] auto; }
     [Serializable] class Category { public string name; public Option[] options; }
     [Serializable] class Inst { public string name, label, kind; public Part part; public float[] size; public float reach; }
     [Serializable] class Manifest

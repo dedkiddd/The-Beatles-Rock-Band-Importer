@@ -214,6 +214,7 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
     hand_names = {re.sub(r'\.\d+$', '', _name(o)).lower() for v in hands.values() for o in v}
     late = c.PM_ERA.index('straw')
 
+    also = {}                                             # outfit: others that are the very same clothes
     cats = {k: [] for k in ['Outfit', 'Hair', 'Facial Hair', 'Glasses', 'Hats & Masks', 'Headphones', 'Jewellery']}   # options: (name, label, pieces)
     suits = []                                                # (outfit, signature, objects, {category: option index})
     for of in outfits:
@@ -250,8 +251,12 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         sig = tuple(sorted((re.sub(r'\.\d+$', '', _name(o)).lower(), len(o.data.vertices), tuple(look[m.name if m else ''] for m in o.data.materials)) for o in clothes))
         plain = next((s for s in suits if s[0] == VARIANT.sub('', of) != of), None)
         studio = plain and ('_hdp' in of or [x[0] for x in plain[1]] == [x[0] for x in sig])     # the same suit, with headphones or so
-        if clothes and not studio and not any(s[1] == sig for s in suits):
-            suits.append((of, sig, clothes, auto))
+        if clothes and not studio:
+            twin = next((s for s in suits if s[1] == sig), None)
+            if twin is None:
+                suits.append((of, sig, clothes, auto))
+            elif VARIANT.sub('', of) == of:
+                also.setdefault(twin[0], []).append(of)           # Ringo's third Pepper suit is his second one
         gone = [o for o in obs if not any(o in s[2] for s in suits) and not any(o in v for v in worn.values())]
         for o in gone:
             bpy.data.objects.remove(o)
@@ -263,7 +268,7 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         hh = 'short' if c._pm_outfit_key(of)[0] < late else 'long'
         if len(longs) > 1:
             auto = dict(auto, Hands=longs.index(hh))
-        cats['Outfit'].append({'name': of, 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + ['Hands_' + k for k in longs if len(longs) == 1],
+        cats['Outfit'].append({'name': of, 'also': also.get(of, []), 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + ['Hands_' + k for k in longs if len(longs) == 1],
                                'auto': [{'category': k, 'option': v} for k, v in auto.items()]})
 
     # the face at rest and in every shape, with whatever sits on it

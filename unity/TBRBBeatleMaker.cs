@@ -75,7 +75,7 @@ public static partial class TBRBAvatarBuilder
         try
         {
             var m = JsonUtility.FromJson<Manifest>(File.ReadAllText(f));
-            v = new[] { m.wardrobe.First(c => c.name == "Outfit").options.Select(o => o.name).ToArray(), m.instruments.Select(i => i.name).ToArray(), m.props.Select(i => i.name).ToArray() };
+            v = new[] { m.wardrobe.First(c => c.name == "Outfit").options.SelectMany(o => new[] { o.name }.Concat(o.also ?? new string[0])).ToArray(), m.instruments.Select(i => i.name).ToArray(), m.props.Select(i => i.name).ToArray() };
         }
         catch { }                                                       // halfway through being replaced: look again next time
         had[member] = new KeyValuePair<DateTime, string[][]>(t, v);
@@ -442,7 +442,8 @@ public static partial class TBRBAvatarBuilder
 // -------------------------------------------------------------------- the window
 public class TBRBBeatleMaker : EditorWindow
 {
-    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps, noPC, noQuest, bright; public int version; public List<Picks> picks = new List<Picks>(); }
+    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps, noPC, noQuest, bright; public int version, polys;       // polys: 0 lighter, 1 every one, 2 lightest
+        public List<Picks> picks = new List<Picks>(); }
     [Serializable] class Picks { public string member; public List<string> outfits = new List<string>(), instruments = new List<string>(), props = new List<string>(), extrasOff = new List<string>(), extrasOn = new List<string>(); public string title = ""; }
     [Serializable] class Job { public string root, ps3_root, wii_root, out_dir, member, log; public string[] outfits, instruments, props; }
 
@@ -725,8 +726,9 @@ public class TBRBBeatleMaker : EditorWindow
         set.noPC = !EditorGUILayout.ToggleLeft(new GUIContent("PC", "With the game's own shader, at 0"), !set.noPC, GUILayout.Width(50));
         set.noQuest = !EditorGUILayout.ToggleLeft(new GUIContent("Quest", "What Quest and phones can show, at x -10. Upload both under the same blueprint ID"), !set.noQuest, GUILayout.Width(64));
         using (new EditorGUI.DisabledScope(set.noQuest)) set.bright = EditorGUILayout.Popup(set.bright ? 1 : 0, new[] { "Quest looks like the game", "Quest looks bright" }) == 1;
+        using (new EditorGUI.DisabledScope(set.noQuest)) set.polys = EditorGUILayout.Popup(set.polys, new[] { "Fewer polys, so more fits", "Every poly", "Fewest polys" });
         if (EditorGUI.EndChangeCheck()) Store(); EditorGUILayout.EndHorizontal();
-        if (!set.noQuest && (p.outfits.Count > 2 || Wanted(p).Length > 3)) EditorGUILayout.HelpBox("Quest avatars can only be 10 MB. One or two outfits and an instrument or two fit. More than that shares the same textures, so everything gets blurrier.", MessageType.Info);
+        if (!set.noQuest && (p.outfits.Count > 2 || Wanted(p).Length > 3)) EditorGUILayout.HelpBox("Quest avatars can be 10 MB at most. When he's made, it says about how big he came out. Everybody shares one texture for all clothes, so more outfits make each of them blurrier.", MessageType.Info);
         EditorGUILayout.BeginHorizontal();
         using (new EditorGUI.DisabledScope(has == null || !idle || set.noPC && set.noQuest || !p.outfits.Any(has[0].Contains)))
             if (GUILayout.Button("Put my " + he + " in the scene", GUILayout.Height(34)))
@@ -734,9 +736,9 @@ public class TBRBBeatleMaker : EditorWindow
                 Store();
                 try
                 {
-                    var pc = TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title); string said = pc.name; pc.transform.position = Vector3.zero;
-                    if (!set.noQuest) { said = TBRBAvatarBuilder.Quest(pc, set.bright).name; if (set.noPC) DestroyImmediate(pc); else said = pc.name + " and his Quest one are"; }
-                    TBRBMakerJob.Say(said + (said.EndsWith(" are") ? "" : " is") + " in your scene, ready to upload." + (set.noQuest || set.noPC ? "" : " Upload the PC one first: the Quest one takes over its blueprint ID, then switch the platform to Android and upload that one."), false);
+                    var pc = TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title); string said = pc.name; float mb = 0; pc.transform.position = Vector3.zero;
+                    if (!set.noQuest) { said = TBRBAvatarBuilder.Quest(pc, set.bright, new[] { 1, 0, 2 }[Mathf.Clamp(set.polys, 0, 2)]).name; mb = TBRBAvatarBuilder.QuestMB; if (set.noPC) DestroyImmediate(pc); else said = pc.name + " and his Quest one are"; }
+                    TBRBMakerJob.Say(said + (said.EndsWith(" are") ? "" : " is") + " in your scene, ready to upload." + (mb > 0 ? " The Quest one is about " + mb.ToString("0.0") + " MB, and 10 is the most." + (mb > 9.5f ? " That's too close: untick something, or pick Fewest polys." : "") : "") + (set.noQuest || set.noPC ? "" : " Upload the PC one first: the Quest one takes over its blueprint ID, then switch the platform to Android and upload that one."), false);
                 }
                 catch (Exception e) { TBRBMakerJob.Say("That didn't work: " + e.Message, true); Debug.LogException(e); }
                 GUIUtility.ExitGUI();

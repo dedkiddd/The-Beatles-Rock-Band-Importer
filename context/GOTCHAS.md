@@ -74,6 +74,14 @@ Things that cost time once already.
 - A script that doesn't compile while a Beatle is being built breaks that build.
 - Never put a `//` comment in the middle of a long line. It eats the rest, and it still compiles.
 
+**Animators**
+- A clip that only has a transform's `m_LocalPosition.y` still writes its whole position. Two layers that each move one axis of the same object undo each other: the last one wins. Give every axis its own object.
+
+**Size of an avatar**
+- Unity doesn't compress a mesh with more than 65,535 corners. One fur coat over that weighed more than 18 outfits together.
+- The loops with animation compression off were 2.8 of 10 MB. "Optimal" makes that 0.6.
+- To check C# without touching the owner's project: run Unity's own `csc.dll` with a copy of `Library/Bee/artifacts/*/Assembly-CSharp.rsp` that points at the new files.
+
 **Editor windows**
 - `AssetDatabase.FindAssets` searches the whole project: 91 ms in the owner's. `OnGUI` runs several times per redraw, so nothing in it may search, not even hidden in a property (`TBRBAvatarBuilder.Home` did). Look things up once and keep them.
 

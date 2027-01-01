@@ -24,7 +24,7 @@ public static partial class TBRBAvatarBuilder
     static void ImportLoops(string fbx, string him, LoopInfo[] loops)
     {
         var mi = (ModelImporter)AssetImporter.GetAtPath(fbx);
-        mi.importAnimation = true; mi.animationCompression = ModelImporterAnimationCompression.Off;
+        mi.importAnimation = true; mi.animationCompression = ModelImporterAnimationCompression.Optimal; mi.animationRotationError = mi.animationPositionError = loops.Any(l => l.kind == "drum") ? .03f : .1f; mi.animationScaleError = .5f;       // they were a quarter of a Quest avatar. A drummer's arms are fast, so his are finer
         mi.materialImportMode = ModelImporterMaterialImportMode.None;
         MakeHuman(mi, fbx, AssetDatabase.LoadAssetAtPath<GameObject>(him));
         mi.SaveAndReimport();
@@ -258,8 +258,8 @@ public static partial class TBRBAvatarBuilder
                         foreach (var h in at) { float d = Mathf.Repeat(now - h + lead, l.seconds); if (d < since) since = d; }
                         v[i] = cv.Evaluate(since);
                     }
-                    // only the keys that a straight line between its neighbours would miss, by 0.02 degrees or 0.05 mm
-                    float miss = bd.propertyName.StartsWith("m_LocalPosition") ? 5e-5f : 2e-4f;
+                    // only the keys that a straight line between its neighbours would miss, by 0.1 degrees or 0.2 mm
+                    float miss = bd.propertyName.StartsWith("m_LocalPosition") ? 2e-4f : 9e-4f;
                     var keys = new List<Keyframe> { new Keyframe(0, v[0]) };
                     for (int from = 0; from < n;)
                     {

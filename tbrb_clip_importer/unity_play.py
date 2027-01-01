@@ -434,14 +434,16 @@ def export_play(context, char, member, folder, drums, guitars, log):
         s = c.Bank(os.path.join(char, 'guitar', 'gen', 'strum_%s.milo_xbox' % ('left' if lefty else 'right')))
         k = s.get('pick_down_slow') or s.get(s.names()[0])
         take('PickHand', k.at(k.impact), pick)
-        # the game's pick, between thumb and finger. John's skeleton has a bone for it, the guitar's own rig says where on anybody's
-        nodes = (c.read_milo_set(os.path.join(char, 'rigging', 'gen', 'guitar_%s.milo_xbox' % ('lh' if lefty else 'rh'))) or {}).get('nodes') or {}
-        at = nodes.get('bone_%s-pick.mesh' % pick)
+        # The game's pick. Its own bone is no help: in the guitar's rig and in John's skeleton it's 3.4 cm beside the thumb, on the side away
+        # from the fingers (the game never shows it that close). So: between thumb and finger as they are in that shape, its point past the tip
         thumb = c.find_bone(arm, 'bone_%s-thumb03' % pick)
-        if at and thumb:
+        if thumb:
             rest = arm.data.bones[thumb].matrix_local
-            refs['Thumb'] = (None, _out(rest)); refs['Pick'] = ('Thumb', _out(rest @ at[0]))
-            o = _pick_mesh(char, member, rest @ at[0], coll)
+            at = Matrix.Translation(PICK_AT) @ Matrix.Rotation(math.radians(PICK_TURN), 4, 'Z')
+            if pick == 'L':
+                flip = Matrix.Scale(-1, 4, (0, 0, 1)); at = flip @ at @ flip
+            refs['Thumb'] = (None, _out(rest)); refs['Pick'] = ('Thumb', _out(rest @ at))
+            o = _pick_mesh(char, member, rest @ at, coll)
             if o is not None:
                 held.append(o); info['pickColor'] = [0.05, 0.045, 0.04, 1.0]
         # the guitar as he wears it in the game, relative to his chest
@@ -484,6 +486,10 @@ def export_play(context, char, member, folder, drums, guitars, log):
     info['takes'] = [t.name for t in ao.animation_data.nla_tracks]
     log("  playing: %d hand shapes%s" % (len(info['takes']), (", sticks" if mesh else "") + (", guitar placed from " + info['idle'] if guitars else "")))
     return info
+
+
+# in the last thumb bone of a right hand, inches: x goes to its tip, -y away from the palm, -z to the fingers
+PICK_AT, PICK_TURN = (1.42, -0.36, -0.12), -35
 
 
 def _pick_mesh(char, member, at, coll):

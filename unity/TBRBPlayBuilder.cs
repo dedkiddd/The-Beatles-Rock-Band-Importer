@@ -255,7 +255,7 @@ public static partial class TBRBAvatarBuilder
         foreach (var side in new[] { "Right", "Left" }) stickObjs.Add(Stick(r, rf, side, stickMat));
 
         var kit = new List<Transform>(); var kb = new List<Dictionary<string, Transform>>();
-        var hitBy = new Dictionary<string, HashSet<string>>();
+        var hitBy = new Dictionary<string, HashSet<string>>(); var pads = new List<List<Spot>>();
         foreach (var k in kits)
         {
             var play = k.part.play;
@@ -264,8 +264,16 @@ public static partial class TBRBAvatarBuilder
             var hips = U(play.hips);
             t.localPosition = new Vector3(his.x - hips.x, 0, his.z - hips.z);
             kit.Add(t); kb.Add(t.GetComponentsInChildren<Transform>(true).GroupBy(x => x.name).ToDictionary(g => g.Key, g => g.First()));
-            Pads(t, play, hips, hitBy);
+            pads.Add(Pads(play, hips, hitBy));
             t.gameObject.SetActive(false);
+        }
+
+        // only one kit is out at a time, so they share their pads, which move to where the kit has them. Quest switches every contact
+        // off when there are more than 16
+        var contacts = Child(lift, "Contacts"); var pad = new Dictionary<string, Transform>(); var size = new Dictionary<string, float>();
+        foreach (var x in pads.SelectMany((l, i) => l.Select(s => new { s, i })).GroupBy(x => x.s.name).Select(g => g.First()))
+        {
+            var o = Receiver(contacts, x.s); Put(o, kit[x.i], x.s); o.gameObject.SetActive(false); pad[x.s.name] = o; size[x.s.name] = Mathf.Max(x.s.height, x.s.radius);
         }
 
         // which kit, and the sticks
@@ -276,6 +284,13 @@ public static partial class TBRBAvatarBuilder
         {
             var q = new List<object>();
             foreach (var t in show) q.AddRange(new object[] { r.Path(t), typeof(GameObject), "m_IsActive", i > 0 && (stickObjs.Contains(t) || t == kit[i - 1]) ? 1 : 0 });
+            foreach (var p in pad)
+            {
+                var s = i == 0 ? null : pads[i - 1].FirstOrDefault(x => x.name == p.Key); string at = r.Path(p.Value); q.AddRange(new object[] { at, typeof(GameObject), "m_IsActive", s != null ? 1 : 0 }); if (s == null) continue;
+                Put(p.Value, kit[i - 1], s); var l = p.Value.localPosition; var w = p.Value.localRotation; float z = Mathf.Max(s.height, s.radius) / size[p.Key];
+                for (int k = 0; k < 3; k++) q.AddRange(new object[] { at, typeof(Transform), "m_LocalPosition." + "xyz"[k], l[k], at, typeof(Transform), "m_LocalScale." + "xyz"[k], z });
+                for (int k = 0; k < 4; k++) q.AddRange(new object[] { at, typeof(Transform), "m_LocalRotation." + "xyzw"[k], w[k] });
+            }
             var st = State(sm, i == 0 ? "Off" : kits[i - 1].label, Const(r, "Kit " + (i == 0 ? "off" : kits[i - 1].label), q.ToArray()));
             if (i == 0) sm.defaultState = st; else if (r.man.instruments.Any(x => !HasTakes(x.part))) PutDown(st, P + "Guitar");
             Any(sm, st, 0, false).Eq(On, i);
@@ -392,9 +407,11 @@ public static partial class TBRBAvatarBuilder
     }
 
     // where the sticks can land
-    static void Pads(Transform kit, KitPlay play, Vector3 hips, Dictionary<string, HashSet<string>> hitBy)
+    class Spot { public string name; public Vector3 at; public Quaternion rot; public float radius, height; }
+    static void Put(Transform o, Transform kit, Spot s) { o.position = kit.TransformPoint(s.at); o.rotation = kit.rotation * s.rot; }
+    static List<Spot> Pads(KitPlay play, Vector3 hips, Dictionary<string, HashSet<string>> hitBy)
     {
-        var pads = Child(kit, "Contacts");
+        var spots = new List<Spot>();
         foreach (var p in play.pads)
         {
             HashSet<string> list; if (!hitBy.TryGetValue(p.name, out list)) list = hitBy[p.name] = new HashSet<string>();
@@ -403,7 +420,7 @@ public static partial class TBRBAvatarBuilder
             {
                 // a ball whose top just clears the head: 6 cm in the middle, nothing past the rim
                 float a = p.radius * .97f, h = .06f, R = (a * a + h * h) / (2 * h);
-                list.Add(Receiver(pads, p.name, mid + n * (h - R), Quaternion.LookRotation(n), R, 0));
+                spots.Add(new Spot { name = p.name, at = mid + n * (h - R), rot = Quaternion.LookRotation(n), radius = R }); list.Add(P + "Hit/" + p.name);
             }
             else
             {
@@ -413,10 +430,11 @@ public static partial class TBRBAvatarBuilder
                 foreach (var f in new[] { .35f, .8f })
                 {
                     float half = Mathf.Sqrt(1 - f * f) * p.radius;
-                    list.Add(Receiver(pads, p.name + (f < .5f ? "" : "Edge"), mid + to * (f * p.radius) - n * .035f, along, .06f, half * 2));
+                    string name = p.name + (f < .5f ? "" : "Edge"); spots.Add(new Spot { name = name, at = mid + to * (f * p.radius) - n * .035f, rot = along, radius = .06f, height = half * 2 }); list.Add(P + "Hit/" + name);
                 }
             }
         }
+        return spots;
     }
 
     static void Source(VRCConstraintBase c, params Transform[] ts)       // the first one leads
@@ -427,19 +445,18 @@ public static partial class TBRBAvatarBuilder
         c.GlobalWeight = 1; c.Locked = true;
     }
 
-    static string Receiver(Transform parent, string name, Vector3 at, Quaternion rot, float radius, float height)
+    static Transform Receiver(Transform parent, Spot s)
     {
-        var o = Child(parent, name);
-        o.localPosition = at; o.localRotation = rot;
+        var o = Child(parent, s.name);
         var c = o.gameObject.AddComponent<VRCContactReceiver>();
-        c.shapeType = height > 0 ? ContactBase.ShapeType.Capsule : ContactBase.ShapeType.Sphere;
-        c.radius = radius; c.height = Mathf.Max(height, radius * 2);
+        c.shapeType = s.height > 0 ? ContactBase.ShapeType.Capsule : ContactBase.ShapeType.Sphere;
+        c.radius = s.radius; c.height = Mathf.Max(s.height, s.radius * 2);
         c.collisionTags = new List<string> { "Drumstick_right", "Drumstick_left" };
         c.allowSelf = true; c.allowOthers = true; c.localOnly = false;
         c.receiverType = ContactReceiver.ReceiverType.OnEnter;
         c.minVelocity = .4f;                                      // resting a stick on a drum isn't a hit
-        c.parameter = P + "Hit/" + name;
-        return c.parameter;
+        c.parameter = P + "Hit/" + s.name;
+        return o;
     }
 
     // The game's drumsticks have no picture on them: one flat colour, no shine, its usual rim light. That colour is (.84, .90, .65), which
@@ -533,9 +550,10 @@ public static partial class TBRBAvatarBuilder
         Func<Transform, Vector3> pos = t => mine.TransformPoint(chest.InverseTransformPoint(t.position));
         // the two dials move everything in here, along his own up and right
         var spot = Child(mine, "Guitar Place"); spot.rotation = r.go.transform.rotation;
-        var mount = Child(spot, "Guitars");
+        // one each: a clip that only moves something's height still writes its whole position, so on one object the second dial undoes the first
+        var rise = Child(spot, "Up Down"); var mount = Child(rise, "Guitars");
         var bone = Child(mount, "Guitar"); bone.SetPositionAndRotation(pos(rf["Guitar"]), rot(rf["Guitar"]));
-        var gs = new List<Transform>(); var at_ = new List<Vector3>(); float reach = 0; var tail = Vector3.up;
+        var gs = new List<Transform>(); var shapes = new List<Mesh>(); var at_ = new List<Vector3>(); float reach = 0; var tail = Vector3.up;
         for (int i = 0; i < all.Length; i++)
         {
             var g = all[i]; var model = AssetDatabase.LoadAssetAtPath<GameObject>(r.dir + "/" + g.part.mesh);
@@ -552,7 +570,7 @@ public static partial class TBRBAvatarBuilder
             // the game hangs them all in one spot. Here the early ones sit high on his chest and the later ones lower, like he really wore them.
             // While the game plays for him it goes back to the game's spot, or his hands would miss it
             var worn = Worn(g.name, r.man.play.lefty); at_.Add(o.localPosition); o.position += r.go.transform.TransformVector(new Vector3(worn.x, worn.y, 0)); o.RotateAround(o.position, r.go.transform.forward, worn.z);
-            o.gameObject.AddComponent<MeshFilter>().sharedMesh = Still(r, smr, own, g.name);
+            o.gameObject.AddComponent<MeshFilter>().sharedMesh = Still(r, smr, own, g.name, shapes);
             o.gameObject.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
             o.gameObject.SetActive(false);
             gs.Add(o);
@@ -581,13 +599,13 @@ public static partial class TBRBAvatarBuilder
             Any(sm, st, 0, false).Eq(On, i);
         }
 
-        foreach (var ax in new[] { new { n = "Guitar height", p = High, q = "m_LocalPosition.y", far = .15f }, new { n = "Guitar side", p = Aside, q = "m_LocalPosition.x", far = .12f } })
+        foreach (var ax in new[] { new { n = "Guitar height", p = High, o = rise, q = "m_LocalPosition.y", far = .15f }, new { n = "Guitar side", p = Aside, o = mount, q = "m_LocalPosition.x", far = .12f } })
         {
             var tree = new BlendTree { name = ax.n, blendParameter = ax.p, blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy }; AssetDatabase.AddObjectToAsset(tree, r.fx);
-            tree.AddChild(Const(r, ax.n + " least", r.Path(mount), typeof(Transform), ax.q, -ax.far), 0); tree.AddChild(Const(r, ax.n + " most", r.Path(mount), typeof(Transform), ax.q, ax.far), 1); State(Layer(r.fx, ax.n), ax.n, tree);
+            tree.AddChild(Const(r, ax.n + " least", r.Path(ax.o), typeof(Transform), ax.q, -ax.far), 0); tree.AddChild(Const(r, ax.n + " most", r.Path(ax.o), typeof(Transform), ax.q, ax.far), 1); State(Layer(r.fx, ax.n), ax.n, tree);
         }
         // for Play For Me: the game's own spot, and nobody can swing it out of his hands
-        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.y", 0f };
+        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(rise), typeof(Transform), "m_LocalPosition.y", 0f };
         for (int i = 0; i < gs.Count; i++) for (int k = 0; k < 3; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalPosition." + "xyz"[k], at_[i][k] });
         r.still = Const(r, "Guitar held still", still.ToArray());
 
@@ -644,7 +662,8 @@ public static partial class TBRBAvatarBuilder
     }
 
     // a skinned mesh as a plain one, in its bone's own space
-    static Mesh Still(Rig r, SkinnedMeshRenderer smr, Transform bone, string name)
+    // (the same guitar in another finish uses the mesh of the first one: shapes)
+    static Mesh Still(Rig r, SkinnedMeshRenderer smr, Transform bone, string name, List<Mesh> shapes)
     {
         var bind = smr.sharedMesh.bindposes[Array.IndexOf(smr.bones, bone)];
         var me = UnityEngine.Object.Instantiate(smr.sharedMesh); me.name = name;
@@ -653,8 +672,21 @@ public static partial class TBRBAvatarBuilder
         me.tangents = me.tangents.Select(t => { var v = bind.MultiplyVector(t).normalized; return new Vector4(v.x, v.y, v.z, t.w); }).ToArray();
         me.boneWeights = null; me.bindposes = new Matrix4x4[0];
         me.RecalculateBounds();
+        var twin = shapes.FirstOrDefault(x => Twin(x, me)); if (twin) { Log("  " + InstName(name) + " is the " + InstName(twin.name) + " in another finish: one mesh for both"); UnityEngine.Object.DestroyImmediate(me); return twin; }
         string path = r.play + "/" + name + ".asset";
-        return Keep(me, path);
+        me = Keep(me, path); shapes.Add(me); return me;
+    }
+
+    // the same thing with another picture on it. The game's own copies differ in a few corners
+    static bool Twin(Mesh a, Mesh b)
+    {
+        if (a == b) return true; if (a.vertexCount != b.vertexCount || a.subMeshCount != b.subMeshCount || a.blendShapeCount != b.blendShapeCount || a.bindposes.Length != b.bindposes.Length) return false;
+        for (int i = 0; i < a.subMeshCount; i++) if (a.GetIndexCount(i) != b.GetIndexCount(i)) return false;
+        Vector3[] va = a.vertices, vb = b.vertices; Vector2[] ua = a.uv, ub = b.uv; if (ua.Length != ub.Length) return false; int off = 0, most = va.Length / 50; float far = Mathf.Max(1e-6f, a.bounds.size.magnitude * .001f);
+        for (int i = 0; i < va.Length; i++) if ((va[i] - vb[i]).magnitude > far || ua.Length > 0 && (ua[i] - ub[i]).magnitude > .003f) if (++off > most) return false;
+        Matrix4x4[] ma = a.bindposes, mb = b.bindposes; for (int i = 0; i < ma.Length; i++) for (int k = 0; k < 16; k++) if (Mathf.Abs(ma[i][k] - mb[i][k]) > .002f) return false;
+        BoneWeight[] wa = a.boneWeights, wb = b.boneWeights; off = 0; for (int i = 0; i < wa.Length; i++) if (wa[i].boneIndex0 != wb[i].boneIndex0 && ++off > most) return false;
+        return true;
     }
 
     // ---------------------------------------------------------------- hair

@@ -145,9 +145,9 @@ public static partial class TBRBAvatarBuilder
     {
         var man = Read(member); string he = Nice(member); var full = AssetDatabase.LoadAssetAtPath<GameObject>(Home + "/" + member + "/" + he + ".prefab");
         if (man == null || full == null) throw new Exception(he + " hasn't been made yet");
-        var suits = man.wardrobe.First(c => c.name == "Outfit").options; if (!suits.Any(s => outfits.Contains(s.name))) throw new Exception("he needs at least one outfit that he's got");
+        var suits = man.wardrobe.First(c => c.name == "Outfit").options; Func<Option, bool> picked = s => outfits.Contains(s.name) || s.also != null && s.also.Any(outfits.Contains); if (!suits.Any(picked)) throw new Exception("he needs at least one outfit that he's got");
         var go = (GameObject)PrefabUtility.InstantiatePrefab(full); var b = go.GetComponent<TBRBBeatle>(); if (!b) b = go.AddComponent<TBRBBeatle>(); b.member = member;
-        b.off = suits.Where(s => !outfits.Contains(s.name)).Select(s => "Outfit/" + s.name).Concat(man.instruments.Where(i => !instruments.Contains(i.name)).Select(i => "Inst/" + i.name)).Concat(man.props.Where(p => !props.Contains(p.name)).Select(p => "Prop/" + p.name)).Concat(off ?? new string[0]).ToList(); b.keep = (keep ?? new string[0]).ToList();
+        b.off = suits.Where(s => !picked(s)).Select(s => "Outfit/" + s.name).Concat(man.instruments.Where(i => !instruments.Contains(i.name)).Select(i => "Inst/" + i.name)).Concat(man.props.Where(p => !props.Contains(p.name)).Select(p => "Prop/" + p.name)).Concat(off ?? new string[0]).ToList(); b.keep = (keep ?? new string[0]).ToList();
         return Finish(b, title);
     }
 
@@ -196,8 +196,11 @@ public static partial class TBRBAvatarBuilder
         var bone = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Guitar" && t.parent && t.parent.name == "Guitars"); var lift = go.transform.Find("Drums/Height");
         for (int i = 0; i < guitars.Length; i++) if (!has(guitars[i])) { menuOff(P + "Guitar", i + 1); var t = bone ? bone.Find(guitars[i].label) : null; if (t) UnityEngine.Object.DestroyImmediate(t.gameObject); }
         for (int i = 0; i < kits.Length; i++) if (!has(kits[i])) { menuOff(P + "Drums", i + 1); var t = lift ? lift.Find("Kit " + kits[i].label) : null; if (t) UnityEngine.Object.DestroyImmediate(t.gameObject); }
+        // the kits share one set of pads: out with the ones only a kit he lost had
+        var pads = lift ? lift.Find("Contacts") : null;
+        if (pads) { var need = new HashSet<string>(kits.Where(has).SelectMany(k => k.part.play.pads).SelectMany(p => p.cymbal ? new[] { p.name, p.name + "Edge" } : new[] { p.name })); foreach (var t in pads.Cast<Transform>().Where(t => !need.Contains(t.name)).ToArray()) UnityEngine.Object.DestroyImmediate(t.gameObject); }
         var noMenu = new HashSet<string>();
-        if (guitars.Length > 0 && g0 < 0) { noMenu.Add("Guitars"); if (bone) UnityEngine.Object.DestroyImmediate(bone.parent.parent.name == "Guitar Place" ? bone.parent.parent.gameObject : bone.parent.gameObject); if (by.ContainsKey("GuitarPick") && by["GuitarPick"]) UnityEngine.Object.DestroyImmediate(by["GuitarPick"].gameObject); }
+        if (guitars.Length > 0 && g0 < 0) { noMenu.Add("Guitars"); if (bone) { var place = bone.parent; for (var t = bone; t && t != go.transform; t = t.parent) if (t.name == "Guitar Place") place = t; UnityEngine.Object.DestroyImmediate(place.gameObject); } if (by.ContainsKey("GuitarPick") && by["GuitarPick"]) UnityEngine.Object.DestroyImmediate(by["GuitarPick"].gameObject); }
         if (kits.Length > 0 && d0 < 0)
         {
             noMenu.Add("Drums"); var t = go.transform.Find("Drums"); if (t) UnityEngine.Object.DestroyImmediate(t.gameObject);

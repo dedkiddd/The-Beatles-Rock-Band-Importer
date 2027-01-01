@@ -3,6 +3,9 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **Avatar fixes:** guitar Up / Down works (see GOTCHAS, Animators), the pick sits between thumb and finger, the three 4001s are one mesh, all kits share one set of pads (14 contacts, was 107), no more "hasn't got these yet" for Ringo's third Pepper suit. George also got the Fender VI and ES-345.
+- **Quest avatars fit:** fewer polys (three steps in the Maker), no mesh over 65,535 corners, compressed loops, and an estimate of the upload size. With every outfit and the owner's instrument lists, weighed from built parts: Paul 7.2, John 8.0, George 7.3, Ringo with 11 kits about 8.5 MB.
+  Tested in the editor: both dials through the real FX controller, pads on all 11 kits, his hands in the loops (1.2 mm off at most), pictures of PC and Quest side by side. Not tested: a real upload, VRChat, a real Quest.
 - **Instrument lists:** "His" in the Beatle Maker is now the owner's list per Beatle (`His` in `TBRBBeatleMaker.cs`), and can hold a flipped guitar: Paul's Les Paul. New guitar: J-160E Shea Sunburst, see GAME-FILES. Whoever still had exactly the old list ticked gets the new one. All four exported and rebuilt: John 52, Paul 11, George 14, Ringo 11 instruments, 178 to 205 of 256 synced bits. Not tested: VRChat.
 - **Drumsticks:** 9 cm longer (48 cm), easier to play with. The game's length is a shape key, `Game Length`, that the "Stick length" layer turns on while he plays by himself, because his arms in those beats were made for it. The colour is the game's own under its warm lamps (it has no texture, and is green in white light). Ringo and Ringo Quest rebuilt, both lengths measured. Not tested: VRChat, VR.
 - **Unused Wii models:** looked at all 690 that only the Wii disc has, see GAME-FILES. Not in the add-on yet.

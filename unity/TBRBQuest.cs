@@ -55,9 +55,10 @@ public static partial class TBRBAvatarBuilder
     }
     enum K { Cloth, Skin, Hair, Eye, Shiny }
 
-    public static GameObject Quest(GameObject pc, bool bright)
+    // light: how far he may be off the PC one, 0 nowhere (every triangle), 1 a little, 2 more
+    public static GameObject Quest(GameObject pc, bool bright, int light = 1)
     {
-        log.Length = 0;
+        log.Length = 0; Cutter.light = light;
         string file = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(pc); if (string.IsNullOrEmpty(file)) file = AssetDatabase.GetAssetPath(pc);
         if (string.IsNullOrEmpty(file)) throw new Exception("make the PC one first");
         string name = pc.name + (bright ? " Quest Bright" : " Quest"), home = Path.GetDirectoryName(file).Replace('\\', '/'), dir = home + "/" + (bright ? "Quest Bright" : "Quest");
@@ -74,12 +75,38 @@ public static partial class TBRBAvatarBuilder
             Limits(go);
             PrefabUtility.SaveAsPrefabAssetAndConnect(go, home + "/" + name + ".prefab", InteractionMode.AutomatedAction);
             AssetDatabase.SaveAssets();
+            QuestMB = Heavy(go);
+            // over the limit: pack his pictures tighter, what he plays first
+            foreach (var n in new[] { "Instruments", "Clothes" }) { if (QuestMB < 9.5f) break; bool any = false; foreach (var x in new[] { " Colour.png", " Normal.png", " Shine.png" }) any |= Tighter(dir + "/" + n + x); if (any) { float was = QuestMB; QuestMB = Heavy(go); Log("  " + was.ToString("0.0") + " MB was too much, so the " + n.ToLower() + "' pictures are packed tighter"); } }
+            Log("About " + QuestMB.ToString("0.0") + " MB to upload, Quest allows 10");
         }
         catch { UnityEngine.Object.DestroyImmediate(go); throw; }
         finally { EditorUtility.ClearProgressBar(); }
         Undo.RegisterCreatedObjectUndo(go, "Make " + name); if (go.scene.IsValid()) UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go.scene);
         Debug.Log("[TBRB] " + name + "\n" + log);
         return go;
+    }
+
+    // What he'll weigh. Only VRChat's own build knows for sure, but that takes minutes: this is what its parts came to when they were built
+    public static float QuestMB;
+    static bool Tighter(string path)
+    {
+        var i = AssetImporter.GetAtPath(path) as TextureImporter; if (!i) return false; var s = i.GetPlatformTextureSettings("Android"); if (s.format != TextureImporterFormat.ASTC_6x6) return false;
+        s.format = TextureImporterFormat.ASTC_8x8; i.SetPlatformTextureSettings(s); i.SaveAndReimport(); return true;
+    }
+    static float PerPixel(Texture t) { var i = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(t)) as TextureImporter; var s = i ? i.GetPlatformTextureSettings("Android") : null; return s == null || !s.overridden ? .5f : s.format == TextureImporterFormat.ASTC_8x8 ? .25f : s.format == TextureImporterFormat.RGB24 ? 3 : .445f; }
+    static float Heavy(GameObject go)
+    {
+        float meshes = 0, pictures = 0, moves = 0;
+        foreach (var m in go.GetComponentsInChildren<Renderer>(true).Select(MeshOf).Where(x => x).Distinct())
+        {
+            float tri = 0; for (int i = 0; i < m.subMeshCount; i++) tri += m.GetIndexCount(i) / 3; bool big = m.vertexCount > 65535;
+            meshes += m.vertexCount * (big ? 90 : 25) + tri * (big ? 12 : 6); if (m.blendShapeCount > 0) meshes += m.vertexCount * m.blendShapeCount * 2f;
+        }
+        var seen = new HashSet<Texture>(); foreach (var m in go.GetComponentsInChildren<Renderer>(true).SelectMany(x => x.sharedMaterials).Where(x => x).Distinct()) foreach (var n in m.GetTexturePropertyNames()) { var t = m.GetTexture(n); if (t && seen.Add(t)) pictures += t.width * t.height * PerPixel(t) * (t.mipmapCount > 1 ? 1.333f : 1); }
+        var d = go.GetComponent<VRCAvatarDescriptor>(); foreach (var c in d.baseAnimationLayers.Concat(d.specialAnimationLayers).Select(x => x.animatorController).Where(x => x).Distinct().SelectMany(x => x.animationClips).Distinct()) moves += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c);
+        Log("  raw: meshes " + (meshes / 1e6f).ToString("0.0") + ", pictures " + (pictures / 1e6f).ToString("0.0") + ", animations " + (moves / 1e6f).ToString("0.0") + " MB");
+        return (meshes * .5f + pictures * .7f + moves * .021f + 7e5f) / 1048576f;
     }
 
     // ---------------------------------------------------------------- reading what's there
@@ -106,7 +133,7 @@ public static partial class TBRBAvatarBuilder
                 }
             }
         }
-        foreach (var k in looks.Values) Shine(k);
+        foreach (var k in looks.Values) Shine(k); var twins = new List<string>();
         Cutter.coats = all.Sum(r => r.sharedMaterials.Count(m => m && m.shader.name == "TBRB/Character" && m.GetFloat("_Fur") > .5f));      // they share what fur he can have
         foreach (var k in looks.Values) { if (k.uv.width > 2.2f || k.uv.height > 2.2f) k.own = true; if (k.glass || k.own) k.page = -1; }
         var shine = new Dictionary<string, Material>(); var pages = looks.Values.Where(k => k.page >= 0).GroupBy(k => k.page).ToDictionary(g => g.Key, g => Atlas(g.ToList(), dir, g.Key == 0 ? "Clothes" : "Instruments", bright, bake));
@@ -117,19 +144,33 @@ public static partial class TBRBAvatarBuilder
         if (!bright) for (int page = 0; page < 2; page++) HairShine(all.Where(r => Page(go.transform, r) == page).ToArray(), dir, page);
         // meshes, with whatever they need cut
         var store = new Mesh { name = "Meshes" }; string mp = dir + "/Meshes.asset"; AssetDatabase.CreateAsset(store, mp);
-        var done = new Dictionary<string, KeyValuePair<Mesh, Material[]>>(); int before = 0, after = 0, tufts = 0;
+        var done = new Dictionary<string, KeyValuePair<Mesh, Material[]>>(); int before = 0, after = 0, tufts = 0; var shared = new List<Shared>();
+        Func<Stuff, Out, Material> paint = (k, o) => QuestMaterial(new Out { look = k, glass = o.glass, fur = o.fur }, dir, bright, toon, bake, pages, shine);
         foreach (var r in all)
         {
-            var me = MeshOf(r); string id = me.GetInstanceID() + ":" + Page(go.transform, r) + ":" + string.Join(",", r.sharedMaterials.Select(m => m ? m.GetInstanceID() : 0)); KeyValuePair<Mesh, Material[]> d;
+            var me = MeshOf(r); var ms = r.sharedMaterials; string id = me.GetInstanceID() + ":" + Page(go.transform, r) + ":" + string.Join(",", ms.Select(m => m ? m.GetInstanceID() : 0)); KeyValuePair<Mesh, Material[]> d;
             if (!done.TryGetValue(id, out d))
             {
                 EditorUtility.DisplayProgressBar("Making " + go.name, r.name, .4f + .5f * done.Count / all.Length);
-                var c = new Cutter(me, r); var ms = r.sharedMaterials;
-                for (int s = 0; s < me.subMeshCount && s < ms.Length; s++) { Stuff k; if (ms[s] && looks.TryGetValue(key(r, ms[s]), out k)) c.Add(k, s, k.page < 0 ? null : pages[k.page]); else if (ms[s]) c.Keep(s, ms[s]); }
-                int tri = 0; for (int s = 0; s < me.subMeshCount; s++) tri += (int)me.GetIndexCount(s) / 3; before += tri; tufts += c.tufts; if (c.turned > 0) Log(r.name + ": " + c.turned + " of " + me.vertexCount + " normals pointed inwards");
-                var mats = new List<Material>(); var made = c.Build(o => o.keep ? o.keep : QuestMaterial(o, dir, bright, toon, bake, pages, shine), mats);
-                if (made) { made.name = me.name; MeshUtility.SetMeshCompression(made, ModelImporterMeshCompression.Low); AssetDatabase.AddObjectToAsset(made, mp); for (int s = 0; s < made.subMeshCount; s++) after += (int)made.GetIndexCount(s) / 3; }
-                done[id] = d = new KeyValuePair<Mesh, Material[]>(made, mats.ToArray());
+                var mine = Enumerable.Range(0, me.subMeshCount).Select(s => { Stuff k; return s < ms.Length && ms[s] && looks.TryGetValue(key(r, ms[s]), out k) ? k : null; }).ToArray();
+                // the same guitar or drum kit in another finish: one mesh, and materials that look somewhere else on the atlas
+                var twin = shared.FirstOrDefault(x => x.Fits(me, mine));
+                if (twin != null)
+                {
+                    done[id] = d = new KeyValuePair<Mesh, Material[]>(twin.made, twin.parts.Select(o => o.keep ? o.keep : Elsewhere(paint(mine[Array.IndexOf(twin.looks, o.look)], o), o.look, mine[Array.IndexOf(twin.looks, o.look)], pages, dir, shine)).ToArray());
+                    twins.Add(r.name);
+                }
+                else
+                {
+                    bool again = mine.All(k => k != null) && all.Any(x => x != r && !x.sharedMaterials.SequenceEqual(ms) && MeshOf(x).vertexCount == me.vertexCount && Twin(me, MeshOf(x)));
+                    var c = new Cutter(me, r, mine.Select(k => k == null || k.cut || k.fur || k.glass || k.strings).ToArray());
+                    for (int s = 0; s < me.subMeshCount && s < ms.Length; s++) { var k = mine[s]; if (k != null) c.Add(k, s, k.page < 0 ? null : pages[k.page]); else if (ms[s]) c.Keep(s, ms[s]); }
+                    int tri = 0; for (int s = 0; s < me.subMeshCount; s++) tri += (int)me.GetIndexCount(s) / 3; before += tri; tufts += c.tufts; if (c.turned > 0) Log(r.name + ": " + c.turned + " of " + me.vertexCount + " normals pointed inwards");
+                    var mats = new List<Material>(); var parts = new List<Out>(); var made = c.Build(o => o.keep ? o.keep : paint(o.look, o), mats, parts, again, !bright);
+                    if (made) { made.name = me.name; MeshUtility.SetMeshCompression(made, ModelImporterMeshCompression.Low); AssetDatabase.AddObjectToAsset(made, mp); for (int s = 0; s < made.subMeshCount; s++) after += (int)made.GetIndexCount(s) / 3; }
+                    if (made && again) shared.Add(new Shared { me = me, made = made, looks = mine, parts = parts });
+                    done[id] = d = new KeyValuePair<Mesh, Material[]>(made, mats.ToArray());
+                }
             }
             var sk = r as SkinnedMeshRenderer;
             if (!d.Key) { UnityEngine.Object.DestroyImmediate(r); continue; }
@@ -138,8 +179,32 @@ public static partial class TBRBAvatarBuilder
             r.sharedMaterials = d.Value;
         }
         AssetDatabase.SaveAssets();
-        Log(before + " triangles on PC, " + after + " on Quest" + (tufts > 0 ? ", " + tufts + " of them fur" : ""));
+        Log(before + " triangles on PC, " + after + " on Quest" + (tufts > 0 ? ", " + tufts + " of them fur" : "") + (twins.Count > 0 ? ". Share a mesh with another finish: " + string.Join(", ", twins) : ""));
         Log(shine.Count + " materials, " + pages.Count + " atlas" + (pages.Count == 1 ? "" : "es") + (looks.Values.Any(k => k.own) ? ", too tiled for an atlas: " + string.Join(", ", looks.Values.Where(k => k.own).Select(k => k.m.name)) : ""));
+    }
+
+    class Shared
+    {
+        public Mesh me, made; public Stuff[] looks; public List<Out> parts;
+        public bool Fits(Mesh m, Stuff[] mine)
+        {
+            if (m.vertexCount != me.vertexCount || mine.Length != looks.Length) return false;
+            for (int i = 0; i < mine.Length; i++)
+            {
+                Stuff a = looks[i], b = mine[i]; if (a == null || b == null) return false; if (Array.IndexOf(looks, a) != i && mine[Array.IndexOf(looks, a)] != b) return false; if (a == b) continue;
+                if (a.page != b.page || a.cut || b.cut || a.fur || b.fur || a.glass || b.glass || a.strings != b.strings || a.uv.width < 1e-4f || a.uv.height < 1e-4f || b.uv.width < 1e-4f || b.uv.height < 1e-4f) return false;
+            }
+            return Twin(me, m);
+        }
+    }
+    // a material of b, for a mesh that was laid out for a
+    static Material Elsewhere(Material m, Stuff a, Stuff b, Dictionary<int, Sheet> pages, string dir, Dictionary<string, Material> made)
+    {
+        if (a == b || b.page < 0) return m; var s = pages[b.page]; var size = new Vector2(s.w, s.h);
+        Vector2 by = new Vector2(b.at.width / b.uv.width / (a.at.width / a.uv.width), b.at.height / b.uv.height / (a.at.height / a.uv.height)), from = new Vector2(a.at.x - a.uv.x * a.at.width / a.uv.width, a.at.y - a.uv.y * a.at.height / a.uv.height), to = new Vector2(b.at.x - b.uv.x * b.at.width / b.uv.width, b.at.y - b.uv.y * b.at.height / b.uv.height);
+        var off = new Vector2((to.x - from.x * by.x) / size.x, (to.y - from.y * by.y) / size.y); string id = m.name + " for " + b.m.name + " " + a.m.name; Material x; if (made.TryGetValue(id, out x)) return x;
+        x = new Material(m) { name = m.name + " " + b.m.name }; foreach (var n in new[] { "_MainTex", "_BumpMap", "_MatcapMask" }) if (x.HasProperty(n)) { x.SetTextureScale(n, by); x.SetTextureOffset(n, off); }
+        AssetDatabase.CreateAsset(x, AssetDatabase.GenerateUniqueAssetPath(dir + "/" + string.Concat(x.name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '-' : ch)) + ".mat")); made[id] = x; return x;
     }
 
     static int Page(Transform root, Renderer r)      // 0: him and his clothes, 1: what he plays and stands next to
@@ -400,12 +465,12 @@ public static partial class TBRBAvatarBuilder
 
     class Cutter
     {
-        readonly Mesh me; readonly Vector3[] vs, ns; readonly Vector4[] ts; readonly Vector2[] uv; readonly Vector2[] layer; readonly BoneWeight[] bw; readonly Matrix4x4 world; public int tufts, turned; public static int coats = 1;
+        readonly Mesh me; readonly Vector3[] vs, ns; readonly Vector4[] ts; readonly Vector2[] uv; readonly Vector2[] layer; readonly BoneWeight[] bw; readonly Matrix4x4 world; public int tufts, turned; public static int coats = 1, light = 1; readonly int[][] thin;
         // every new corner: a mix of three old ones, and what fur adds to that
         readonly List<int> ia = new List<int>(), ib = new List<int>(), ic = new List<int>(); readonly List<Pt> mix = new List<Pt>(); readonly List<Vector2> nuv = new List<Vector2>(); readonly List<Vector3> push = new List<Vector3>(), nn = new List<Vector3>(); readonly List<Color> col = new List<Color>();
         readonly List<Out> outs = new List<Out>(); readonly Dictionary<long, int> plain = new Dictionary<long, int>(); bool colored;
 
-        public Cutter(Mesh m, Renderer r)
+        public Cutter(Mesh m, Renderer r, bool[] whole)
         {
             me = m; vs = m.vertices; ns = m.normals; ts = m.tangents; uv = m.uv; bw = m.boneWeights; layer = m.uv2; if (uv.Length == 0) uv = new Vector2[vs.Length]; if (ns.Length == 0) { m = UnityEngine.Object.Instantiate(m); m.RecalculateNormals(); ns = m.normals; UnityEngine.Object.DestroyImmediate(m); }
             if (ts.Length == 0) ts = Enumerable.Repeat(new Vector4(1, 0, 0, 1), vs.Length).ToArray();
@@ -413,6 +478,7 @@ public static partial class TBRBAvatarBuilder
             var face = new Vector3[vs.Length]; for (int q = 0; q < me.subMeshCount; q++) { if (me.GetTopology(q) != MeshTopology.Triangles) continue; var t = me.GetTriangles(q); for (int i = 0; i < t.Length; i += 3) { var f = Vector3.Cross(vs[t[i + 1]] - vs[t[i]], vs[t[i + 2]] - vs[t[i]]); for (int j = 0; j < 3; j++) face[t[i + j]] += f; } }
             ts = (Vector4[])ts.Clone(); ns = (Vector3[])ns.Clone(); for (int i = 0; i < vs.Length; i++) if (Vector3.Dot(face[i].normalized, ns[i].normalized) < -.5f) { ns[i] = -ns[i]; ts[i].w = -ts[i].w; turned++; }
             var s = r as SkinnedMeshRenderer; world = s && s.bones.Length > 0 && s.bones[0] ? s.bones[0].localToWorldMatrix * me.bindposes[0] : r.localToWorldMatrix;
+            thin = light == 0 ? null : Thinner.Run(me, whole, (light == 1 ? .0028f : .0055f) / Mathf.Max(1e-6f, world.MultiplyVector(Vector3.one.normalized).magnitude));
         }
         Out To(Stuff k, bool glass, bool fur) { var o = outs.FirstOrDefault(x => x.look == k && x.glass == glass && x.fur == fur); if (o == null) outs.Add(o = new Out { look = k, glass = glass, fur = fur }); return o; }
 
@@ -428,11 +494,13 @@ public static partial class TBRBAvatarBuilder
         static Vector2 Map(Stuff k, Vector2 p, Sheet s) { return s == null ? p : new Vector2((k.at.x + (k.uv.width < 1e-5f ? .5f : (p.x - k.uv.x) / k.uv.width) * k.at.width) / s.w, (k.at.y + (k.uv.height < 1e-5f ? .5f : (p.y - k.uv.y) / k.uv.height) * k.at.height) / s.h); }
         static Vector2 At(Vector2 a, Vector2 b, Vector2 c, Pt p) { return a * p.a + b * p.b + c * p.c; }
 
-        public void Keep(int s, Material m) { var o = new Out { keep = m }; outs.Add(o); foreach (int v in me.GetTriangles(s)) o.tri.Add(Vert(v, v, v, new Pt(1, 0, 0), uv[v], Vector3.zero, Vector3.zero, Color.white)); }
+        int[] Tris(int s) { return thin != null ? thin[s] : me.GetTriangles(s); }
+
+        public void Keep(int s, Material m) { var o = new Out { keep = m }; outs.Add(o); foreach (int v in Tris(s)) o.tri.Add(Vert(v, v, v, new Pt(1, 0, 0), uv[v], Vector3.zero, Vector3.zero, Color.white)); }
 
         public void Add(Stuff k, int sub, Sheet s)
         {
-            var t = me.GetTriangles(sub);
+            var t = Tris(sub);
             if (k.glass) { var c = k.m.GetColor("_Color").linear; float a = k.m.GetColor("_Color").a; var tint = Color.Lerp(Color.white, new Color(c.r, c.g, c.b, 1), a); colored = true; var o = To(k, true, false); foreach (int v in t) o.tri.Add(Vert(v, v, v, new Pt(1, 0, 0), uv[v], Vector3.zero, Vector3.zero, tint)); return; }
             if (k.fur) { Fur(k, t, s); return; }
             var to = To(k, false, false); KeyValuePair<bool, List<Vector2>>? bands = null; if (k.strings && k.cut) bands = Bands(k);
@@ -520,7 +588,8 @@ public static partial class TBRBAvatarBuilder
                 for (int j = 0; j < 3; j++) { var nw = world.MultiplyVector(ns[t[i + j]]).normalized; o.tri.Add(Vert(t[i + j], t[i + j], t[i + j], new Pt(1, 0, 0), Map(k, uv[t[i + j]] - tile, s), back.MultiplyVector(grow(nw, droop(nw), Half)), Vector3.zero, Color.white)); skin.Add(t[i + j]); }
                 Vector3 a = world.MultiplyPoint3x4(vs[t[i]]), b = world.MultiplyPoint3x4(vs[t[i + 1]]), c = world.MultiplyPoint3x4(vs[t[i + 2]]); area += Vector3.Cross(b - a, c - a).magnitude / 2; sum.Add(area);
             }
-            int Most = Mathf.Min(15000, 24000 / Mathf.Max(1, coats)); float wide = Mathf.Clamp(len * .11f, .003f, .006f); int count = Mathf.Clamp((int)(area / (len * wide) * 3f), 200, Most); var rnd = new System.Random(7); Func<float> R = () => (float)rnd.NextDouble();
+            // a mesh with more than 65535 corners can't be compressed, and then this coat alone weighs as much as all his other clothes together
+            int Most = Mathf.Min(light == 2 ? 6000 : light == 1 ? 9000 : 13000, 24000 / Mathf.Max(1, coats), (64000 - ia.Count - vs.Length) / 4); float fat = Mathf.Sqrt(13000f / Mathf.Clamp(Most, 3000, 13000)); float wide = Mathf.Clamp(len * .11f, .003f, .006f) * fat; int count = Mathf.Clamp((int)(area / (len * wide) * 3f), 200, Most); var rnd = new System.Random(7); Func<float> R = () => (float)rnd.NextDouble();
             for (int n = 0; n < count; n++)
             {
                 float want = (n + R()) / count * area; int f = sum.BinarySearch(want); if (f < 0) f = ~f; f = Mathf.Min(f, sum.Count - 1); int a = skin[f * 3], b = skin[f * 3 + 1], c = skin[f * 3 + 2];
@@ -538,7 +607,7 @@ public static partial class TBRBAvatarBuilder
             Log(k.m.name + ": " + count + " hairs of " + (len * 100).ToString("0.0") + " cm on " + area.ToString("0.0") + " m2");
         }
 
-        public Mesh Build(Func<Out, Material> material, List<Material> mats)
+        public Mesh Build(Func<Out, Material> material, List<Material> mats, List<Out> order, bool apart, bool bumpy)
         {
             // parts that end up with the same material are one part
             var live = outs.Where(o => o.tri.Count > 0).ToList(); if (live.Count == 0) return null;
@@ -546,7 +615,7 @@ public static partial class TBRBAvatarBuilder
             Func<Vector3[], int, Vector3> v3 = (x, i) => x[ia[i]] * mix[i].a + x[ib[i]] * mix[i].b + x[ic[i]] * mix[i].c;
             var pos = new Vector3[nv]; var nor = new Vector3[nv]; var tan = new Vector4[nv];
             for (int i = 0; i < nv; i++) { pos[i] = v3(vs, i) + push[i]; nor[i] = nn[i] != Vector3.zero ? nn[i] : v3(ns, i).normalized; var t = ts[ia[i]] * mix[i].a + ts[ib[i]] * mix[i].b + ts[ic[i]] * mix[i].c; var d = new Vector3(t.x, t.y, t.z).normalized; tan[i] = new Vector4(d.x, d.y, d.z, ts[ia[i]].w); }
-            m.vertices = pos; m.normals = nor; m.tangents = tan; m.uv = nuv.ToArray(); if (colored) m.colors = col.ToArray();
+            m.vertices = pos; m.normals = nor; if (bumpy) m.tangents = tan; m.uv = nuv.ToArray(); if (colored) m.colors32 = col.Select(c => (Color32)c).ToArray();
             if (bw.Length > 0)
             {
                 var w = new BoneWeight[nv];
@@ -559,14 +628,111 @@ public static partial class TBRBAvatarBuilder
                 }
                 m.boneWeights = w; m.bindposes = me.bindposes;
             }
-            var a0 = new Vector3[vs.Length]; var a1 = new Vector3[vs.Length]; var b0 = new Vector3[nv]; var b1 = new Vector3[nv];
+            var a0 = new Vector3[vs.Length]; var a1 = new Vector3[vs.Length]; var b0 = new Vector3[nv]; var b1 = new Vector3[nv]; float tiny = 3e-5f / Mathf.Max(1e-6f, world.MultiplyVector(Vector3.one.normalized).magnitude); tiny *= tiny;
             for (int s = 0; s < me.blendShapeCount; s++) for (int f = 0; f < me.GetBlendShapeFrameCount(s); f++)
             {
-                me.GetBlendShapeFrameVertices(s, f, a0, a1, null); for (int i = 0; i < nv; i++) { b0[i] = v3(a0, i); b1[i] = v3(a1, i); }
-                m.AddBlendShapeFrame(me.GetBlendShapeName(s), me.GetBlendShapeFrameWeight(s, f), b0, b1, null);
+                me.GetBlendShapeFrameVertices(s, f, a0, a1, null); for (int i = 0; i < nv; i++) { b0[i] = v3(a0, i); if (bumpy) b1[i] = v3(a1, i); if (b0[i].sqrMagnitude < tiny) b0[i] = b1[i] = Vector3.zero; }
+                m.AddBlendShapeFrame(me.GetBlendShapeName(s), me.GetBlendShapeFrameWeight(s, f), b0, bumpy ? b1 : null, null);
             }
-            var parts = live.GroupBy(material).ToArray(); m.subMeshCount = parts.Length; for (int i = 0; i < parts.Length; i++) { m.SetTriangles(parts[i].SelectMany(o => o.tri).ToList(), i); mats.Add(parts[i].Key); }
+            var parts = apart ? live.Select(o => new[] { o }).ToArray() : live.GroupBy(material).Select(g => g.ToArray()).ToArray(); m.subMeshCount = parts.Length; for (int i = 0; i < parts.Length; i++) { m.SetTriangles(parts[i].SelectMany(o => o.tri).ToList(), i); mats.Add(material(parts[i][0])); order.Add(parts[i][0]); }
             m.RecalculateBounds(); m.Optimize(); return m;
+        }
+    }
+
+    // ---------------------------------------------------------------- fewer triangles
+    // One corner at a time slides onto a neighbour, the least visible first, until the next one would move the surface, its picture or how it
+    // bends by more than `err`. No corner is ever invented, so weights, face shapes and seams stay exactly what they were.
+    class Thinner
+    {
+        struct Step { public double cost; public int u, v; }
+        readonly Vector3[] p, n; readonly Vector2[] uv; readonly BoneWeight[] bw; readonly int[] to, sub; readonly int[][] tri; readonly List<int>[] at; readonly bool[] dead, fixd, rim; readonly double[][] q; readonly double[] w, sofar; readonly double most;
+        readonly List<Step> heap = new List<Step>(); readonly int subs;
+
+        public static int[][] Run(Mesh me, bool[] whole, float err) { return new Thinner(me, whole, err).Go(); }
+
+        Thinner(Mesh me, bool[] whole, float err)
+        {
+            p = me.vertices; n = me.normals; uv = me.uv; bw = me.boneWeights; subs = me.subMeshCount; most = (double)err * err; int N = p.Length; to = new int[N]; var seen = new Dictionary<Vector3, int>(); for (int i = 0; i < N; i++) { int k; if (!seen.TryGetValue(p[i], out k)) seen[p[i]] = k = i; to[i] = k; }
+            var all = new List<int[]>(); var of = new List<int>(); for (int s = 0; s < me.subMeshCount; s++) { var t = me.GetTriangles(s); for (int i = 0; i < t.Length; i += 3) { all.Add(new[] { t[i], t[i + 1], t[i + 2] }); of.Add(s); } }
+            tri = all.ToArray(); sub = of.ToArray(); dead = new bool[tri.Length]; at = new List<int>[N]; fixd = new bool[N]; rim = new bool[N]; q = new double[N][]; w = new double[N]; sofar = new double[N];
+            for (int i = 0; i < N; i++) if (to[i] == i) { at[i] = new List<int>(6); q[i] = new double[10]; }
+            var edge = new Dictionary<long, int[]>();
+            for (int t = 0; t < tri.Length; t++)
+            {
+                int a = to[tri[t][0]], b = to[tri[t][1]], c = to[tri[t][2]]; if (a == b || b == c || a == c) { foreach (int x in new[] { a, b, c }) fixd[x] = true; continue; }
+                foreach (int x in new[] { a, b, c }) { at[x].Add(t); if (sub[t] < whole.Length && whole[sub[t]]) fixd[x] = true; }
+                var f = Vector3.Cross(p[b] - p[a], p[c] - p[a]); float ar = f.magnitude; if (ar < 1e-14f) continue; foreach (int x in new[] { a, b, c }) { Plane(x, f / ar, p[a], ar); w[x] += ar; }
+                for (int k = 0; k < 3; k++) { long e = Key(to[tri[t][k]], to[tri[t][(k + 1) % 3]]); int[] l; if (!edge.TryGetValue(e, out l)) edge[e] = new[] { t, -1, 1 }; else { if (l[1] < 0) l[1] = t; l[2]++; } }
+            }
+            foreach (var e in edge)
+            {
+                int a = (int)(e.Key >> 32), b = (int)(e.Key & 0xffffffff), t = e.Value[0]; if (e.Value[2] > 2) { fixd[a] = fixd[b] = true; continue; } bool open = e.Value[2] == 1; if (open) rim[a] = rim[b] = true;
+                bool seam = !open && (sub[t] != sub[e.Value[1]] || Side(t, a) != Side(e.Value[1], a) || Side(t, b) != Side(e.Value[1], b)); if (!open && !seam) continue;
+                var d = p[b] - p[a]; var f = Vector3.Cross(p[to[tri[t][1]]] - p[to[tri[t][0]]], p[to[tri[t][2]]] - p[to[tri[t][0]]]); var g = Vector3.Cross(d, f).normalized; if (g == Vector3.zero) continue; float l2 = d.sqrMagnitude * (open ? 3 : 1); Plane(a, g, p[a], l2); Plane(b, g, p[a], l2);
+            }
+            // the mouth and the eyelids keep every corner
+            var d0 = new Vector3[N]; float still = err * .2f; for (int s = 0; s < me.blendShapeCount; s++) { if (me.GetBlendShapeName(s).StartsWith("hide_")) continue; me.GetBlendShapeFrameVertices(s, me.GetBlendShapeFrameCount(s) - 1, d0, null, null); for (int i = 0; i < N; i++) if (d0[i].sqrMagnitude > still * still) fixd[to[i]] = true; }
+        }
+        static long Key(int a, int b) { return a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a; }
+        int Side(int t, int c) { var x = tri[t]; return to[x[0]] == c ? x[0] : to[x[1]] == c ? x[1] : x[2]; }
+        bool Has(int t, int c) { var x = tri[t]; return to[x[0]] == c || to[x[1]] == c || to[x[2]] == c; }
+        void Plane(int i, Vector3 m, Vector3 o, double k) { double a = m.x, b = m.y, c = m.z, d = -(a * o.x + b * o.y + c * o.z); var z = q[i]; z[0] += k * a * a; z[1] += k * a * b; z[2] += k * a * c; z[3] += k * a * d; z[4] += k * b * b; z[5] += k * b * c; z[6] += k * b * d; z[7] += k * c * c; z[8] += k * c * d; z[9] += k * d * d; }
+        static double Off(double[] z, Vector3 o) { double x = o.x, y = o.y, h = o.z; return Math.Max(0, z[0] * x * x + 2 * z[1] * x * y + 2 * z[2] * x * h + 2 * z[3] * x + z[4] * y * y + 2 * z[5] * y * h + 2 * z[6] * y + z[7] * h * h + 2 * z[8] * h + z[9]); }
+
+        // what it costs to slide corner u onto its neighbour v, and which of v's sides each side of u becomes
+        double Cost(int u, int v, Dictionary<int, int> map)
+        {
+            const double No = double.MaxValue; map.Clear(); if (fixd[u] || at[u].Count == 0 || w[u] <= 0) return No; int both = 0;
+            foreach (int t in at[u]) if (Has(t, v)) { both++; int a = Side(t, u), b = Side(t, v), old; if (map.TryGetValue(a, out old) && old != b) return No; map[a] = b; }
+            if (both == 0 || both > 2 || rim[u] && both != 1) return No;
+            foreach (int t in at[u]) if (!map.ContainsKey(Side(t, u))) return No;
+            var near = new HashSet<int>(); foreach (int t in at[u]) foreach (int x in tri[t]) near.Add(to[x]); var two = new HashSet<int>(); foreach (int t in at[v]) foreach (int x in tri[t]) if (near.Contains(to[x])) two.Add(to[x]); if (two.Count - 2 != both) return No;
+            double cost = Off(q[u], p[v]) / w[u]; if (cost > most) return No; var fit = new Dictionary<int, double>(); var bad = new Dictionary<int, double>();
+            foreach (int t in at[u])
+            {
+                if (Has(t, v)) continue; var x = tri[t]; int k = to[x[0]] == u ? 0 : to[x[1]] == u ? 1 : 2, wu = x[k], wv = map[wu], ib = x[(k + 1) % 3], ic = x[(k + 2) % 3]; Vector3 a = p[v], b = p[ib], c = p[ic], f0 = Vector3.Cross(b - p[u], c - p[u]), f1 = Vector3.Cross(b - a, c - a);
+                float m1 = f1.magnitude; if (m1 < 1e-14f || Vector3.Dot(f0, f1) < .35f * f0.magnitude * m1) return No;
+                // where u was, on the new triangle
+                var f = f1 / m1; float l0 = Vector3.Dot(Vector3.Cross(b - p[u], c - p[u]), f) / m1, l1 = Vector3.Dot(Vector3.Cross(c - p[u], a - p[u]), f) / m1, l2 = 1 - l0 - l1, inn = Mathf.Min(l0, l1, l2); double had; if (fit.TryGetValue(wu, out had) && had >= inn) continue; fit[wu] = inn;
+                if (inn < -.02f) { float z = 1 / (Mathf.Max(0, l0) + Mathf.Max(0, l1) + Mathf.Max(0, l2)); l0 = Mathf.Max(0, l0) * z; l1 = Mathf.Max(0, l1) * z; l2 = Mathf.Max(0, l2) * z; }
+                double e = 0; if (uv.Length > 0) { Vector2 da = uv[ib] - uv[wv], db = uv[ic] - uv[wv]; float ua = Mathf.Abs(da.x * db.y - da.y * db.x), per = ua > 1e-10f ? Mathf.Sqrt(m1 / ua) : 0; var miss = uv[wv] * l0 + uv[ib] * l1 + uv[ic] * l2 - uv[wu]; double g = miss.magnitude * per; e += g * g; }
+                float span = (p[u] - a).magnitude; if (n.Length > 0) { var nn = (n[wv] * l0 + n[ib] * l1 + n[ic] * l2).normalized; e += span * span * .03 * Math.Max(0, 1 - Vector3.Dot(nn, n[wu])); }
+                if (bw.Length > 0) { double g = span * .12 * Bend(bw[wu], bw[wv], l0, bw[ib], l1, bw[ic], l2); e += g * g; }
+                bad[wu] = e;
+            }
+            if (bad.Count > 0) cost += bad.Values.Max(); double all = Math.Sqrt(cost) + sofar[u]; cost = all * all; return cost > most ? No : cost;       // small steps add up
+        }
+        static double Bend(BoneWeight u, BoneWeight a, float x, BoneWeight b, float y, BoneWeight c, float z)
+        {
+            var d = new Dictionary<int, float>(); Action<BoneWeight, float> put = (k, s) => { Add(d, k.boneIndex0, k.weight0 * s); Add(d, k.boneIndex1, k.weight1 * s); Add(d, k.boneIndex2, k.weight2 * s); Add(d, k.boneIndex3, k.weight3 * s); };
+            put(u, -1); put(a, x); put(b, y); put(c, z); double sum = 0; foreach (var v in d.Values) sum += Math.Abs(v); return sum;
+        }
+        static void Add(Dictionary<int, float> d, int i, float v) { if (v == 0) return; float o; d.TryGetValue(i, out o); d[i] = o + v; }
+
+        void Push(Step s) { heap.Add(s); int i = heap.Count - 1; while (i > 0) { int u = (i - 1) / 2; if (heap[u].cost <= heap[i].cost) break; var t = heap[u]; heap[u] = heap[i]; heap[i] = t; i = u; } }
+        Step Pop()
+        {
+            var r = heap[0]; int l = heap.Count - 1; heap[0] = heap[l]; heap.RemoveAt(l); int i = 0;
+            while (true) { int a = 2 * i + 1, b = a + 1, m = i; if (a < l && heap[a].cost < heap[m].cost) m = a; if (b < l && heap[b].cost < heap[m].cost) m = b; if (m == i) break; var t = heap[m]; heap[m] = heap[i]; heap[i] = t; i = m; }
+            return r;
+        }
+        void Try(int u, int v, Dictionary<int, int> map) { double c = Cost(u, v, map); if (c < double.MaxValue) Push(new Step { cost = c, u = u, v = v }); }
+
+        int[][] Go()
+        {
+            var map = new Dictionary<int, int>(); var gone = new bool[p.Length]; for (int t = 0; t < tri.Length; t++) for (int k = 0; k < 3; k++) { int a = to[tri[t][k]], b = to[tri[t][(k + 1) % 3]]; if (a == b || at[a].Count == 0) continue; Try(a, b, map); if (rim[a] || rim[b]) Try(b, a, map); }
+            while (heap.Count > 0)
+            {
+                var s = Pop(); if (gone[s.u] || gone[s.v]) continue; double c = Cost(s.u, s.v, map); if (c == double.MaxValue) continue; if (c > s.cost * 1.001 + 1e-16) { Push(new Step { cost = c, u = s.u, v = s.v }); continue; }
+                foreach (int t in at[s.u].ToArray())
+                {
+                    if (Has(t, s.v)) { dead[t] = true; foreach (int x in tri[t]) if (to[x] != s.u) at[to[x]].Remove(t); continue; }
+                    for (int k = 0; k < 3; k++) if (to[tri[t][k]] == s.u) tri[t][k] = map[tri[t][k]]; at[s.v].Add(t);
+                }
+                gone[s.u] = true; at[s.u].Clear(); for (int k = 0; k < 10; k++) q[s.v][k] += q[s.u][k]; w[s.v] += w[s.u]; sofar[s.v] = Math.Max(sofar[s.v], Math.Sqrt(c));
+                var near = new HashSet<int>(); foreach (int t in at[s.v]) foreach (int x in tri[t]) near.Add(to[x]); near.Remove(s.v); foreach (int x in near) { Try(s.v, x, map); Try(x, s.v, map); }
+            }
+            return Enumerable.Range(0, subs).Select(g => Enumerable.Range(0, tri.Length).Where(t => sub[t] == g && !dead[t]).SelectMany(t => tri[t]).ToArray()).ToArray();
         }
     }
 
