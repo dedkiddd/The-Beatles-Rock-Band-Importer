@@ -282,6 +282,7 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
     suit_obs = [o for s in suits for o in s[2]]
     onface = [o for n, v in worn.items() if n.split('_')[0] in ('Hair', 'Facial', 'Glasses', 'Hats') for o in v]
     other = [o for v in worn.values() for o in v if o not in onface]
+    ua.straight_tongue(poses, neutral)                       # before his rest is taken, or every face shape drags the tongue along
     ua._pose(arm, c, poses, neutral, {})
     rest = ua._coords(body + allhands + suit_obs + onface + other, context)
     for o in suit_obs + allhands + other:

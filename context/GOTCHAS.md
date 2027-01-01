@@ -60,3 +60,4 @@ Things that cost time once already.
 - **Quest avatars lose ALL PhysBones over 8 of them or 64 bones.** A big John has 33. A tail or ears that somebody adds count too, so leave room: `TBRB > Fix Quest PhysBones` prints the count.
 - **Feathers count as hair in the game** (`_Variation` 2), so code that leaves hair alone leaves those alone too. Go by the name.
 - **`AnimationClip.SampleAnimation` on an avatar puts him back at 0,0,0.** Move him after it, or a test camera sees nothing.
+- **Change a resting pose before the base mesh is taken, never after.** Shape keys are the difference with the base, so anything corrected in between ends up in every one of them.

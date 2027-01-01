@@ -2,6 +2,11 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-01, the other Claude (branch `quest-avatars`): Ringo's tongue moved with his eyebrows
+- His resting tongue is 6 mm to one side in the game. `straight_tongue` put it straight for the face shapes, but only after his rest was taken, so every shape (brows, blinking, smiles) had that 6 mm in it, and the brow dials use three of them at once. It's called before the rest now (`unity_wardrobe.py`).
+- A Ringo made before this needs a new export. The owner's was corrected in its files: `avatar.fbx` and the Quest one's `Body.asset`. Only the 58 corners of his tongue moved, and every face ends up within 0.002 mm of where it did. John, Paul and George don't have it.
+- Tested in Blender (the brow shapes with his mouth open, before and after) and both files load in Unity. **Not tested**: a fresh export with the changed line, the dials in Play mode after the fix, VRChat.
+
 ## 2027-01-01, the other Claude (branch `quest-avatars`): feathers on Quest, and outfits of your own
 - **George's Pepper hat on Quest** had a solid lump for a feather, with orange round it. The game shades feathers as hair, and `Snip` leaves hair alone, so the see-through part of the card stayed. Feathers are cut out too now, finer than cloth (384 triangles to 3,630). `TBRB > Fix Quest Feathers` does it to one that's already made, only in the hat's own mesh.
 - **`unity/TBRBOutfit.cs`, `TBRB > Add My Outfits`:** clothes the game doesn't have, made in Blender on his skeleton, in the Clothes menu of avatars already made. A folder in `TBRB Avatars/Outfits/<beatle>/` with `outfit.fbx`, its pictures and `outfit.json` (label, mesh, whose arms and hair it goes with, which of his materials each new one is like). The bones' rest matrices come from his own clothes. PC prefabs only: make the Quest version again after it.
