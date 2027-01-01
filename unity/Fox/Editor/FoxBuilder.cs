@@ -30,6 +30,14 @@ public static class FoxBuilder
     static readonly System.Text.StringBuilder log = new System.Text.StringBuilder(); static void Log(string s) { log.AppendLine(s); }
     static Manifest man; static Looks looks; static Texture2D table; static RenderTexture now; static Vector4[] cells; static float row0;
 
+    /// opens the theatre as it was last saved, and builds nothing
+    [MenuItem("Fox/Open The Theater", false, 0)]
+    public static void Open()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogWarning("[Fox] Leave Play mode first"); return; } if (!File.Exists(Full(ScenePath))) { Debug.LogWarning("[Fox] There's no theatre yet: Fox > Build The Theater"); return; }
+        if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+    }
+
     [MenuItem("Fox/Build The Theater")]
     public static void Build()
     {
