@@ -102,3 +102,6 @@ Things that cost time once already.
 - `mikedirnt_skeleton` has his hips at 0. Don't use it to place his meshes, they're right as imported.
 - Every member's face shapes have the same names, so importing the next one replaces them. Rename the finished ones first.
 - Filmed cameras `cam_a`, `cam_b`, `cam_c` follow Billie Joe, Mike and Tre, in the band's own space and counted from the song's start. American Idiot also has `cam_a_ramp_bj` and so on: other clips, don't mix them up.
+- The three outfits have the same file, material and mesh names. Milo Toolset takes those for one and the same, and everybody ended up in Tre's clothes. `bring()` marks them with the member's name.
+- A shot's byte after the parent says whether the camera turns with what it's on. Guitar close-ups do, face shots don't.
+- Older Milo Toolsets (the owner's) can't open `billiejoe.milo_xbox`, so the mics are read piece by piece. They also mark textures as see-through by their alpha, which is shine.

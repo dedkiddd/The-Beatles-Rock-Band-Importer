@@ -70,6 +70,8 @@ def track(b, prop):
                 if not 0 <= f < 1e5 or (out and f < out[-1][0] - .01):
                     raise ValueError
                 out.append((f, v))
+            if kind != 'f' and not any(v for _, v in out):       # zeros look like empty names
+                continue
             return out
         except (ValueError, struct.error):
             pass
@@ -131,7 +133,8 @@ class Face(core.FaceTrack):
 
     def _name(self, keys, f):
         k = bisect.bisect_right([x[0] for x in keys], f) - 1
-        return keys[k][1].split('_', 1)[1] if k >= 0 and '_' in keys[k][1] else ''
+        n = keys[k][1] if k >= 0 else ''
+        return n.split('_', 1)[1] if isinstance(n, str) and '_' in n else ''
 
     def at(self, t):
         f = t * 30.0
@@ -174,26 +177,32 @@ class Face(core.FaceTrack):
 
 
 # ------------------------------------------------------------------ the band
-def seat_by_table(arm, path, objs):
-    """his mic and its stand: each point goes through its bone's table entry, like the game does (the importer leaves them at the origin)"""
-    chunks = {n: d for (t, n), d in entries(path) if t == 'Mesh'}
-    for o in objs:
-        d = chunks.get(re.sub(r'\.\d{3}$', '', o.name))
-        if d is None or not o.vertex_groups:
+def his_mic(arm, member, char, coll):
+    """his mic and its stand. Read piece by piece, because older versions of Milo Toolset can't open the character's own file. Each point
+    goes through its bone's table entry, like the game does"""
+    mi, ti = core.milo_tool('mesh_importer'), core.milo_tool('texture_importer')
+    own = lambda m: os.path.join(char, m, 'gen', m + '.milo_xbox')
+    objs = []; src = member + '.milo_xbox'
+    for (t, n), d in entries(own(member)):
+        if t != 'Mesh' or not n.startswith('mic') or 'Detachable' in n:       # Detachable: the same one again, for off the stand
             continue
-        mats = {}
-        for g in o.vertex_groups:
-            i = d.rfind(g.name.encode()) + len(g.name)
-            if g.name not in arm.data.bones or i + 48 > len(d):
-                mats = {}; break
-            mats[g.index] = arm.data.bones[g.name].matrix_local @ core._xfm_matrix(struct.unpack_from('>12f', d, i))
-        if not mats:
-            continue
-        for v in o.data.vertices:
-            tw = sum(g.weight for g in v.groups)
-            if tw:
-                co = v.co.copy(); v.co = sum((g.weight * (mats[g.group] @ co) for g in v.groups), Vector()) / tw
-        o.data.update(); o.matrix_basis = Matrix(); o.matrix_parent_inverse = Matrix()
+        md = mi.parse_mesh_entry(d, n)
+        o = mi.build_mesh_object(bpy.context, md, arm, src)
+        B = [arm.data.bones[b].matrix_local @ core._xfm_matrix(x) for b, x in zip(md['bone_names'], md['bone_mats'])]
+        for v, r in zip(o.data.vertices, md['verts']):
+            w = [(x, B[i]) for x, i in zip(r['weights'], r['bones']) if x > 0 and i < len(B)]
+            if w:
+                v.co = sum((x * (M @ Vector(r['co'])) for x, M in w), Vector()) / sum(x for x, _ in w)
+        o.data.update(); objs.append(o)
+    core._into(objs, coll)
+    shared = os.path.join(char, 'gen', 'microphone_stand_shared.milo_xbox')
+    if objs and ti and os.path.exists(shared):
+        texs = {n: ti.parse_tex(d, n) for n, d in core.read_milo_set(shared)['texs'].items()}
+        slots = next(ti.parse_mat(d, n) for m in (member, 'billiejoe') for (t, n), d in entries(own(m)) if t == 'Mat' and n == 'mic.mat')
+        imgs = {r: ti.build_image(slots[r], texs[slots[r]], r) if slots.get(r) in texs else None for r in ('diffuse', 'normal', 'specular')}
+        imgs.update(emissive=None, detail=None)
+        mat = mi.milo_material('mic.mat', src); ti.build_material_tree(mat, slots, imgs); ti.fill_material_settings(mat, slots, imgs)
+    return objs
 
 
 def bring(arm, path, coll, member, log):
@@ -205,6 +214,10 @@ def bring(arm, path, coll, member, log):
     if b in W and (W[b].translation - arm.data.bones[b].head_local).length < 2:
         core._place_file_bone_meshes(arm, path, objs, member, log)
     core._into(objs, coll)
+    for o in objs:                       # the three outfits share file and material names: without this, everybody ends up in Tre's clothes
+        for m in o.data.materials if o.type == 'MESH' else ():
+            if m and m.get('milo_source') == os.path.basename(path):
+                m['milo_source'] = member + '/' + os.path.basename(path)
 
 
 def build(member, root, info, coll, log):
@@ -219,13 +232,11 @@ def build(member, root, info, coll, log):
             bring(arm, p, coll, member, log)
         else:
             log("%s: missing %s" % (NAMES[member], p))
-    p = os.path.join(gen, member + '.milo_xbox')
-    if member != 'trecool' and os.path.exists(p):
-        core._activate(arm)
-        new = [o for o in core._new_objects(lambda: bpy.ops.import_scene.tbrb_meshes(filepath=p, import_textures=True, parent_to_armature=True)) if o.type == 'MESH']
-        for o in [o for o in new if 'Detachable' in o.name]:          # the same mic again, for when he takes it off the stand
-            new.remove(o); bpy.data.objects.remove(o, do_unlink=True)
-        seat_by_table(arm, p, new); core._into(new, coll)
+    if member != 'trecool':
+        try:
+            his_mic(arm, member, char, coll)
+        except Exception as e:
+            log("%s: no mic (%s)" % (NAMES[member], e))
     if member == 'trecool':
         core._activate(arm); core.attach_drumsticks(arm, coll, log, root)
     vis = os.path.join(gen, 'viseme.milo_xbox')
@@ -372,6 +383,7 @@ def parse_shot(d):
         k['focus'], o = ref(o); k['parent'], o = ref(o)
         if d[o] > 1 or d[o + 21] > 1:
             raise ValueError
+        k['turn'] = bool(d[o])                   # the camera turns with what it's on
         return k, o + 22
     for c in range(8, min(len(d) - 4, 4096)):
         n, = struct.unpack_from('>I', d, c)
@@ -421,11 +433,21 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
     need = {}
     for m, a in arms.items():
         need[m] = {b: [] for b in {x for x, _ in PARTS.values()} | {'bone_L-hand.mesh', 'bone_R-hand.mesh', 'bone_L-tip.mesh', 'bone_R-tip.mesh', 'bone_drumbase.mesh'} if b in a.pose.bones}
+    held = {m: next((o for o in bpy.data.objects if o.type == 'ARMATURE' and o.get('tbrb_player') == a.name), None) for m, a in arms.items()}
+    fixed = {m: {} for m in arms}                     # what cameras are mounted on, turning with it: (rig, bone) -> its matrix every frame
+    for m, a in arms.items():
+        for b in ('bone_guitar.mesh', 'bone_nut.mesh', 'bone_spine3.mesh', 'bone_drumbase.mesh', 'bone_pelvis.mesh'):
+            o = next((o for o in (a, held[m]) if o and b in o.pose.bones), None)
+            if o:
+                fixed[m][b] = (o, [])
     for f in range(end + 1):
         scene.frame_set(start + f)
         for m, a in arms.items():
             for b, l in need[m].items():
                 l.append(a.matrix_world @ a.pose.bones[b].head)
+            for b, (o, l) in fixed[m].items():
+                l.append(o.matrix_world @ o.pose.bones[b].matrix)
+    sharp = {m: {b: list(l) for b, l in x.items()} for m, x in need.items()}
     for m in need:
         for b, l in need[m].items():
             for _ in (0, 1):
@@ -436,7 +458,7 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
             need[m][b] = l
     only = next(iter(arms)) if len(arms) == 1 else None
 
-    def spot(ref, f):
+    def spot(ref, f, need=need):
         m = ref[0] if ref[0] in need else only
         if m is None:
             return None
@@ -445,12 +467,16 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
         return l[min(int(f), end)] + Vector((0, 0, up))
 
     def pose(k, f):
-        M = core._xfm_matrix(k['xfm'])
+        M = core._xfm_matrix(k['xfm']); on = need
         if k['parent'][0]:
             P = spot(k['parent'], f)
-            if P is not None:
+            who = k['parent'][0] if k['parent'][0] in need else only
+            at_ = fixed.get(who, {}).get(PARTS.get(k['parent'][1], (k['parent'][1], 0))[0]) if k['turn'] else None
+            if at_:
+                M = at_[1][min(int(f), end)] @ M; on = sharp              # bolted on: nothing evened out
+            elif P is not None:
                 M = Matrix.Translation(P) @ M
-        T = [p for p in (spot(t, f) for t in k['targets']) if p is not None]
+        T = [p for p in (spot(t, f, on) for t in k['targets']) if p is not None]
         if T:
             eye = M.translation.copy(); d = sum(T, Vector()) / len(T) - eye
             if d.length > 1:
@@ -561,7 +587,7 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
         log("%s: %s, outfit %s, %s" % (song, info['venue'], info['outfit'], ", ".join(x for x in info['inst'].values() if x)))
         lips = next((d for (t, n), d in entries(core.song_file(song_dir, song, song + '.milo_xbox')) if t == 'CharLipSync'), None)
         W = Matrix.Translation(STAGE.get(info['venue'], (0, 0, 0))) @ Matrix.Rotation(math.pi, 4, 'Z')
-        coll = bpy.data.collections.new('%s band' % song); scene.collection.children.link(coll); arms = {}; end = 0; put_back = []
+        coll = bpy.data.collections.new('%s band' % song); scene.collection.children.link(coll); arms = {}; end = 0; put_back = []; had = set(bpy.data.images)
         for m in BAND:
             if not getattr(self, m):
                 continue
@@ -607,6 +633,9 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
         if not arms:
             self.report({'ERROR'}, "Nobody to import"); return {'CANCELLED'}
         scene.frame_start = self.start_frame; scene.frame_end = self.start_frame + end
+        for i in bpy.data.images:                        # a texture's alpha is its shine, not see-through (older Milo Toolsets say otherwise)
+            if i not in had and i.source == 'FILE' and i.alpha_mode == 'STRAIGHT':
+                i.alpha_mode = 'CHANNEL_PACKED'
         if self.cams:
             try:
                 cameras(scene, root, song_dir, song, info, arms, W, end, self.start_frame, log)
