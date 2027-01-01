@@ -51,7 +51,7 @@ public static partial class TBRBAvatarBuilder
         { "guitar_lh_epi_casino_sunburst", "Epiphone Casino" }, { "guitar_lh_epi_texan", "Epiphone Texan" }, { "guitar_lh_fender_esquire_sunburst", "Fender Esquire" },
         { "guitar_rh_casino_sunburst", "Casino Sunburst" }, { "guitar_rh_epi65casino_burst", "Epiphone Casino" }, { "guitar_rh_epi65casino_strip", "Casino Stripped" }, { "guitar_rh_epi_casino_sunburst_nopick", "Casino, no guard" },
         { "guitar_rh_fender69tele", "Rosewood Telecaster" }, { "guitar_rh_fender_strat_blue", "Stratocaster Blue" }, { "guitar_rh_fender_strat_rocky", "Stratocaster Rocky" }, { "guitar_rh_fender_vi_sunburst", "Fender VI" }, { "guitar_rh_stratocaster", "Stratocaster" },
-        { "guitar_rh_framus_12", "Framus 12-String" }, { "guitar_rh_gibson62j160", "Gibson J-160E" }, { "guitar_rh_gibson_j160e_paint", "J-160E Painted" }, { "guitar_rh_gibson_j160e_stripped", "J-160E Stripped" }, { "guitar_rh_gibson_es345", "Gibson ES-345" }, { "guitar_rh_gibson_j200", "Gibson J-200" }, { "guitar_rh_gibson_lespaul_red", "Les Paul Red" }, { "guitar_rh_gibson_sg_cherry", "Gibson SG Cherry" },
+        { "guitar_rh_framus_12", "Framus 12-String" }, { "guitar_rh_gibson62j160", "Gibson J-160E" }, { "guitar_rh_gibson62j160_shea", "J-160E Shea Sunburst" }, { "guitar_rh_gibson_j160e_paint", "J-160E Painted" }, { "guitar_rh_gibson_j160e_stripped", "J-160E Stripped" }, { "guitar_rh_gibson_es345", "Gibson ES-345" }, { "guitar_rh_gibson_j200", "Gibson J-200" }, { "guitar_rh_gibson_lespaul_red", "Les Paul Red" }, { "guitar_rh_gibson_sg_cherry", "Gibson SG Cherry" },
         { "guitar_rh_gretsch57duo", "Gretsch Duo Jet" }, { "guitar_rh_gretsch62chet", "Gretsch Country Gent" }, { "guitar_rh_gretsch63tenn", "Gretsch Tennessean" }, { "guitar_rh_martin_d28", "Martin D-28" }, { "guitar_rh_ramirez_classical", "Ramirez Classical" },
         { "guitar_rh_ricken360_12", "Rick 360-12" }, { "guitar_rh_ricken360_12_fireglo", "Rick 360-12 Fireglo" }, { "guitar_rh_ricken64_325", "Rick 325 '64" }, { "guitar_rh_ricken_325_1996_fireglo", "Rick 1996 Fireglo" }, { "guitar_rh_ricken_325bigsby", "Rick 325 Bigsby" }, { "guitar_rh_ricken_325bigsbyblack", "Rick 325 Bigsby Black" }, { "guitar_rh_ricken_425_black", "Rick 425 Black" },
     };
@@ -450,12 +450,14 @@ public class TBRBBeatleMaker : EditorWindow
     static readonly string[] Classics = { "cavern", "sullivan", "shea", "budokan01", "revolver01", "straw", "sgtpepper", "love", "walrus01", "yellow01", "sixtyeight", "sixtynine", "rooftop" };
     static readonly string[] Order = { "cavern", "sullivan", "shea", "budokan", "revolver", "straw", "sgtpepper", "love", "walrus", "yellow", "sixtyeight", "sixtynine", "rooftop" };
     static readonly string[] OrderNames = { "Cavern", "Ed Sullivan", "Shea Stadium", "Budokan", "Revolver", "Strawberry Fields", "Sgt. Pepper", "All You Need Is Love", "Walrus", "Yellow Submarine", "1968", "1969", "Rooftop" };
-    // what each of them plays in the game's songs, most played first
+    // what each of them gets: first what he plays in the game's songs, most played first, then what else suits him
     static readonly Dictionary<string, string[]> His = new Dictionary<string, string[]>
     {
-        { "john", new[] { "guitar_rh_epi65casino_strip", "guitar_rh_epi65casino_burst", "guitar_rh_gibson62j160", "guitar_rh_ricken_325bigsby", "guitar_rh_ricken64_325", "guitar_rh_ricken_325bigsbyblack", "guitar_rh_martin_d28", "guitar_rh_fender_vi_sunburst", "guitar_rh_gibson_j160e_stripped" } },
-        { "paul", new[] { "bass_lh_hofner63_pick", "bass_lh_hofner63_nopick", "bass_lh_hofner61_pick", "bass_lh_ricken_4001s_stripped", "bass_lh_ricken_4001s_fireglo", "bass_lh_ricken_4001s_painted", "guitar_lh_epi_casino_sunburst", "guitar_lh_fender_esquire_sunburst", "bass_lh_fender_jazz_sunburst" } },
-        { "george", new[] { "guitar_rh_gibson_lespaul_red", "guitar_rh_epi65casino_burst", "guitar_rh_fender69tele", "guitar_rh_gretsch57duo", "guitar_rh_gretsch63tenn", "guitar_rh_gretsch62chet", "guitar_rh_ricken360_12", "guitar_rh_ricken360_12_fireglo", "guitar_rh_gibson_sg_cherry", "guitar_rh_fender_strat_rocky", "guitar_rh_gibson_j200" } },
+        { "john", new[] { "guitar_rh_epi65casino_strip", "guitar_rh_epi65casino_burst", "guitar_rh_gibson62j160", "guitar_rh_ricken_325bigsby", "guitar_rh_ricken64_325", "guitar_rh_ricken_325bigsbyblack", "guitar_rh_martin_d28", "guitar_rh_fender_vi_sunburst", "guitar_rh_gibson_j160e_stripped",
+            "guitar_rh_gibson62j160_shea", "guitar_rh_gibson_j160e_paint", "guitar_rh_gibson_sg_cherry", "guitar_rh_fender_strat_blue", "guitar_rh_ricken_325_1996_fireglo", "guitar_rh_gibson_j200", "guitar_rh_framus_12", "guitar_rh_ramirez_classical" } },
+        { "paul", new[] { "bass_lh_hofner63_pick", "bass_lh_hofner63_nopick", "bass_lh_hofner61_pick", "bass_lh_ricken_4001s_stripped", "bass_lh_ricken_4001s_fireglo", "bass_lh_ricken_4001s_painted", "guitar_lh_epi_casino_sunburst", "guitar_lh_fender_esquire_sunburst", "bass_lh_fender_jazz_sunburst", "guitar_lh_epi_texan", "guitar_rh_gibson_lespaul_red_mirrored" } },
+        { "george", new[] { "guitar_rh_gibson_lespaul_red", "guitar_rh_epi65casino_burst", "guitar_rh_fender69tele", "guitar_rh_gretsch57duo", "guitar_rh_gretsch63tenn", "guitar_rh_gretsch62chet", "guitar_rh_ricken360_12", "guitar_rh_ricken360_12_fireglo", "guitar_rh_gibson_sg_cherry", "guitar_rh_fender_strat_rocky", "guitar_rh_gibson_j200",
+            "guitar_rh_fender_strat_blue", "guitar_rh_gibson62j160", "guitar_rh_framus_12" } },
         { "ringo", new[] { "drum_sullivan", "drum_wii_premier", "drum_shea", "drum_pepper", "drum_rooftop", "drum_budokan", "drum_dream03", "drum_dream02", "drum_cavern", "drum_dream04", "drum_dream01" } },
     };
     static readonly string[,] PropList =
@@ -486,12 +488,21 @@ public class TBRBBeatleMaker : EditorWindow
     void OnEnable()
     {
         try { set = JsonUtility.FromJson<Settings>(File.ReadAllText(File_)); } catch { }
-        if (set == null) set = new Settings { version = 2 };
+        if (set == null) set = new Settings { version = 3 };
         if (set.version < 2)                                             // everybody used to start with all six amps
         {
             string[] six = { "amp_ac100_guitar", "amp_ac100_bass", "amp_ac50_supertwin", "amp_vox_7120", "amp_fender_bassman", "amp_fender_twin" };
             foreach (var p in set.picks) if (six.All(p.props.Contains)) p.props = HisProps(p.member);
             set.version = 2; if (set.game != "") Store();
+        }
+        if (set.version < 3)                                             // whoever still had exactly the shorter list gets the longer one
+        {
+            foreach (var p in set.picks.Where(x => His.ContainsKey(x.member)))
+            {
+                int first = p.member == "john" || p.member == "paul" ? 9 : 11; var his = His[p.member];
+                if (Same(p.instruments, his.Take(first))) p.instruments = his.ToList();
+            }
+            set.version = 3; if (set.game != "") Store();
         }
         if (set.blender == "" || !File.Exists(set.blender)) set.blender = FindBlender();
         folders = !Ready;
@@ -524,7 +535,7 @@ public class TBRBBeatleMaker : EditorWindow
             var p = set.picks.FirstOrDefault(x => x.member == Member);
             if (p == null)
             {
-                p = new Picks { member = Member, outfits = outfits.ToList(), instruments = His[Member].Where(instruments.Contains).Take(Member == "ringo" ? 7 : 11).ToList(), props = HisProps(Member) };
+                p = new Picks { member = Member, outfits = outfits.ToList(), instruments = His[Member].Where(CanHave).ToList(), props = HisProps(Member) };
                 if (outfits.Length > 0) set.picks.Add(p);
             }
             return p;
@@ -539,6 +550,7 @@ public class TBRBBeatleMaker : EditorWindow
             .OrderBy(o => { int i = Array.FindIndex(Order, o.StartsWith); return i < 0 ? 99 : i; }).ThenBy(o => o).ToArray();
         var all = files("/char/instrument/gen").Where(i => !i.Contains("silhouette") && (i.StartsWith("drum_") || i.StartsWith("guitar_") || i.StartsWith("bass_"))).OrderBy(i => i).ToList();
         if (File.Exists(set.wii + "/char/instrument/gen/drum_cavern.milo_wii")) all.Insert(0, "drum_wii_premier");
+        if (all.Contains("guitar_rh_gibson_j160e_stripped") && File.Exists(set.game + "/world/shea/gen/shea.milo_xbox")) all.Insert(all.IndexOf("guitar_rh_gibson62j160") + 1, "guitar_rh_gibson62j160_shea");       // the add-on puts this one together
         string hand = Member == "paul" ? "_lh_" : "_rh_";
         Func<string, bool> own = i => Member == "ringo" ? i.StartsWith("drum_") : i.Contains(hand);
         instruments = all.Where(own).ToArray();
@@ -666,23 +678,23 @@ public class TBRBBeatleMaker : EditorWindow
             Grid(outfits, OutfitName, p.outfits);
             EditorGUILayout.LabelField("Hair, moustaches, glasses, hats and headphones go with the outfits you tick, unless you pick your own here:", EditorStyles.miniLabel);
             Extras(p);
-            var his = His[Member].Where(instruments.Contains).ToArray();
-            Title("Instruments", p.instruments, S("His", his), S("All", instruments.Concat(p.instruments.Intersect(swaps))), S("None", new string[0]));
+            var his = His[Member].Where(CanHave).ToArray(); var theirs = swaps.Except(his).ToArray();
+            Title("Instruments", p.instruments, S("His", his), S("All", instruments.Union(his).Union(p.instruments.Intersect(swaps))), S("None", new string[0]));
             Grid(his, TBRBAvatarBuilder.InstName, p.instruments);
             var rest = instruments.Except(his).ToArray();
             if (rest.Length > 0)
             {
-                more = EditorGUILayout.Foldout(more, "He doesn't play these in the game's songs (" + rest.Count(p.instruments.Contains) + "/" + rest.Length + ")", true);
+                more = EditorGUILayout.Foldout(more, "More of the game's (" + rest.Count(p.instruments.Contains) + "/" + rest.Length + ")", true);
                 if (more) Grid(rest, TBRBAvatarBuilder.InstName, p.instruments);
             }
-            if (swaps.Length > 0)
+            if (theirs.Length > 0)
             {
-                swap = EditorGUILayout.Foldout(swap, "Everybody else's instruments (" + swaps.Count(p.instruments.Contains) + "/" + swaps.Length + ")", true);
+                swap = EditorGUILayout.Foldout(swap, "Everybody else's instruments (" + theirs.Count(p.instruments.Contains) + "/" + theirs.Length + ")", true);
                 if (swap)
                 {
-                    if (Member != "ringo") { GUILayout.Label("Drums", EditorStyles.miniBoldLabel); Grid(swaps.Where(i => i.StartsWith("drum_")), TBRBAvatarBuilder.InstName, p.instruments); }
+                    if (Member != "ringo") { GUILayout.Label("Drums", EditorStyles.miniBoldLabel); Grid(theirs.Where(i => i.StartsWith("drum_")), TBRBAvatarBuilder.InstName, p.instruments); }
                     GUILayout.Label(Member == "ringo" ? "Guitars" : "The other hand's guitars, mirrored: headstock logos read backwards", EditorStyles.miniBoldLabel);
-                    Grid(swaps.Where(i => !i.StartsWith("drum_")), TBRBAvatarBuilder.InstName, p.instruments);
+                    Grid(theirs.Where(i => !i.StartsWith("drum_")), TBRBAvatarBuilder.InstName, p.instruments);
                 }
             }
             if (Member == "ringo") EditorGUILayout.LabelField("Sticks, pedals and pinned feet come with any kit.", EditorStyles.miniLabel);
@@ -741,7 +753,8 @@ public class TBRBBeatleMaker : EditorWindow
     string[] Wanted(Picks p) { return His[Member].Concat(instruments).Concat(swaps).Distinct().Where(i => p.instruments.Contains(i) && (instruments.Contains(i) || swaps.Contains(i))).ToArray(); }
 
     static string[] AllProps { get { return Enumerable.Range(0, PropList.GetLength(0)).Select(i => PropList[i, 1]).ToArray(); } }
-    string[] Every() { return His[Member].Where(instruments.Contains).Concat(instruments).Concat(set.noSwaps ? new string[0] : swaps).Distinct().ToArray(); }
+    bool CanHave(string i) { return instruments.Contains(i) || swaps.Contains(i); }
+    string[] Every() { return His[Member].Where(CanHave).Concat(instruments).Concat(set.noSwaps ? new string[0] : swaps).Distinct().ToArray(); }
 
     // everything he can have, plus anything he's got already
     void MakeAll()

@@ -80,9 +80,9 @@ class _Library:
         key = json.dumps({k: v for k, v in e.items() if k not in ('name', 'file')}, sort_keys=True)
         if key in self.by:
             e['file'] = self.by[key]; return e['file'], False
-        f, n = e['name'], 1
+        first = f = e.get('file') or e['name']; n = 1
         while f.lower() in self.names:
-            n += 1; f = '%s_%d' % (e['name'], n)
+            n += 1; f = '%s_%d' % (first, n)
         self.by[key] = f; self.names[f.lower()] = key; e['file'] = f
         return f, True
 
@@ -452,7 +452,7 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
         kits = [(i['name'], os.path.join(wii_root, *wii.PREMIER_FILE.split('/')) if i['name'] == wii.PREMIER else
                  os.path.join(char, 'instrument', 'gen', i['name'] + '.milo_xbox'), i['part']['play']['pads'])
                 for i in man['instruments'] if i['kind'] == 'drum' and i['part'].get('play')]
-        guitar = next((i for i in instruments if not i.startswith('drum') and not i.endswith(ua.MIRROR)), None)
+        guitar = next((ua.game_file(i) for i in instruments if not i.startswith('drum') and not i.endswith(ua.MIRROR)), None)
         man['loops'] = unity_loops.export_loops(context, char, member, folder, kits, guitar, log, wii_root)
     except Exception:                                         # he's still worth having without them
         log("  loops didn't work: " + traceback.format_exc()); man['loops'] = []

@@ -17,7 +17,8 @@ Made for Unity 2022.3 with the built-in render pipeline, for PC and Quest. It ha
 **Making one for somebody else.** Every part can be picked by itself, so "Cavern, Sullivan and Pepper with all the hair and glasses" or "only the J-160E and a Hofner" are both a few clicks:
 
 - **Hair & extras** go with the outfits you tick. Open that section to change it, for each kind: **Match outfits**, **All**, **None**, or tick them one by one.
-- **Instruments** are picked one by one too, including everybody else's: a Hofner on John comes mirrored, for his right hand.
+- **Instruments** are picked one by one too, including everybody else's: a Hofner on John comes mirrored, for his right hand. **His** ticks the list for that Beatle: what he plays in the game's songs, and what else suits him (John's SG, blue Strat, J-200, Framus and classical; George's blue Strat, J-160E and Framus; Paul's Texan and a flipped Les Paul). Change it at `His` in `TBRBBeatleMaker.cs`.
+- **J-160E Shea Sunburst** isn't a guitar of its own in the game: it's the finish from Shea's stage, where it's only 128 pixels. The add-on puts those colours on the HD wood of the stripped J-160E. If you have a better picture with the same layout, save it as `_work~/own/gibson62j160_shea_diff.png` next to the builder's scripts and get him again.
 - **Name** is what his prefab and folder are called. Leave it empty and he's named after his outfits.
 
 

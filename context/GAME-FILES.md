@@ -63,5 +63,5 @@ The 15 VRChat visemes were measured from 44 songs' lip sync against their lyrics
 - **Every mesh has its own transform** 69 bytes into its chunk (12 floats, 3x3 then position). The finished models have nothing in it, the early ones do: without it hair, eyes and heads come in 14 times too big or in the wrong place.
 - `archive/gen/strawberryfields` on each Beatle is an early one with a different head, dressed for the Cavern. `walrus` next to it is the same.
 - **Sullivan suits:** the game's own is `03`. `01` is a different suit for each of them, `02` the grey collarless ones. HD textures: `char/shared/outfit/gen/sullivan02_share`, `sullivan_pants01_share`, `sullivan_pants02_share` (George and Ringo's 01) and `sullivan_shoes_share` on Xbox. The 01 jackets only exist in Wii size, and Paul's 02 has no shoes.
-- **J-160E:** the one on Shea's stage has another finish, brown at the edge instead of nearly black, but only 128 pixels. Same layout as the big one.
+- **J-160E:** the one on Shea's stage has another finish, brown at the edge instead of nearly black, but only 128 pixels. Same layout as the big one. The Beatle Maker has it as its own guitar, `guitar_rh_gibson62j160_shea` (`SAME_MODEL` in `unity_avatar.py`): there's no such file in the game.
 - `guitar_rh_ricken_325_12_black` and `guitar_rh_martin_d28_sanded` are only names: inside is the Gretsch Tennessean.
