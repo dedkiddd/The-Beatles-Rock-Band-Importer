@@ -15,7 +15,7 @@ Encrypted `.mogg` files aren't read. Bring the sound as `.ogg`, `.wav`, `.mp3` o
 
 ## Not there yet
 - The stage, its lights, screens and post effects
-- Dookie's and 21st Century Breakdown's stages have no measured spot for the band, so the cameras fixed to those stages miss there. Cameras that follow a person are right
+- 21st Century Breakdown songs haven't been tried. The band's spot on that stage is worked out, not checked
 - The mic only comes off its stand in the game's own clips where the stand comes along
 - Lipsync for Mike's and Tre's backing vocals
 

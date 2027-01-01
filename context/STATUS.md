@@ -22,7 +22,7 @@ Free to take. Put your name in the table above first.
 
 ## Green Day in Blender
 
-The importer builds whole songs (`greenday.py`). Next: the band's spot on the Dookie and 21st Century stages (`STAGE`), and the stages themselves. The worlds for VRChat are on the branches `fox-theater` and `american-idiot`.
+The importer builds whole songs (`greenday.py`). Next: a 21st Century song, and the stages themselves. The worlds for VRChat are on the branches `fox-theater` and `american-idiot`.
 
 ## VRChat worlds
 

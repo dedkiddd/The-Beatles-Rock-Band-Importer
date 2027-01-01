@@ -27,7 +27,8 @@ NAMES = {'billiejoe': 'Billie Joe', 'mikedirnt': 'Mike', 'trecool': 'Tre'}
 HEADS = {'dookie': 'dookie', 'americanidiot': 'idiot', '21st': '21'}
 # where each stadium puts the filmed performance (its floor point, the band facing the crowd). Measured on Milton Keynes: the drums,
 # both mics and the venue's own cameras agree within a foot or two
-STAGE = {'americanidiot': (-10.3, -385.0, 119.0)}
+# The other two are that same spot moved by how far their stages stand from it
+STAGE = {'americanidiot': (-10.3, -385.0, 119.0), 'dookie': (-16.0, -26.0, 0.0), 'twentyfirst': (-11.0, -6.0, 0.0)}
 AUDIO = r"D:\Music\mogg\gdrb"
 # folders of separate tracks whose names don't start like the game's song names
 FOLDERS = {'boulevardof': 'boulevardofbroken', 'lobotomy': 'beforethelobotomy', 'novacaineshesarebel': 'givemenovacaine', 'fod': 'fod',
