@@ -45,6 +45,7 @@ MAKER = {
     'TBRBBeatleMaker.cs': ('90e08b292aeb3a143891319771d0054f', 'TBRB Avatars'),
     'TBRBLoops.cs': ('917fbf1d02c43db438c21d4feb3f8e10', 'TBRB Avatars'),
     'TBRBLowPoly.cs': ('3e9a5d1c7b264f08a6d2c85f1e07b943', 'TBRB Avatars'),
+    'TBRBOutfit.cs': ('ccf5bae59be33eb4abcceebe03e85486', 'TBRB Avatars'),
     'TBRBPick.cs': ('13ba4bb524630a146a93cd9f50e1fcd8', 'TBRB Avatars'),
     'TBRBPictures.cs': ('33655bec009a41541b2b05f26299674e', 'TBRB Avatars'),
     'TBRBPlayBuilder.cs': ('fc04ed4f9f905074ca46a6cd778e62d4', 'TBRB Avatars'),
