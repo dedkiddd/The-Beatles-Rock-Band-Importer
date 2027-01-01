@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-01, the other Claude (branch `quest-avatars`): feathers on Quest, and outfits of your own
+- **George's Pepper hat on Quest** had a solid lump for a feather, with orange round it. The game shades feathers as hair, and `Snip` leaves hair alone, so the see-through part of the card stayed. Feathers are cut out too now, finer than cloth (384 triangles to 3,630). `TBRB > Fix Quest Feathers` does it to one that's already made, only in the hat's own mesh.
+- **`unity/TBRBOutfit.cs`, `TBRB > Add My Outfits`:** clothes the game doesn't have, made in Blender on his skeleton, in the Clothes menu of avatars already made. A folder in `TBRB Avatars/Outfits/<beatle>/` with `outfit.fbx`, its pictures and `outfit.json` (label, mesh, whose arms and hair it goes with, which of his materials each new one is like). The bones' rest matrices come from his own clothes. PC prefabs only: make the Quest version again after it.
+- First one, asked for by the owner: a white 70s suit with an orange t-shirt for George. It's built from his own clothes, so it isn't in the repo.
+- Tested in Unity: pictures of the hat on his Quest George and of the suit on his PC George, put on with the menu's own clips. The suit's shoes are 0.00 mm from the ones they came from. **Not tested**: clicking through the menu in Play mode, the suit on Quest, VRChat, a headset.
+
 ## 2027-01-01, the other Claude (branch `quest-avatars`): a guitar pick
 - Asked for by the owner: a toggle for a pick, in the right place in the pick hand. `unity/TBRBPick.cs`: **Guitar Pick** in the Guitars menu (one synced bool, `TBRB/GuitarPick`, 1 bit). It shows the pick and closes his fingers, so there's no pick hanging by an open hand. In the Beatle Maker, and `TBRB > Add Guitar Pick` for avatars already made, PC and Quest, without making them again.
 - **Where it goes:** a copy of him takes the game's `pick_down_slow` shape, and the pick is laid flat between the thumb's last bone and the index finger's, its point out of the palm. It's measured on his own hand, so there's no export in it. The pick is drawn in code in the game's size, so there are no game files either.

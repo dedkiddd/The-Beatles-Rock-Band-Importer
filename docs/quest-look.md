@@ -191,7 +191,7 @@ Result: about 15,000 triangles and half a MB on the coat.
 - **Shine on black (satin lapels, buttons, black shoes):** multiplying black gives black, so these parts get their own additive material. A group of triangles only counts if its edge is a real change in the picture (.7 or more) and it shines at least 1.6 times as much as the cloth beside it, or if it's a loose piece. Picking triangles one by one gave grey patches.
 - **Coloured satin:** a teal lapel is black in the diffuse and teal in the shine map. The additive shine is white, so `Dye()` adds the shine map's colour to the sheet.
 - **Bright suit edges:** in a matcap that line is thinner than a pixel. Toon Standard's own rim (`USE_RIMLIGHT`) draws it, with its width and sharpness worked out from the game's rim power.
-- **Beads and lace:** Quest has no cut-outs, so the mesh is cut along the edge of the picture, at alpha .25.
+- **Beads and lace:** Quest has no cut-outs, so the mesh is cut along the edge of the picture, at alpha .25. Feathers are cut finer, at .45.
 - **Guitar strings:** flat ribbons with a thin line painted on them on PC. Each ribbon is narrowed to its line and given a flat steel colour, `(.70, .69, .66)`.
 - **Lenses:** `VRChat/Mobile/Particles/Multiply`, on their own small sheet.
 - **Triangles:** clothes keep 60%, hair and things 75%, and the face all of them. Points are only removed, never moved, so UVs, weights and lip sync stay exact. Normals are then turned to fit the new surface (`Mend`), or you get dark patches.

@@ -219,7 +219,7 @@ public class TBRBQuest : EditorWindow
     // ---------------------------------------------------------------- what a material is, in the game's terms
     class Info
     {
-        public Material src; public int kind; public Texture gloss, cap; public Info shiny; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, furry, two, plain, edge, add; public float push, up = 1; public float[] line; public bool across; public Info Copy() { return (Info)MemberwiseClone(); }
+        public Material src; public int kind; public Texture gloss, cap; public Info shiny; public Vector3 glossTint, gloss2Tint; public float powerMax; public float glossTop; public string sort; public bool see, cut, fur, furry, two, plain, edge, add, feather; public float push, up = 1; public float[] line; public bool across; public Info Copy() { return (Info)MemberwiseClone(); }
         public Texture main, bump, eye, cube;
         public Color tint = Color.white; public Vector3 spec, spec2, rim; public float power, rimPower = 4, rimAlways, eyeAmount, cubeAmount, bumpScale = 1; public Vector3 albedo = new Vector3(.5f, .5f, .5f);
         public Vector4 cubeAmbient = new Vector4(.357f, .357f, .357f, 1);
@@ -275,6 +275,8 @@ public class TBRBQuest : EditorWindow
         if (tri.Count == 0) return; p.tri = tri.ToArray(); p.uv = uv.ToArray(); p.mix = mix.ToArray(); p.card = card.ToArray();
     }
 
+    static bool IsFeather(Material m) { return m && m.name.ToLowerInvariant().Contains("feather"); }       // the game shades these as hair
+
     static Info Look_(Material m)
     {
         var i = new Info { src = m, main = Get(m, "_MainTex"), bump = Get(m, "_BumpMap") };
@@ -293,7 +295,7 @@ public class TBRBQuest : EditorWindow
             i.eye = m.GetTexture("_EyeTex"); i.eyeAmount = m.GetFloat("_EyeReflect");
             i.cube = m.GetTexture("_Cube"); i.cubeAmount = m.GetFloat("_CubeAmount"); i.cubeAmbient = m.GetColor("_CubeAmbient");
             i.bumpScale = 1 - m.GetFloat("_DeNormal");
-            i.fur = m.GetFloat("_Fur") > .5f; i.cut = m.GetFloat("_AlphaCut") > .5f; i.two = m.GetFloat("_Cull") < .5f;
+            i.fur = m.GetFloat("_Fur") > .5f; i.cut = m.GetFloat("_AlphaCut") > .5f; i.feather = IsFeather(m); i.two = m.GetFloat("_Cull") < .5f;
             if (i.fur) { i.fur = false; i.furry = true; i.cut = false; i.bump = null; i.gloss = null; i.glossTint = i.gloss2Tint = i.spec = i.spec2 = i.rim = Vector3.zero; i.rimAlways = 0; i.tint *= (m.GetColor("_FurRoots") + m.GetColor("_FurEnds")) / 2; i.push = m.GetVector("_FurShape").x * .0254f * .6f; }
             if (!i.furry && m.GetFloat("_DstBlend") > .5f)
             {
@@ -523,11 +525,11 @@ public class TBRBQuest : EditorWindow
     const int Snips = 16000; const float Solid = .25f;                  // a low mark, or a thin cord breaks into dashes
     static void Snip(Part p)
     {
-        var f = p.i; if (!f.cut || f.see || f.kind != 0 || !f.main) return; int W = f.main.width, H = f.main.height;
+        var f = p.i; if (!f.cut || f.see || f.kind != 0 && !f.feather || !f.main) return; float solid = f.feather ? .45f : Solid, start = f.feather ? 4 : 8; int W = f.main.width, H = f.main.height;
         var rt = RenderTexture.GetTemporary(W, H, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(f.main, rt); var t = Read(rt); RenderTexture.ReleaseTemporary(rt); var px = t.GetPixels32(); DestroyImmediate(t); if (!px.Any(c => c.a < 128)) return;
         Func<int, int, float> get = (x, y) => px[(y % H + H) % H * W + (x % W + W) % W].a / 255f;
         Func<Vector2, float> see = u => { float x = u.x * W - .5f, y = u.y * H - .5f; int a = Mathf.FloorToInt(x), b = Mathf.FloorToInt(y); x -= a; y -= b; return Mathf.Lerp(Mathf.Lerp(get(a, b), get(a + 1, b), x), Mathf.Lerp(get(a, b + 1), get(a + 1, b + 1), x), y); };
-        for (float small = 8; ; small *= 1.4f)
+        for (float small = start; ; small *= 1.4f)
         {
             var tri = new List<int>(); var uv = new List<Vector2>(); var mix = new List<Mix>(); var card = new List<int>(); bool any = false;
             for (int k = 0; k < p.tri.Length; k += 3)
@@ -539,15 +541,53 @@ public class TBRBQuest : EditorWindow
                 {
                     var q = todo.Pop(); var len = new float[3]; for (int e = 0; e < 3; e++) len[e] = Vector2.Scale(at(q[(e + 1) % 3]) - at(q[e]), new Vector2(W, H)).magnitude; float most = Mathf.Max(len[0], Mathf.Max(len[1], len[2])); int far = Array.IndexOf(len, most), n = Mathf.Clamp(Mathf.CeilToInt(most), 2, 48); float lo = 1, hi = 0;
                     for (int x = 0; x <= n; x++) for (int y = 0; x + y <= n; y++) { float a = see(at((q[0] * (n - x - y) + q[1] * x + q[2] * y) / n)); lo = Mathf.Min(lo, a); hi = Mathf.Max(hi, a); }
-                    if (lo >= Solid) { put(q[0], q[1], q[2]); continue; } any = true; if (hi < Solid) continue;
+                    if (lo >= solid) { put(q[0], q[1], q[2]); continue; } any = true; if (hi < solid) continue;
                     if (most > small) { Vector3 a = q[far], b = q[(far + 1) % 3], c = q[(far + 2) % 3], h = (a + b) / 2; todo.Push(new[] { a, h, c }); todo.Push(new[] { h, b, c }); continue; }
-                    var poly = new List<Vector3>(); for (int e = 0; e < 3; e++) { Vector3 a = q[e], b = q[(e + 1) % 3]; float x = see(at(a)), y = see(at(b)); if (x >= Solid) poly.Add(a); if (x >= Solid != y >= Solid) poly.Add(Vector3.Lerp(a, b, (Solid - x) / (y - x))); }
+                    var poly = new List<Vector3>(); for (int e = 0; e < 3; e++) { Vector3 a = q[e], b = q[(e + 1) % 3]; float x = see(at(a)), y = see(at(b)); if (x >= solid) poly.Add(a); if (x >= solid != y >= solid) poly.Add(Vector3.Lerp(a, b, (solid - x) / (y - x))); }
                     for (int e = 1; e + 1 < poly.Count; e++) put(poly[0], poly[e], poly[e + 1]);
                 }
             }
             if (!any) return; if (tri.Count / 3 - p.tri.Length / 3 > Snips) continue;
             p.tri = tri.ToArray(); p.uv = uv.ToArray(); p.mix = mix.ToArray(); p.card = card.ToArray(); return;
         }
+    }
+
+    // for a Quest one made before feathers were cut out. Only the feather in the hat's own mesh changes: materials, menus and what's been added stay
+    [MenuItem("TBRB/Fix Quest Feathers")]
+    static void FixFeathers()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return; var roots = UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects(); int n = 0;
+        foreach (var go in roots)
+        {
+            string pf = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go); if (!pf.StartsWith(TBRBAvatarBuilder.Home + "/Quest/")) continue;
+            string name = Regex.Replace(Path.GetFileNameWithoutExtension(pf), @" \(Quest [^)]*\)$", ""); var pc = roots.FirstOrDefault(g => g != go && g.name == name);
+            if (!pc) pc = AssetDatabase.FindAssets("t:Prefab", new[] { TBRBAvatarBuilder.Home }).Select(AssetDatabase.GUIDToAssetPath).Where(p => p.Contains("/Versions/") && Path.GetFileNameWithoutExtension(p) == name).Select(p => AssetDatabase.LoadAssetAtPath<GameObject>(p)).FirstOrDefault();
+            if (!pc) { Debug.LogWarning("[TBRB] " + go.name + ": can't find the PC one it was made from"); continue; }
+            foreach (var r in pc.GetComponentsInChildren<Renderer>(true)) if (r.sharedMaterials.Any(IsFeather)) try { string said = Feather(r, go.transform.Find(Way(r.transform, pc.transform).TrimEnd('/')), pf); Debug.Log("[TBRB] " + go.name + ", " + r.name + ": " + said); n++; } catch (Exception e) { Debug.LogException(e); }
+        }
+        AssetDatabase.SaveAssets(); if (n == 0) Debug.LogWarning("[TBRB] There's no Quest Beatle with a feather in this scene");
+    }
+
+    static string Feather(Renderer pc, Transform to, string prefab)
+    {
+        var mine = to ? to.GetComponent<Renderer>() : null; var q = mine ? MeshOf(mine) : null; var m = MeshOf(pc); if (!q) return "isn't on the Quest one"; string at = AssetDatabase.GetAssetPath(q);
+        if (Path.GetDirectoryName(at).Replace('\\', '/') != Path.GetDirectoryName(prefab).Replace('\\', '/')) return "has a mesh from somewhere else, so it's left alone"; int which = Array.FindIndex(pc.sharedMaterials, IsFeather); var mat = pc.sharedMaterials[which];
+        // its corners are still where they were on the PC one. That says where on the game's picture each of them is
+        Vector2 sc = mat.GetTextureScale("_MainTex"), of = mat.GetTextureOffset("_MainTex"); var V3 = m.vertices; var uv = m.uv; var all = m.GetTriangles(which).Distinct().ToArray(); var v = q.vertices; var u = q.uv; var has = new bool[v.Length]; var pairs = new List<(Vector2, Vector2)>();
+        for (int i = 0; i < v.Length; i++) { var near = all.Where(x => (V3[x] - v[i]).sqrMagnitude < 2.5e-7f).ToArray(); if (near.Length == 0) continue; has[i] = true; var a = uv[near[0]]; if (near.All(x => (uv[x] - a).sqrMagnitude < 1e-8f)) pairs.Add((u[i], Vector2.Scale(a, sc) + of)); }
+        if (pairs.Count < 8) return "the feather isn't where it was on the PC one, so it's left alone";
+        Func<Func<Vector2, float>, Vector2> line = f => { float mx = pairs.Average(p => f(p.Item1)), my = pairs.Average(p => f(p.Item2)), k = pairs.Sum(p => (f(p.Item1) - mx) * (f(p.Item2) - my)) / pairs.Sum(p => (f(p.Item1) - mx) * (f(p.Item1) - mx)); return new Vector2(k, my - k * mx); };
+        Vector2 X = line(p => p.x), Y = line(p => p.y); Func<Vector2, Vector2> back = p => new Vector2(p.x * X.x + X.y, p.y * Y.x + Y.y); float off = pairs.Max(p => (back(p.Item1) - p.Item2).magnitude); if (off > .01f) return "can't tell which part of the picture the feather uses (" + off.ToString("0.000") + " off), so it's left alone";
+        var cell = new Cell { i = new Info { main = mat.GetTexture("_MainTex") }, lo = Vector2.zero, hi = Vector2.one, w = 1, h = 1 }; var sheet = new Sheet { w = 1, h = 1 }; var s = new Shape { r = mine, src = q }; bool cut = false; int before = 0, after = 0;
+        for (int i = 0; i < q.subMeshCount; i++)
+        {
+            var t = q.GetTriangles(i); var yes = new List<int>(); var no = new List<int>(); for (int k = 0; k < t.Length; k += 3) { var l = has[t[k]] && has[t[k + 1]] && has[t[k + 2]] ? yes : no; l.Add(t[k]); l.Add(t[k + 1]); l.Add(t[k + 2]); }
+            string sort = i.ToString(); if (no.Count > 0) s.parts.Add(new Part { tri = no.ToArray(), uv = no.Select(x => u[x]).ToArray(), i = new Info { sort = sort }, cell = cell }); if (yes.Count == 0) continue;
+            var p = new Part { tri = yes.ToArray(), uv = yes.Select(x => back(u[x])).ToArray(), i = new Info { sort = sort, main = cell.i.main, cut = true, feather = true }, cell = cell }; Snip(p); cut |= p.mix != null; before += yes.Count / 3; after += p.tri.Length / 3;
+            p.uv = p.mix == null ? p.tri.Select(x => u[x]).ToArray() : p.mix.Select(x => u[x.a] * x.w.x + u[x.b] * x.w.y + u[x.c] * x.w.z).ToArray(); s.parts.Add(p);
+        }
+        if (!cut) return "the feather is cut out already"; var pack = MeshUtility.GetMeshCompression(q); string called = q.name; var made = Build(s, sheet, sheet); if (made.subMeshCount != q.subMeshCount) return "its materials don't add up, so it's left alone";
+        EditorUtility.CopySerialized(made, q); q.name = called; MeshUtility.SetMeshCompression(q, pack); EditorUtility.SetDirty(q); DestroyImmediate(made); return "the feather is cut out along its edge, " + before + " triangles to " + after;
     }
 
     static Mesh MeshOf(Renderer r) { var s = r as SkinnedMeshRenderer; if (s) return s.sharedMesh; var f = r.GetComponent<MeshFilter>(); return f ? f.sharedMesh : null; }

@@ -58,3 +58,5 @@ Things that cost time once already.
 - **Play mode with Unity set to Android:** VRCFury stops with an "Invalid Mobile Materials" window for the PC avatar in the scene, and that one turns pink. Press OK. It doesn't touch the project. Play mode also stands still while Unity is behind other windows.
 - **Something on a face looks sunk in or missing?** Measure the head first. The game draws John, Paul and Ringo at 97, 96 and 94% of their modelled size, and eyelids rest where the game's Base clip has them. The eyelashes are the dark edge of the lids, not a mesh of their own.
 - **Quest avatars lose ALL PhysBones over 8 of them or 64 bones.** A big John has 33. A tail or ears that somebody adds count too, so leave room: `TBRB > Fix Quest PhysBones` prints the count.
+- **Feathers count as hair in the game** (`_Variation` 2), so code that leaves hair alone leaves those alone too. Go by the name.
+- **`AnimationClip.SampleAnimation` on an avatar puts him back at 0,0,0.** Move him after it, or a test camera sees nothing.
