@@ -135,7 +135,7 @@ Shader "TBRB/People"
                     o.haze = Haze(p); return o;
                 #else
                     float3 eye = mul(unity_WorldToObject, float4(Eye(), 1)).xyz - at.xyz; o.tint = tint.rgb;
-                    bool real = _UdonTBRBFlat < 0.5 && length(eye - float3(0, 1.2, 0)) < _Near;
+                    bool real = more.z < 0.5 && _UdonTBRBFlat < 0.5 && length(eye - float3(0, 1.2, 0)) < _Near;
                     #if defined(_CARD)
                         if (real) return o;
                         float3 to = normalize(float3(eye.x, 0, eye.z) + float3(1e-4, 0, 0)), l = Turn(to, -at.w); float a = atan2(l.x, l.z); if (more.y > 0.5) a = -a;

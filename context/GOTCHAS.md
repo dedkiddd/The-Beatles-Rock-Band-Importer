@@ -86,6 +86,7 @@ Things that cost time once already.
 - `AssetDatabase.FindAssets` searches the whole project: 91 ms in the owner's. `OnGUI` runs several times per redraw, so nothing in it may search, not even hidden in a property (`TBRBAvatarBuilder.Home` did). Look things up once and keep them.
 
 **Unity in the background**
+- The owner's front window can't be pressed from the background. Put the files there, and press when he's in another window.
 - A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
 

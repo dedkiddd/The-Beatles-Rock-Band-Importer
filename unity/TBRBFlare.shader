@@ -25,8 +25,8 @@ Shader "TBRB/Flare"
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "TBRBAir.cginc"
-            sampler2D _MainTex; float _Pull, _Every, _Lasts;
-            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 more : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            sampler2D _MainTex; float _Pull, _Every, _Lasts, _UdonTBRBDark;
+            struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 more : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 c : COLOR; UNITY_VERTEX_OUTPUT_STEREO };
             v2f vert(appdata v)
             {
@@ -38,6 +38,10 @@ Shader "TBRB/Flare"
             #endif
                 float3 to = mul(unity_ObjectToWorld, v.vertex).xyz - eye; float far = max(length(to), 0.01); to /= far;
                 float3 right = normalize(cross(float3(0, 1, 0), to) + float3(1e-4, 0, 0)), up = cross(to, right); float2 k = v.uv - 0.5; float bright = 1;
+            #if !defined(_FLASH)
+                if (v.more.y < 0) bright = 1 - _UdonTBRBDark;             // goes out with the lights
+                if (v.more.y > 0) { float3 d = mul((float3x3)unity_ObjectToWorld, v.normal); bright = smoothstep(0.55, 0.97, dot(-to, normalize(d))); bright *= bright; }      // a spot's haze: only seen from in front of it
+            #endif
             #if defined(_FLASH)
                 float t = _Time.y / _Every + v.more.y, n = floor(t), s = frac(t) * _Every / _Lasts; bright = s < 1 ? 1 - s * s : 0;
                 float a = TBRBRandom(n, v.more.y).x * 6.28, sn, cs; sincos(a, sn, cs); k = float2(k.x * cs - k.y * sn, k.x * sn + k.y * cs);

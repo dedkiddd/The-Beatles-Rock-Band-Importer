@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 public static class TBRBFit
 {
     // where things go in each world: the middle of the video player on its floor, which way you look when you watch it, how big. Then the middle of Find Your Friends
-    public class Place { public Vector3 video, friends; public float videoTurn, friendsTurn, size = 1; }
+    public class Place { public Vector3 video, friends, button; public float videoTurn, friendsTurn, size = 1; }
     public static readonly Dictionary<string, Place> Places = new Dictionary<string, Place>
     {
         // the control room's bare wall, and the wall right in front of you when you arrive
@@ -22,6 +22,8 @@ public static class TBRBFit
         { "cavern", new Place { video = new Vector3(2, -.8f, 19.85f), friends = new Vector3(18.22f, 6.4f, 14.1f) } },
         // on the grass left of the stage, big enough for a stadium
         { "shea", new Place { video = new Vector3(-14, -1.58f, 2), videoTurn = -147.5f, size = 2, friends = new Vector3(2.2f, -.05f, 22), friendsTurn = 132 } },
+        // it's a cinema: a big screen on the stage, in front of the curtains. Off until somebody turns it on
+        { "abc", new Place { video = new Vector3(0, .9f, -5.1f), videoTurn = 180, size = 2.5f, friends = new Vector3(-2.2f, -.72f, 1.97f), friendsTurn = 180, button = new Vector3(-3.9f, -.67f, 1.83f) } },
         // the slanted wall beside the stage, in front of its pillar
         { "sullivan", new Place { video = new Vector3(18.06f, -.94f, 11.49f), videoTurn = 148.5f, size = 1.1f, friends = new Vector3(-1.7f, .95f, 33.5f), friendsTurn = -134 } },
         // Apple's studio already has one, so this spot is only for a rooftop without it
@@ -89,8 +91,8 @@ public static class TBRBFit
     static void Video(string venue, Scene scene, Transform root, Place p)
     {
         var prefab = Prefab("ProTV Hangout.prefab"); if (!prefab) return; var tv = Copy(scene, prefab); bool had = tv; if (!tv) { tv = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene); tv.name = "Video player"; tv.transform.SetPositionAndRotation(p.video, Quaternion.Euler(0, p.videoTurn, 0)); tv.transform.localScale = Vector3.one * p.size; }
-        var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Video button"); Pose at = old ? new Pose(old.transform.position, old.transform.rotation) : new Pose(tv.transform.TransformPoint(new Vector3(-1.72f, 1.05f, -.05f)), tv.transform.rotation); if (old) Object.DestroyImmediate(old);
-        var home = new GameObject("Video button"); SceneManager.MoveGameObjectToScene(home, scene); home.transform.SetPositionAndRotation(at.position, at.rotation); home.transform.localScale = Vector3.one * Mathf.Clamp(tv.transform.lossyScale.x, 1, 1.6f); var v = home.AddUdonSharpComponent<TBRBVideo>(); v.player = tv; v.on = false; tv.SetActive(false);
+        var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Video button"); Pose at = old ? new Pose(old.transform.position, old.transform.rotation) : p.button != Vector3.zero ? new Pose(p.button, tv.transform.rotation) : new Pose(tv.transform.TransformPoint(new Vector3(-1.72f, 1.05f, -.05f)), tv.transform.rotation); if (old) Object.DestroyImmediate(old);
+        var home = new GameObject("Video button"); SceneManager.MoveGameObjectToScene(home, scene); home.transform.SetPositionAndRotation(at.position, at.rotation); home.transform.localScale = Vector3.one * (p.button != Vector3.zero ? 1 : Mathf.Clamp(tv.transform.lossyScale.x, 1, 1.6f)); var v = home.AddUdonSharpComponent<TBRBVideo>(); v.player = tv; v.on = false; tv.SetActive(false);
         string dir = TBRBWorldBuilder.Home + "/" + venue; var mat = TBRBWorldShow.Picture("TBRBPanel", "Panel"); var on = new List<GameObject>(); var off = new List<GameObject>();
         // one where it hangs, one more at the end of the world's own panel
         var desk = root.Find("Switches"); var spots = new List<Transform> { home.transform }; if (desk) { var o = desk.Find("Video"); var kept = o ? new Pose(o.localPosition, o.localRotation) : new Pose(Free(scene, desk), Quaternion.identity); if (o) Object.DestroyImmediate(o.gameObject); var g = new GameObject("Video"); g.transform.SetParent(desk, false); g.transform.localPosition = kept.position; g.transform.localRotation = kept.rotation; spots.Add(g.transform); }

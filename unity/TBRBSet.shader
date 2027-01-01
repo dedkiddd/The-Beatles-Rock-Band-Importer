@@ -39,6 +39,7 @@ Shader "TBRB/Set"
         [HideInInspector] _MoveStill ("", Float) = 0
         [Toggle(_SPIN)] _Spin ("Goes round (tape reels, smoke)", Float) = 0 [HideInInspector] _SpinA ("", Vector) = (0,0,0,0) [HideInInspector] _SpinB ("", Vector) = (0,0,0,0) [HideInInspector] _SpinAxis ("", Vector) = (0,1,0,0)
         [Toggle(_LAMPS)] _Lamps ("Some of its lamps move with the room", Float) = 0 [HideInInspector] _LampIx ("", Vector) = (0,0,0,0) [HideInInspector] _ToneIx ("", Float) = 0
+        [Toggle(_BAKED)] _Baked ("Lit by its light picture (second uv)", Float) = 0 [NoScaleOffset] _LightTex ("Light picture, half strength", 2D) = "gray" {} [NoScaleOffset] _LightDark ("The same, lights down", 2D) = "gray" {}
         [Toggle(_AIR)] _Air ("In the venue's air and film colours", Float) = 0
         [HideInInspector] _AirKind ("", Float) = 0
         [HideInInspector] _ColP0 ("", Vector) = (0,0,0,1) [HideInInspector] _ColD0 ("", Vector) = (0,-1,0,0) [HideInInspector] _ColC0 ("", Vector) = (0,0,0,1)
@@ -85,13 +86,14 @@ Shader "TBRB/Set"
             #pragma shader_feature_local _MOVE
             #pragma shader_feature_local _SPIN
             #pragma shader_feature_local _LAMPS
+            #pragma shader_feature_local _BAKED
             #pragma shader_feature_local _AIR
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "TBRBCore.cginc"
             #include "TBRBAir.cginc"
 
-            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex; float4 _MainTex_ST; samplerCUBE _Cube;
+            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _ProjTex, _LightTex, _LightDark; float4 _MainTex_ST; samplerCUBE _Cube;
             float4 _P0, _P1, _P2, _P3, _C0, _C1, _C2, _C3, _D0, _D1, _D2, _D3, _ProjX, _ProjY, _ProjX2, _ProjY2, _ProjX3, _ProjY3, _P4, _C4, _D4, _K0, _K1, _K2, _K3, _AmbientDark, _DarkTint; float _UdonTBRBDark;
             float4 _Shine, _Rim, _Ambient; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _ReflectAmount, _CornerReflect, _Over, _CutAt, _AirKind; float4 _Drift, _GlowTint, _SlideTime, _MoveTex_TexelSize; sampler2D_float _SlideTex, _MoveTex;
             float4 _SpinA, _SpinB, _SpinAxis; float _MoveStill, _UdonTBRBRoom; float4 _LampIx, _UdonTBRBLampP[4], _UdonTBRBLampC[4]; float _ToneIx, _UdonTBRBToneOn; float4 _UdonTBRBToneAmb, _UdonTBRBTone[12];      // which layout the room is in, counted from 1 (0: nobody has said yet, so it's as it was built)
@@ -108,6 +110,9 @@ Shader "TBRB/Set"
             struct v2f
             {
                 float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float3 wpos : TEXCOORD1; float3 n : TEXCOORD2; float flick : TEXCOORD8;
+            #if defined(_BAKED)
+                float2 light : TEXCOORD7;
+            #endif
             #if defined(_LIT) && defined(_BUMP) && defined(_PIXEL)
                 float4 t : TEXCOORD3;
             #endif
@@ -190,6 +195,9 @@ Shader "TBRB/Set"
             #endif
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(o.wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_Drift.xy * _Time.y); o.color = v.color; o.n = UnityObjectToWorldNormal(v.normal);
+            #if defined(_BAKED)
+                o.light = v.which;
+            #endif
                 // a dying tube, on the game's own beat: on at these frames of 56, dark at those between
                 o.flick = 1;
                 if (_Drift.z > 0.5) { float ft = frac(_Time.y * 30 / 56) * 56; o.flick = max(max(1 - ft, saturate(min((ft - 7) / 3, 11 - ft))), max(saturate(min(ft - 11, 13 - ft)), max(saturate(min((ft - 13) / 17, 31 - ft)), max(saturate(min((ft - 31) / 5, (40 - ft) / 4)), saturate(min((ft - 40) / 10, (70 - ft) / 20)))))); }
@@ -242,6 +250,9 @@ Shader "TBRB/Set"
                 #endif
                 s.albedo = c.rgb;
                 c.rgb = TBRBCombine(s, amb, refl, diff, spec, rim);
+            #endif
+            #if defined(_BAKED)
+                c.rgb *= lerp(tex2D(_LightTex, i.light).rgb, tex2D(_LightDark, i.light).rgb, _UdonTBRBDark) * 2;      // worked out beforehand, as a display colour: see unity_abc.py
             #endif
                 c.rgb = Toned(c.rgb);
                 c.rgb *= lerp(1, _DarkTint.rgb, _UdonTBRBDark);

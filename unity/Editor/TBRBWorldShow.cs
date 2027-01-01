@@ -48,6 +48,19 @@ public static class TBRBWorldShow
         Way(home, "Hut door", new Vector3(5.1f, 1, -4.45f), new Vector3(.5f, 2.2f, .9f), inside.transform, "Down to Apple", true);
     }
 
+    // ABC Cinema: the real stairs to the circle are out in the lobby, which isn't built. The doors take you there instead: use one and you come out of the one above
+    static void Circle(TBRBWorldBuilder.Built b)
+    {
+        var home = new GameObject("Ways").transform; home.SetParent(b.root, false);
+        foreach (int q in new[] { -1, 1 })
+        {
+            string side = q < 0 ? " right" : " left"; System.Func<string, Vector3, Transform> spot = (n, p) => { var t = new GameObject(n).transform; t.SetParent(home, false); t.localPosition = p; t.localRotation = Quaternion.Euler(0, 180, 0); return t; };
+            var up = spot("In the circle" + side, new Vector3(q * 12.2f, 3.25f, TBRBWorldBuilder.Near(25.2f))); var down = spot("In the stalls" + side, new Vector3(q * 12.2f, -.35f, TBRBWorldBuilder.Near(24.5f))); var size = new Vector3(.5f, 2.2f, 2);
+            foreach (float z in new[] { 7.2f, 21.8f, 38.5f }) Way(home, "Door to the circle" + side, new Vector3(q * 13.3f, (z < 24 ? Mathf.Lerp(-1.25f, -.36f, (z - 3.5f) / 20.3f) : Mathf.Lerp(-.28f, .78f, (z - 25.2f) / 18)) + 1.1f, TBRBWorldBuilder.Near(z)), size, up, "Up to the circle", false);
+            Way(home, "Door to the stalls" + side, new Vector3(q * 13.3f, 4.3f, TBRBWorldBuilder.Near(26.6f)), size, down, "Down to the stalls", false);
+        }
+    }
+
     [MenuItem("TBRB/Worlds/Update The Buttons (in this scene)")]
     static void MenuPanel() { TBRBWorldBuilder.log.Length = 0; Update(); Debug.Log(TBRBWorldBuilder.log); }
 
@@ -69,13 +82,13 @@ public static class TBRBWorldShow
     static int Panel(string dir, TBRBWorldBuilder.Manifest man, Transform root, Pose at, GameObject[] looks, Camera film)
     {
         var mat = Picture("TBRBPanel", "Panel");
-        var desk = new GameObject("Switches").transform; desk.SetParent(root, false); desk.localPosition = at.position; desk.localRotation = at.rotation; desk.localScale = Vector3.one * (man.venue == "rooftop" || man.venue == "cavern" ? .62f : man.layouts > 0 ? .88f : 1.2f);
+        var desk = new GameObject("Switches").transform; desk.SetParent(root, false); desk.localPosition = at.position; desk.localRotation = at.rotation; desk.localScale = Vector3.one * (man.venue == "rooftop" || man.venue == "cavern" ? .62f : man.venue == "abc" ? .9f : man.layouts > 0 ? .88f : 1.2f);
         var show = desk.gameObject.AddUdonSharpComponent<TBRBShow>(); bool people = man.crowds != null && man.crowds.Length > 0, baked = man.filmed && man.looks != null && man.looks.Length > 0;
-        show.looks = looks; show.film = film; show.filmPicture = film ? film.targetTexture : null; show.lookNames = new[] { "colour film", "black and white TV" }; show.inMaterials = baked; show.look = baked ? 0 : looks.Length;
+        show.looks = looks; show.film = film; show.filmPicture = film ? film.targetTexture : null; show.lookNames = new[] { "colour film", "black and white TV" }; show.inMaterials = baked; show.look = baked || man.venue == "abc" ? 0 : looks.Length;      // the cinema is known from one colour film, so it starts in its colours
         if (people) show.mood = Mathf.RoundToInt(man.crowds[0].mood); if (man.venue == "rooftop") show.claps = 15;
         var all = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.sharedMaterial).ToArray();
         show.people = all.Where(r => r.sharedMaterial.shader.name == "TBRB/People").Select(r => r.gameObject).ToArray();
-        show.props = all.Where(r => r.sharedMaterial.shader.name == "TBRB/Set" && r.transform.parent && !r.transform.parent.name.Contains("room") && !r.transform.parent.name.Contains("shop") && Gear.Any(r.name.StartsWith)).Select(r => r.gameObject).ToArray();
+        show.props = all.Where(r => r.sharedMaterial.shader.name == "TBRB/Set" && r.transform.parent && !r.transform.parent.name.Contains("room") && !r.transform.parent.name.Contains("shop") && (Gear.Any(r.name.StartsWith) || r.transform.parent.name == "Gear")).Select(r => r.gameObject).ToArray();
         show.smoke = all.Where(r => r.sharedMaterial.shader.name == "TBRB/Beam" || r.sharedMaterial.IsKeywordEnabled("_PUFF")).Select(r => r.gameObject).ToArray();
         if (man.layouts > 0) show.props = new GameObject[0];             // there the whole room can be emptied
         bool dark = man.materials.Any(m => m.lights.Any(l => !l.dark.SequenceEqual(l.color)));      // Shea has only the one lighting
@@ -175,7 +188,7 @@ public static class TBRBWorldShow
         if (!Programs()) TBRBWorldBuilder.Log("first time here: Unity is still compiling the switches. If some are missing, build once more");
         var v_ = TBRBWorldBuilder.For(b.man.venue); var at = b.switches ?? new Pose(v_.switches, Quaternion.Euler(0, v_.face, 0));
         int made = Panel(b.dir, b.man, b.root, at, b.looks, b.film);
-        if (b.man.venue == "rooftop") Ways(b);
+        if (b.man.venue == "rooftop") Ways(b); if (b.man.venue == "abc") Circle(b);
         if (System.IO.File.Exists(System.IO.Path.GetFullPath(b.dir + "/green/green.json"))) TBRBGreenBuilder.Add(b.dir + "/green", b.root, new[] { new Pose(new Vector3(-21.9f, 5.05f, -7.27f), Quaternion.Euler(0, 180, 0)), new Pose(TBRBExtras.Box + new Vector3(-1.1f, 1.5f, -TBRBExtras.Half + .03f), Quaternion.Euler(0, 180, 0)) }, Picture, Quad);      // beside the panel for the room, and in the empty box
         if (b.man.venue == "abbeyroad01") TBRBExtras.Add(b, Picture, Quad);
         TBRBFit.Crowd(b.root.gameObject); TBRBFit.Walk(b.man.venue, b.root);

@@ -21,7 +21,7 @@ Shader "TBRB/Beam"
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(w); o.n = UnityObjectToWorldNormal(v.normal); o.v = _WorldSpaceCameraPos - w; o.along = v.uv.y; o.c = v.color.rgb * 1.4 * (1 - _UdonTBRBDark);
+                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = UnityWorldToClipPos(w); o.n = UnityObjectToWorldNormal(v.normal); o.v = _WorldSpaceCameraPos - w; o.along = v.uv.y; o.c = v.color.rgb * 1.4 * (1 - _UdonTBRBDark * v.color.a);       // alpha 0: a lamp that stays on
                 float k = length(unity_ObjectToWorld._m00_m10_m20); o.lamp = float4(mul(unity_ObjectToWorld, float4(v.lamp.xyz, 1)).xyz, v.lamp.w * k); o.way = float4(mul((float3x3)unity_ObjectToWorld, v.way.xyz), v.way.w); return o;
             }
             // The Cavern's, measured across the beams in two of the game's pictures: a soft round beam that fans out from the lamp, and the

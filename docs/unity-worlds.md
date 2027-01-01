@@ -85,3 +85,19 @@ One file holds the whole room for each of eleven band layouts: where every scree
 - `python tools/make_panel.py room` draws the plain picture for its buttons, `TBRBPanelRoom.png`.
 
 Not done: the light isn't matched to pictures of the game yet, and the band's own amps aren't placed.
+
+## ABC Cinema, Manchester (`abc`)
+
+Not a venue of the game: the hall where Pathé filmed the Beatles in colour on 20 November 1963 (Ardwick, today's O2 Apollo). Built by script out of sums, with the games' own parts in it.
+
+- `unity_abc.py` builds the room, `unity_abc_art.py` paints what no game has (the swirl ceiling, the walls, the ruched curtain, seats, carpet). `collect` reads the parts once from *The Beatles: Rock Band* (Ludwig kit, AC30s, mics, lamps, curtains, boards, crowd) and *Green Day: Rock Band* (gold reliefs, doors, signs, the lamps on stands).
+- **Where things stand** comes from the film: the camera of its one wide shot was solved from the men, the mics and the amps, then the amps, riser and curtains were read off through it. The hall comes from photos and the theatre's seating plan. The left half of the curtains and the row of red swags follow the owner's own model of this stage: the film never shows them well.
+- **Light.** Unlike the game's venues it has a light picture: Cycles works out four layers ahead of time (stage, follow spots, house lights, the film crew's lamps), `MIX` adds them up for the two looks of the LIGHTS button, and `_BAKED` in `TBRBSet` multiplies. Stored as half a display colour, so 2 is the most. The gear is lit by lamps, like everywhere else, because it can be put away. Its shadow on the boards is a picture of its own that goes with it.
+- **The hall is dark on purpose** (the owner asked, and the film shows it): the house lights are almost out, and the crowd is lit by the film crew's two lamps at the sides of the stage (`FILM`). `OUT` turns the lit glass of the house lamps down. Want it lighter? Raise `house` in `MIX` and export again, no new bake needed.
+- **Blue haze:** two beams from the back of the circle, and a flare that you only see from in front of the lamp (`tight`). These two stay when the lights go off (`dark` in the manifest).
+- **Hanging cloth:** the folds of a swag come from one height map, `swag_form`. The mesh is pushed out by it and the picture is shaded by it, so the two always fit. Same for the ruched curtain (`festoon_form`).
+- **Footlights:** red, white and blue in boxes that are closed to the hall. Jelly beans borrow the light of the boards under them, they aren't baked.
+- Geometry changed: bake again (17 minutes at 2048). Only colours, or `MIX`: just export.
+- `face_people` turns every piece so its front is the side people can see, by looking from 22 places.
+- **Crowd:** Ed Sullivan's girls in 9 of 10 seats, each in the light at her seat. Only the front rows have real girls up close, the rest are always cards (the 8th number of a seat).
+- **The doors** lead to the circle and back (`TBRBWay`). The real stairs are in the lobby, which isn't built.
