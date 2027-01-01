@@ -69,6 +69,19 @@ Work in progress: Ed Sullivan, Shea Stadium, the Apple rooftop and the Cavern Cl
 
 Not done: the game's bloom and film grain; players keep the bright stage light when the stage goes dark; other venues. The lamp beams are an estimate.
 
+## Fox Theater, 21st Century Breakdown (`twentyfirst`, from Green Day: Rock Band)
+
+The same engine a year later, so the room goes through `export_world` and everything else through `tbrb_clip_importer/gdrb_world.py`. It stands on its own: nothing in `unity/Fox` needs the TBRB scripts.
+
+- **Export:** `gdrb_world.export(root, folder)`, root being the unpacked Green Day: Rock Band. Writes what `export_world` writes, plus `looks.bytes` and `looks.json` (the light show), `stage.bytes` (housings) and `crowd.bytes`.
+- **In Unity:** everything in `unity/Fox` goes in `Assets/Fox Theater`, the export in `Assets/Fox Theater/Game`. Then **Fox > Build The Theater**, twice the first time: the first press only compiles the buttons. It makes its own scene, `Fox Theater.unity`. A rebuild replaces the object `Fox Theater` and the materials in `Made`. VRCWorld, the spawn and anything else in the scene stay.
+- **The light show:** the game has 105 looks. Each says what 94 stage lights (colour, strength, aim) and 44 lamps do, at one or more moments, timed in beats. They're all rows of one table texture. `FoxShow` only says which rows are on, `FoxMix.shader` blends them into a texture one row high, and the room, beams, glare, housings and crowd all read that. So 94 moving lights cost three draw calls and no objects that move.
+- **Everybody sees the same** without sending anything: the automatic show goes by the server's clock. Only the buttons are synced.
+- **Strobes are off** until somebody presses STROBES: flashing can hurt people. Without them the show uses the 31 looks that don't flash.
+- **Walking:** ramps up to the stage, slopes over the steps, walls where the set ends. The game never shows the hall's floor, so `_Floor` adds a little light there, and `_Gap` opens an aisle through the painted crowd on the terrace.
+- **Light on players:** three Unity lights without shadows follow the looks. `RULES.md` says no realtime lights. They only touch players, because nothing in the theatre uses Unity's light, but they aren't timed on the RX 550 yet.
+- `tools/make_fox_panel.py` draws the buttons. No game art in it.
+
 ## Abbey Road, Studio Two (`abbeyroad01`)
 
 One file holds the whole room for each of eleven band layouts: where every screen, rug, mic, cable, the couch and the piano stand, and the band. Two lamps go along with them.

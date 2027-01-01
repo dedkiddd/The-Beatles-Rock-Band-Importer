@@ -238,7 +238,7 @@ def export_world(root, venue, folder, log=print):
     c = ua._core()
     mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     V = VENUES.get(venue, {'room': lambda chain, x: 'Stage'})
-    path = os.path.join(root, 'world', venue, 'gen', venue + '.milo_xbox')
+    path = os.path.join(root, 'world', venue, 'gen', venue + V.get('file', '') + '.milo_xbox')
     if not os.path.exists(path):                                       # Abbey Road and the performance spaces live one folder down
         path = os.path.join(root, 'world', 'dreamscape', venue, 'gen', venue + '.milo_xbox')
     hx = c.read_milo_set(path)
@@ -292,6 +292,8 @@ def export_world(root, venue, folder, log=print):
 
     def material(n, ch, key=None):
         s = ti.parse_mat(ch, n); s['lk'] = c._lk_mat(c.plain_mat(ch)); mats[key or n] = s
+        if 'per_pixel_lit' not in s:                                   # Green Day says how: 0 per corner, more is per pixel
+            s['per_pixel_lit'] = s.get('lighting_mode', 0) > 0
     for n, ch in hx['mats'].items():
         material(n, ch)
     for n, t in V.get('pics', {}).items():
@@ -354,7 +356,7 @@ def export_world(root, venue, folder, log=print):
     parts, skipped = {}, []
     if V.get('layouts'):
         _whose(objs, top, hx)
-    lay = c.read_venue_layout(path) or {}
+    lay = {} if V.get('file') else c.read_venue_layout(path) or {}
     lay = lay[0] if isinstance(lay, tuple) else lay
     # a song starts by putting the mics in front of the band. In the file they're parked wherever they were last left
     stands = {n: lay[n][0][0] @ W.inverted() for n, W, *_ in hx['insts'] if lay.get(n) and ('mic' in n or 'km54' in n) and lay[n][0][0].translation.length > 0}
@@ -401,6 +403,8 @@ def export_world(root, venue, folder, log=print):
         if en is None and ('mic' in o.name or 'mic' in mn):
             en = 'mics.env' if 'mics.env' in env else V.get('loose')
         en = en or V.get('lend', {}).get(mn)
+        if V.get('place') and lk['env']:
+            en = V['place'](en, sum((o.matrix_world @ Vector(b) for b in o.bound_box), Vector()) / 8 * INCH, env)
         if en is None and V.get('loose') and any(x[0] in chain for x in hx['insts']):
             en = V['loose']
         x = sum((o.matrix_world @ Vector(b)).x for b in o.bound_box) / 8
@@ -552,7 +556,7 @@ def export_world(root, venue, folder, log=print):
                        'dir': D((W.to_3x3() @ Vector((0, 1, 0))).normalized()), 'range': round(L['range'] * INCH, 4), 'fall': round((L['range'] if L['type'] == 3 and V.get('beam_full') else L['fall']) * INCH, 4),
                        'right': D((W.to_3x3() @ Vector((1, 0, 0))).normalized()), 'up': D((W.to_3x3() @ Vector((0, 0, 1))).normalized()),
                        'top': round(L['top'] * INCH, 4), 'bottom': round(L['bottom'] * INCH, 4), 'tex': tex(L['tex'], 'diffuse') if L['type'] == 3 else ''})
-        if len(ls) > 4:
+        if len(ls) > V.get('many', 4):
             log('  %s has %d lights, only 4 are kept' % (en, len(ls)))
         dif_file = tex(dif, 'diffuse')
         if blend == 3 and not base.startswith('sky') and not layer and not room.startswith('Look '):
@@ -569,7 +573,7 @@ def export_world(root, venue, folder, log=print):
         mat = bpy.data.materials.new(k); mat.use_nodes = False
         materials.append({'name': k, 'game': sorted({m for _, m in obs}), 'env': en, 'lit': bool(e), 'dim': V['dim'][1] if V.get('dim') and not e and blend == 1 else 1, 'ambient': [round(x, 4) for x in on['env'].get(e_amb(en), e['ambient'])] if e else [0, 0, 0],
                           'ambientDark': [round(x, 4) for x in (e['ambient'] if own_ else off['env'].get(e_amb(en), e['ambient']))] if e else [0, 0, 0],
-                          'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:4], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and reflect.get(obs[0][1], bytes(cubes[0])) != bytes(cubes[0])),
+                          'back': base.startswith('sky') or layer > 0, 'order': layer, 'drift': moving[0] if isinstance(moving, tuple) else moving, 'driftY': -moving[1] if isinstance(moving, tuple) else 0, 'lights': ls[:V.get('many', 4)], 'diffuse': dif_file, 'normal': tex(nrm, 'normal'), 'specularMap': tex(spc, 'specular') if ppx or not V.get('measured') else '', 'reflects': bool(shiny and cube), 'propCube': bool(cube2 and reflect.get(obs[0][1], bytes(cubes[0])) != bytes(cubes[0])),
                           'emissive': glow, 'glowColor': gcol, 'blend': blend, 'cull': cull, 'specular': srgb, 'power': spow, 'rim': rim, 'rimPower': rpow,
                           'cut': cut, 'bright': _painted(V, obs[0][1], key[0], mats[obs[0][1]], mats[obs[0][1]]['lk']['color'])[1] if obs[0][1] in V.get('shown', {}) and key[0].startswith('Look') else 0, 'dry': any(k.startswith(x) for x in V.get('dry', ())), 'slides': slide, 'moves': move, 'rimAlways': ralw, 'perPixel': bool(ppx), 'mixed': bool(not ppx and V.get('still') and any(l['type'] == 3 for l in ls)), 'deNormal': deno, 'tiling': [uv[0], uv[4], round(uv[9] + (.5 - .5 * uv[0] if V.get('still') else 0), 5), round(uv[10] + (.5 - .5 * uv[4] if V.get('still') else 0), 5)] if uv else [1, 1, 0, 0],      # the game turns and stretches a picture round its middle
                            'repeat': rep})
@@ -996,7 +1000,7 @@ FPS = 30
 
 def _crowd(chunk):
     """a WorldCrowd: {character: [(position, colour)]}"""
-    i = re.search(rb'\x00\x00\x00.crowd_(?:fe)?male\w+', chunk, re.S).start()
+    i = re.search(rb'\x00\x00\x00.(?:crowd_(?:fe)?male\w+|Crowds_\d\d)', chunk, re.S).start()
     n = struct.unpack_from('>I', chunk, i - 4)[0]
     o, names = i, []
     for _ in range(n):
@@ -1149,6 +1153,10 @@ def people(c, mi, ti, root, walk, top, hx, env, lit, off, folder, man, M, log, b
             for (ty, n), x in zip(*c.milo_entries(c.milo_unpack(open(q, 'rb').read()))):
                 if ty == 'CharClipSamples':
                     (men if f.split('/')[-1] == 'male_base' or f.startswith('male') else clips)[n] = x
+    for f in VENUES.get(man['venue'], {}).get('both', ()):              # Green Day's: moves the men and the women share
+        for (ty, n), x in zip(*c.milo_entries(c.milo_unpack(open(os.path.join(A, *f.split('/')) + '.milo_xbox', 'rb').read()))):
+            if ty == 'CharClipSamples':
+                x = VENUES[man['venue']]['plain'](x); men.setdefault(n, x); clips.setdefault(n, x)
     if girls and clips and SEATS:
         order, frames, moves, guys = sorted(girls), [], [], []
         plan = VENUES[man['venue']].get('moves') or tuple((g, g) for g in CROWD_MOVES)

@@ -89,6 +89,10 @@ Things that cost time once already.
 - A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
 
+**Udon and Play mode**
+- In Unity's Play mode the server's clock starts near 0, in VRChat it doesn't. "The one before this" was -1 for the first seconds, and one bad array index stops the whole script.
+- What a MaterialPropertyBlock sets in the editor is gone after Play mode. Bake what a button shows at rest into its mesh.
+
 **Rebuilding**
 - The owner sets things by hand. The builder keeps what's changed on a set's **materials** (it compares with `_made~`, a copy from the last build). Anything else, like moved objects or removed colliders, still has to go in the builder.
 - The control room's window and mixer have no colliders on purpose. The owner asked.

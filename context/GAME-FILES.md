@@ -57,6 +57,17 @@ The 15 VRChat visemes were measured from 44 songs' lip sync against their lyrics
 - studiomdl allows 64 materials a model, so outfits are split into early and late models.
 - Milo Toolset's bind corrections tear Paul's left eyebrow. Import it as stored (`PM_AS_STORED`).
 
+## Green Day: Rock Band
+
+Milo files of the same kind, with these differences (Fox Theater, `world/twentyfirst`):
+- The venue is in three files: `gen/twentyfirst_geom` (room), `gen/twentyfirst_char` (people), `xbx/gen/twentyfirst_lighting` (lights and looks).
+- Materials are revision 56. `lighting_mode` is there instead of `per_pixel_lit`.
+- **LightPreset, revision 18:** the moments start at byte 33: hold and fade in beats, the stage lights (36 bytes: strength, aim, colour; then two names and 5 bytes), the environs (41 bytes each), the lamps (52 bytes: turn, place, colour, strength, range, kind). The names of all three come after the last moment.
+- Spotlight: the world matrix is at byte 98.
+- Crowd seats are noted 46 in above the floor. The card at a seat is 92 in high. On the balcony they're off by a little, so `_stand_up` drops everybody onto what's under them.
+- Some clips carry a list of notes the older reader doesn't expect (`_plain` takes it out). Clips that `twentyfirst_char` lacks are in `gen/shared_base`.
+- The band's places in the venue file are leftovers from another stage.
+
 ## What only the Wii disc has
 - 1,115 milos aren't on Xbox. Most are the artists' exports: `char/<beatle>/outfit/export/gen` and, older, `export/archive/gen`.
 - **Their textures sit next to them** as `.bmp_wii` / `.png_wii` files (about 2,900): 32 bytes of header (width and height at byte 7, little endian), then CMPR. A model that comes in grey usually has its picture there.

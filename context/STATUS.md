@@ -29,6 +29,7 @@ Free to take. Put your name in the table above first.
 | Rooftop, with Apple Corps below | done |
 | Cavern Club | done |
 | Abbey Road, Studio Two | nearly done. See below |
+| Fox Theater (Green Day: Rock Band, 21st Century Breakdown) | built, on branch `fox-theater`. Played once in Unity, not uploaded, not seen in VR or on Quest |
 | Budokan and the rest | not started |
 | ABC Cinema, Manchester (not in the game, built from footage) | references collected, waiting for the owner's answers |
 
