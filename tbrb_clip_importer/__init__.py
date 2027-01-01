@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 9, 0),
+    "version": (2, 10, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -22,6 +22,7 @@ import zlib
 import types
 import sys
 import fnmatch
+import itertools
 import math
 
 import bpy
@@ -147,6 +148,36 @@ def clip_header(d):
         L, = struct.unpack('>I', d[o:o + 4]); o += 4 + L
     o += 1
     return struct.unpack('>fff', d[o:o + 12])  # start beat, end beat, beats per second
+
+
+REAL_TIME = 0x200       # a clip's play flags: this one runs at the speed it was recorded; without it, on the song's beat
+def clip_play(d):
+    """-> (play flags, blend beats, {next clip: [(beat here, beat there)]}): the spots where the game hands over to another clip"""
+    o = 12
+    L, = struct.unpack('>I', d[o:o + 4]); o += 4 + L
+    if struct.unpack('>I', d[8:12])[0] > 0:
+        L, = struct.unpack('>I', d[o:o + 4]); o += 4 + L
+    o += 13
+    _, flags, width = struct.unpack('>IIf', d[o:o + 12]); o += 12
+    nodes = {}
+    try:
+        for p in range(o, o + 48):      # a few numbers whose size differs per version, then: count, name, pairs of beats
+            n, L = struct.unpack('>II', d[p:p + 8])
+            nm = d[p + 8:p + 8 + L]
+            if 0 < n < 400 and 2 < L < 64 and len(nm) == L and all(48 <= c < 123 for c in nm):
+                o = p + 4; got = {}
+                for _ in range(n):
+                    L, = struct.unpack('>I', d[o:o + 4]); nm = d[o + 4:o + 4 + L].decode('ascii'); o += 4 + L
+                    k, = struct.unpack('>I', d[o:o + 4]); o += 4
+                    if L > 64 or k > 2000:
+                        raise ValueError
+                    f = struct.unpack('>%df' % (2 * k), d[o:o + 8 * k]); o += 8 * k
+                    got[nm] = list(zip(f[::2], f[1::2]))
+                nodes = got
+                break
+    except (ValueError, struct.error, UnicodeDecodeError):
+        pass
+    return flags, width, nodes
 
 
 def read_group(d, o):
@@ -652,8 +683,10 @@ def song_directions(body, member):
     for kind, prop in (('Body', 'body_' + member), ('Hist', 'hist_clip_' + member)):
         seq = []
         for s, fr in P.get(prop, []):
-            if fr != 0 and fr <= 1e-3:
-                continue
+            if fr != 0 and fr <= 1e-3:      # at the very start: empty ones are leftovers, the rest counts (Lovely Rita: Paul at the piano)
+                if not s:
+                    continue
+                fr = 0.0
             t = fr / 30.0
             if seq and seq[-1][1] == s:
                 continue
@@ -671,6 +704,8 @@ class Clip:
         self.fps = fps
         self.secs, self.frames = sample_clip(chunk, fps)
         self.impact = max(0.0, -sb / (bps or 1))
+        self.beat0, self.beat1, self.bps = sb, eb, (bps or 1.0)
+        self.flags, self.blend_beats, self.nodes = clip_play(chunk)
         self.bones = set()
         for f in self.frames:
             self.bones.update(f)
@@ -838,6 +873,66 @@ def clip_motion(c):
     return math.degrees(tot)
 
 
+class Beats:
+    """the song's beat at any second, from its tempo map, and back"""
+    def __init__(self, tempo):
+        self.t = []; self.b = []; self.r = []; b = 0.0
+        for i, (s, q) in enumerate(tempo or [(0.0, 120.0)]):
+            if i:
+                b += (s - self.t[-1]) * self.r[-1]
+            self.t.append(s); self.b.append(b); self.r.append(q / 60.0)
+
+    def at(self, s):
+        k = max(0, bisect.bisect_right(self.t, s) - 1)
+        return self.b[k] + (s - self.t[k]) * self.r[k]
+
+    def when(self, b):
+        k = max(0, bisect.bisect_right(self.b, b) - 1)
+        return self.t[k] + (b - self.b[k]) / self.r[k]
+
+
+class BeatClip:
+    """a clip the way the game plays it: one of its beats per beat of the song, landing on the beat (Paul dips once a beat in Lovely
+    Rita, 1.45 times a second; the same clip at the speed it was recorded: 2.35). Clips marked real-time, the idles and the song's own
+    mocap, keep their speed. start: when it goes on, beat: where in the clip it comes in (None = from its beginning)"""
+    def __init__(self, clip, beats, start, beat=None):
+        self.clip = clip; self.beats = beats; self.start = start
+        self.name = clip.name; self.bones = clip.bones; self.frames = clip.frames; self.fps = clip.fps
+        self.nodes = clip.nodes; self.real = bool(clip.flags & REAL_TIME); self.fade = None
+        song = beats.at(start); lo = clip.beat0
+        b = lo if beat is None else min(max(beat, lo), clip.beat1)
+        if not self.real:
+            step = max(1, (clip.flags >> 12) & 15)      # on every beat, every other one or every fourth
+            # the song moment it starts on is the same spot within the beat as the clip's
+            b = lo + (song - lo) % step if beat is None else b + ((song - b + .5) % 1.0 - .5)
+            if b < lo:
+                b += 1.0
+        self.beat = b; self._song = song
+        self.secs = self.when(clip.beat1)
+
+    def when(self, beat):
+        """seconds after its start that it gets to this beat of its own"""
+        if self.real:
+            return (beat - self.beat) / self.clip.bps
+        return self.beats.when(self._song + beat - self.beat) - self.start
+
+    def at(self, t, loop=False):
+        b = self.beat + (t * self.clip.bps if self.real else self.beats.at(self.start + t) - self._song)
+        f = max(0.0, min(len(self.frames) - 1, (b - self.clip.beat0) / self.clip.bps * self.fps)); i = int(f); f -= i
+        if self.real or f < .02 or i + 1 >= len(self.frames):
+            return self.frames[min(len(self.frames) - 1, int(round(i + f)))]
+        return blend(self.frames[i], self.frames[i + 1], f)     # slower than it was recorded: in between, or it stutters
+
+    def handover(self, nxt):
+        """-> (seconds after its start, beat of the next clip, seconds to blend): where the game goes over to that clip, near the end"""
+        c = self.clip
+        for here, there in reversed(self.nodes.get(nxt.name, [])):
+            if here > self.beat + .5 and here <= c.beat1:
+                t = self.when(here)
+                return t, there, max(.2, min(self.when(min(here + c.blend_beats, c.beat1)) - t, 1.2))
+        return max(self.secs, 0.5), None, None
+
+
 SHORT_IDLE = 12.0   # seconds: an idle stretch between two playing parts shorter than this is a short rest in the song
 
 
@@ -846,6 +941,7 @@ class BodyTrack:
 
     def __init__(self, bank, kind, era, seq, end, tempo=None):
         self.place = []  # (start, Clip)
+        beats = Beats(tempo)
         names = bank.names()
         if kind == 'seated':
             names = [n for n in names if 'seated' in n]
@@ -888,30 +984,72 @@ class BodyTrack:
                         self.place.append((t, c)); t += c.secs
             elif s in MOOD_TOKENS:
                 mood = s
-            while t < t_end:
-                cands = body_candidates(names, kind, mood, sing, era)
-                if short_rest and mood.startswith('idle') and len(cands) > 1:
-                    cands = calm(cands)
-                c = pick(cands)
-                if c is None:
-                    break
-                cb = clip_bpm_of(c.name)
-                if tempo and kind == 'drum' and not mood.startswith('idle') and cb:
-                    c = RateClip(c, tempo_rate(_bpm_at(tempo, t), cb))   # his playing loop on the song's beat
-                self.place.append((t, c))
-                t += max(c.secs, 0.5)
+            cands = body_candidates(names, kind, mood, sing, era)
+            if short_rest and mood.startswith('idle') and len(cands) > 1:
+                cands = calm(cands)
+            play_through(self.place, lambda: pick(cands), beats, t, t_end)
         self.starts = [p[0] for p in self.place]
 
     def at(self, t):
         if not self.place:
             return {}
-        k = max(0, bisect.bisect_right(self.starts, t) - 1)
+        return self._pose(max(0, bisect.bisect_right(self.starts, t) - 1), t)
+
+    def _pose(self, k, t, deep=0):
         s, c = self.place[k]
         pose = c.at(t - s)
-        if k > 0 and t - s < self.XF:
-            ps, pc = self.place[k - 1]
-            pose = blend(pc.at(t - ps), pose, smooth((t - s) / self.XF))
+        xf = getattr(c, 'fade', None) or self.XF
+        if k > 0 and t - s < xf:    # from wherever he was, also halfway into the one before: two quick changes made him jump
+            old = self._pose(k - 1, t, deep + 1) if deep < 4 else self.place[k - 1][1].at(t - self.place[k - 1][0])
+            pose = blend(old, pose, smooth((t - s) / xf))
         return pose
+
+
+def play_through(place, pick, beats, t, t_end):
+    """fill t..t_end with the clips pick() hands out, each going over to the next where the game does"""
+    cur = None
+    while t < t_end:
+        c = pick()
+        if c is None:
+            break
+        beat = fade = None
+        if cur is not None:
+            dt, beat, fade = cur.handover(c)
+            t = cur.start + dt
+            if t >= t_end:
+                break
+        cur = BeatClip(c, beats, t, beat); cur.fade = fade or max(.3, min(cur.when(cur.beat + c.blend_beats), 1.2))
+        place.append((t, cur))
+
+
+class NamedBody:
+    """the song picks moves by name (hist_clip_paul: song_dlc_singplay_norm_03, keys_stand_lh_rest_rh_qtr). Most DLC songs, and parts of
+    songs on the disc like Come Together's piano, have no clips of their own: the names are groups in his normal sets, and the group
+    plays on until the next name. The rest of the time his body follows the director's moods"""
+    XF = BodyTrack.XF
+
+    def __init__(self, body, spans, beats):
+        self.body = body; self.trk = BodyTrack.__new__(BodyTrack); self.trk.place = []; self.spans = []
+        for a, b, clips in spans:
+            turn = itertools.cycle(clips); n = len(self.trk.place)
+            play_through(self.trk.place, lambda: next(turn), beats, a, b)
+            if len(self.trk.place) > n:
+                self.spans.append((a, b, self.trk.place[n][1].fade))
+        self.trk.starts = [p[0] for p in self.trk.place]
+        inside = lambda t: any(a <= t < b for a, b, _ in self.spans)
+        self.place = sorted([p for p in body.place if not inside(p[0])] + self.trk.place, key=lambda p: p[0])
+
+    def at(self, t):
+        w = 0.0
+        for a, b, xf in self.spans:
+            if a <= t < b + self.XF:
+                w = max(w, 1.0 if t < b and (t >= a + xf or any(abs(q - a) < 1e-3 for _, q, _ in self.spans)) else
+                        smooth((t - a) / xf) if t < b else 1.0 - smooth((t - b) / self.XF))
+        if w <= 0:
+            return self.body.at(t)
+        if w >= 1:
+            return self.trk.at(t)
+        return blend(self.body.at(t), self.trk.at(t), w)
 
 
 class WalkClip:
@@ -1098,7 +1236,7 @@ def is_arm_bone(b):
 class HistTrack:
     XF = 0.3
 
-    def __init__(self, bank, seq, member):
+    def __init__(self, bank, seq, member, beats=None):
         self.member = member
         self.held = None        # guitarists: t -> 0..1 how much a guitar is in his hands (the playing keeps his arms)
         self.no_inst = []       # staged clips where he has put the instrument down (the mocap gets his arms)
@@ -1112,6 +1250,8 @@ class HistTrack:
             c = bank.get(names[0])
             if not c:
                 continue
+            if beats and not c.flags & REAL_TIME:
+                c = BeatClip(c, beats, t)
             nxt = seq[k + 1][0] if k + 1 < len(seq) else t + c.secs
             # a song mocap that keys the arms takes them over: no strum / pick, chord fingers or hand IK under it
             arms = ('sync' in c.name or (member == 'paul' and 'intro' in c.name)
@@ -1352,21 +1492,6 @@ def tempo_rate(song_bpm, clip_bpm):
     return eff / clip_bpm
 
 
-class RateClip:
-    """a clip played faster / slower (to the song's tempo)"""
-    def __init__(self, clip, rate):
-        self.clip = clip
-        self.rate = max(0.25, min(4.0, rate))
-        self.name = clip.name
-        self.secs = clip.secs / self.rate
-        self.impact = clip.impact / self.rate
-        self.bones = clip.bones
-        self.frames = clip.frames
-
-    def at(self, t, loop=False):
-        return self.clip.at(t * self.rate, loop)
-
-
 def _bpm_at(tempo, t):
     k = 0
     for i, (s, b) in enumerate(tempo):
@@ -1376,12 +1501,13 @@ def _bpm_at(tempo, t):
 
 
 class AddTrack:
-    """Ringo's additive groove (char/ringo/body_add): (play - base) laid over his body, looped at the song's tempo,
+    """Ringo's additive groove (char/ringo/body_add): (play - base) laid over his body, looped on the song's beat,
     chosen by mood (norm / mel / int, sing when leaning in) and the clip tempo closest to the song's."""
     XF = 0.6
 
     def __init__(self, bank, seq, tempo, end, strength=1.0):
-        self.segs = []   # (start, end, play Clip, base frame, rate)
+        self.segs = []   # (start, end, play BeatClip, base frame)
+        beats = Beats(tempo)
         self._rot = 0
         self.strength = strength
         names = bank.names()
@@ -1421,16 +1547,15 @@ class AddTrack:
                 base = bank.get(n.replace('play_', 'base_', 1))
                 if not play or not base or play.secs <= 0.1:
                     break
-                rate = tempo_rate(_bpm_at(tempo, tt), clip_bpm_of(n))
-                dur = play.secs / rate
-                self.segs.append((tt, min(t_end, tt + dur), play, base.frames[0], rate))
-                tt += dur
+                play = BeatClip(play, beats, tt)
+                self.segs.append((tt, min(t_end, tt + play.secs), play, base.frames[0]))
+                tt += max(play.secs, 0.1)
         self.starts = [s[0] for s in self.segs]
 
     def _delta(self, seg, t):
         """the play clips are already offsets (zero pose on their first frame); base is only the reference pose"""
-        s, e, play, base, rate = seg
-        p = play.at((t - s) * rate, loop=True)
+        s, e, play, base = seg
+        p = play.at(t - s)
         d = {}
         for b, c in p.items():
             o = {k: v for k, v in c.items() if k in ('quat', 'pos', 'rotx', 'roty', 'rotz')}
@@ -1881,10 +2006,48 @@ def plan_song(mid_path, member, opts, log):
                 log("  sitting: " + ", ".join("%s from %.1fs" % ('sits' if x else 'stands', t) for t, x in plan))
     if len(segs) > 1:
         log("  instruments: " + ", ".join("%s %.0f-%.0fs" % (i, a, b) for a, b, i in segs))
+    if opts.get('hist', True) and dirs['Hist']:
+        own = Bank(os.path.join(char, member, 'song', 'gen', (prefs.get('SongClips') or song) + '.milo_xbox'))
+        more = {}
+
+        def named(g, i):
+            """the clips of that name in his sets: the one for the instrument in hand first"""
+            k_, sn_ = set_for(i)
+            for sn in dict.fromkeys([sn_, 'keys_' + tempo] + [set_for(x)[1] for x in insts]
+                                    + ['guitar_%s_%s' % (era, tempo), 'sitar_' + tempo]):
+                if sn not in more:
+                    more[sn] = body_bank if sn == setname else Bank(os.path.join(char, member, 'body', 'gen', sn + '.milo_xbox'))
+                got = [c for c in (more[sn].get(n) for n in more[sn].group(g)) if c]
+                if got:
+                    return got
+            return []
+        seq = dirs['Hist']; spans = []; lost = set(); rest = []
+        for k, (t, g) in enumerate(seq):
+            rest.append((t, g))
+            if not g or t >= end:
+                continue
+            mine = own.group(g) or ([g] if g in own.chunks else [])
+            if mine:
+                # his own clips for this song: the ones on the beat go on until the next name too (4 seconds of A Hard Day's Night fill
+                # 41). The real-time ones are mocap that plays once, and Ringo's brings its own sticks: those are HistTrack's
+                got = [c for c in map(own.get, mine) if c and not c.flags & REAL_TIME] if member != 'ringo' else []
+            else:
+                i = [x for a, b, x in segs if a <= t + 1.0][-1]     # (the move starts a moment before the instrument is there)
+                got = named(g, i)
+                if not got:
+                    lost.add(g)
+            if got:
+                spans.append((t, min(seq[k + 1][0] if k + 1 < len(seq) else end, end), got)); rest[-1] = (t, '')
+        dirs['Hist'] = rest
+        if spans:
+            body = NamedBody(body, spans, Beats(midi.get('__TEMPO__')))
+            log("  moves the song picks from his sets: %d" % len(spans))
+        if lost:
+            log("  moves not found: " + ", ".join(sorted(lost)))
     hist = None
     if opts.get('hist', True):
         hb = Bank(os.path.join(char, member, 'song', 'gen', (prefs.get('SongClips') or song) + '.milo_xbox'))
-        hist = HistTrack(hb, dirs['Hist'], member)
+        hist = HistTrack(hb, dirs['Hist'], member, Beats(midi.get('__TEMPO__')))
         log("  body clips placed: %d, song clips: %d" % (len(body.place), len(hist.spans)))
         vshots = []
         if opts.get('scenes', True) and os.path.exists(sm):
@@ -5483,6 +5646,87 @@ def setup_pedal_feet(arm, kit, log, mocap=False):
     log("  feet: %s toe joints locked on the pedals" % ("+".join(done) or "none"))
 
 
+# ---------------------------------------------------------------- see-through in Solid view
+def _fades(sock, tree, deep=0):
+    """does this socket end up as how see-through the surface is (a shader mix or a Principled's alpha), also inside groups"""
+    for l in sock.links:
+        n, to = l.to_node, l.to_socket
+        if n.type == 'MIX_SHADER':
+            if to == n.inputs[0]:
+                return True
+        elif n.type == 'BSDF_PRINCIPLED':
+            if to.name == 'Alpha':
+                return True
+        elif n.type == 'GROUP' and n.node_tree and deep < 8:
+            for g in n.node_tree.nodes:
+                if g.type == 'GROUP_INPUT' and any(o.identifier == to.identifier and _fades(o, n.node_tree, deep + 1) for o in g.outputs):
+                    return True
+        elif deep < 8 and n.type in ('REROUTE', 'MATH', 'MAP_RANGE', 'CLAMP', 'VALTORGB'):
+            if any(_fades(o, tree, deep + 1) for o in n.outputs):
+                return True
+    return False
+
+
+def see_through_alpha(had=()):
+    """Solid view cuts a picture out by its alpha only when that is 'Straight'. The Milo Toolset makes every picture 'Channel Packed', because
+    most alphas are shine: straight, a shiny coat is full of holes. So: straight for what the game draws see-through (strings, hair, lashes,
+    glass), packed for the rest. Rendered view stays the same. -> how many pictures"""
+    use = {}
+    for m in bpy.data.materials:
+        if not m.node_tree:
+            continue
+        nt = m.node_tree; tex = [n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image]
+        game = next((n for n in nt.nodes if n.type == 'GROUP' and 'Use Alpha' in n.inputs and 'Alpha Cut' in n.inputs), None)
+        for n in tex:
+            a = n.outputs['Alpha']
+            if game:        # the toolset's own material says what the game does with it
+                see = (game.inputs['Use Alpha'].default_value > .5 or game.inputs['Alpha Cut'].default_value > .5) and \
+                    any(l.to_node == game and l.to_socket.name == 'Diffuse Alpha' for l in a.links)
+            else:
+                see = _fades(a, nt)
+            use.setdefault(n.image, []).append((n, see))
+        first = next((n for n in tex if n.name == 'Milo_Diffuse'), None)
+        if first and nt.nodes.active is None:       # the one Solid view shows
+            nt.nodes.active = first
+    done = 0
+    for im, us in use.items():
+        if (im in had and not im.get('milo_texture')) or im.source not in ('FILE', 'GENERATED') or im.alpha_mode != 'CHANNEL_PACKED' or not im.size[0]:
+            continue
+        if not any(see for _, see in us):
+            continue
+        if not all(see for _, see in us):           # the same picture is see-through on one thing and shine on another: one each
+            import numpy as np
+            px = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(px)
+            if px[3::4].min() > .98:
+                continue
+            two = bpy.data.images.new(im.name + ' see-through', im.size[0], im.size[1], alpha=True)
+            two.colorspace_settings.name = im.colorspace_settings.name; two.pixels.foreach_set(px); two.pack()
+            for n, see in us:
+                if see:
+                    n.image = two
+            im = two
+        im.alpha_mode = 'STRAIGHT'; done += 1
+    return done
+
+
+def with_see_through(cls):
+    """an import that leaves its pictures right for Solid view"""
+    run = cls.execute
+
+    def execute(self, context):
+        had = set(bpy.data.images)
+        out = run(self, context)
+        if 'FINISHED' in out:
+            try:
+                see_through_alpha(had)
+            except Exception as e:
+                print('[TBRB] see-through pictures:', e)
+        return out
+    cls.execute = execute
+    return cls
+
+
+@with_see_through
 class IMPORT_OT_tbrb_song(bpy.types.Operator, ImportHelper):
     """Bake one Beatle's whole performance of a song (body, song clips, hands, feet, chords) onto the selected game rig"""
     bl_idname = "import_anim.tbrb_song"
@@ -8353,6 +8597,7 @@ def key_instrument_visibility(groups, segs, start_frame, fps, log, member):
                                                   ", ".join("%s @%.0fs" % (i, a) for a, b, i in segs)))
 
 
+@with_see_through
 class IMPORT_OT_tbrb_band(bpy.types.Operator, ImportHelper):
     """Build the band for a song from the game folder (skeletons, heads, outfits, visemes, instruments) and bake the song"""
     bl_idname = "import_anim.tbrb_band"
@@ -10234,6 +10479,7 @@ class OBJECT_OT_tbrb_post(bpy.types.Operator):
         return {'FINISHED'}
 
 
+@with_see_through
 class OBJECT_OT_tbrb_dress(bpy.types.Operator):
     """Shade the sets like the game, add grass and leaves, and light the band"""
     bl_idname = "object.tbrb_dress"

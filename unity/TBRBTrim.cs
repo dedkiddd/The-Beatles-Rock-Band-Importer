@@ -325,10 +325,40 @@ public static partial class TBRBAvatarBuilder
         foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { at }).Select(AssetDatabase.GUIDToAssetPath).Distinct())
         {
             var go = PrefabUtility.LoadPrefabContents(path);
-            try { int n = Refit(go, big); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
+            try { int n = Refit(go, big) + Rehang(go, big); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
             finally { PrefabUtility.UnloadPrefabContents(go); }
         }
         return said.Count == 0 ? "" : "Brought up to date: " + string.Join(", ", said);
+    }
+
+    // and hangs its guitars like the big one's: where each sits on the bone, and where the clips put it on him. Everything else stays, its
+    // VRChat ID too, so he only has to be uploaded again
+    static int Rehang(GameObject go, GameObject big)
+    {
+        Func<GameObject, Transform> find = g => g.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Guitar" && t.parent && t.parent.name == "Guitars");
+        Transform mine = find(go), his = find(big); if (!mine || !his) return 0; int n = 0;
+        // one made before the guitars hung like this has other parts in between: its guitars stay as they are (make it again for the new ones)
+        if (!AnimationUtility.CalculateTransformPath(mine, go.transform).Contains("/Guitar Place/")) return 0;
+        Action<Transform, Transform> same = (t, like) =>
+        {
+            if ((t.localPosition - like.localPosition).sqrMagnitude < 1e-10f && Quaternion.Angle(t.localRotation, like.localRotation) < .01f) return;
+            t.localPosition = like.localPosition; t.localRotation = like.localRotation; n++;
+        };
+        same(mine, his); foreach (Transform t in mine) { var like = his.Find(t.name); if (like) same(t, like); }
+        Func<GameObject, List<AnimationClip>> clips = g => g.GetComponent<VRCAvatarDescriptor>().baseAnimationLayers.Where(l => l.animatorController).SelectMany(l => AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(l.animatorController))).OfType<AnimationClip>().Distinct().ToList();
+        var names = new HashSet<string>(his.Cast<Transform>().Select(t => t.name)) { "No guitar", "Guitar held still" }; var from = clips(big).Where(c => names.Contains(c.name)).GroupBy(c => c.name).ToDictionary(g => g.Key, g => g.First());
+        foreach (var c in clips(go)) if (from.ContainsKey(c.name))
+        {
+            bool changed = false;
+            foreach (var b in AnimationUtility.GetCurveBindings(from[c.name]).Where(b => b.type == typeof(Transform) && b.path.Contains("Guitar Place") && go.transform.Find(b.path)))
+            {
+                var want = AnimationUtility.GetEditorCurve(from[c.name], b); var has = AnimationUtility.GetEditorCurve(c, b);
+                if (has != null && Mathf.Abs(has.Evaluate(0) - want.Evaluate(0)) < 1e-6f) continue;
+                AnimationUtility.SetEditorCurve(c, b, want); changed = true;
+            }
+            if (changed) { EditorUtility.SetDirty(c); n++; }
+        }
+        return n;
     }
 
     static int Refit(GameObject go, GameObject big)

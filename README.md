@@ -131,6 +131,7 @@ Notes on what was figured out from the files:
 - [Lighting, materials and grass](docs/lighting-and-materials.md)
 - [Post effects](docs/post-effects.md)
 - [Venues, dreamscapes and mics](docs/venues-and-sets.md)
+- [Body moves](docs/body-moves.md)
 - [Drumming](docs/drums.md)
 - [Guitar hands](docs/guitar-hands.md)
 - [Garry's Mod export](docs/garrys-mod.md)

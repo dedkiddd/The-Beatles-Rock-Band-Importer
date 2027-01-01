@@ -551,9 +551,10 @@ public static partial class TBRBAvatarBuilder
         Func<Transform, Vector3> pos = t => mine.TransformPoint(chest.InverseTransformPoint(t.position));
         // the two dials move everything in here, along his own up and right
         var spot = Child(mine, "Guitar Place"); spot.rotation = r.go.transform.rotation;
-        // one each: a clip that only moves something's height still writes its whole position, so on one object the second dial undoes the first.
-        // Hang is where he wears this guitar: every body has its own size, so it has its own place on him. The bone comes along, so the pivot stays
-        var hang = Child(spot, "Hang"); var rise = Child(hang, "Up Down"); var mount = Child(rise, "Guitars");
+        // (one object each: a clip that only moves something's height still writes its whole position, so on one object the second dial undoes the
+        // first). Guitar Place itself moves to where he wears this guitar: every body has its own size, so it has its own place on him. The bone
+        // comes along, so the pivot stays
+        var rise = Child(spot, "Up Down"); var mount = Child(rise, "Guitars");
         var bone = Child(mount, "Guitar"); bone.SetPositionAndRotation(pos(rf["Guitar"]), rot(rf["Guitar"]));
         var gs = new List<Transform>(); var shapes = new List<Mesh>(); var necks = new List<Neck>(); var at_ = new List<Vector3>(); var turn_ = new List<Quaternion>(); float reach = 0; var tail = Vector3.up;
         for (int i = 0; i < all.Length; i++)
@@ -591,7 +592,7 @@ public static partial class TBRBAvatarBuilder
             Vector3 there = o.TransformPoint(k.middle);
             o.rotation = stand * Quaternion.Inverse(Quaternion.LookRotation(k.front, k.along));
             o.position = line - o.TransformVector(k.middle);              // the middle of its body on the bone
-            worn.Add(spot.InverseTransformVector(there - line + r.go.transform.up * Worn(all[i].name)));
+            worn.Add(mine.InverseTransformVector(there - line + r.go.transform.up * Worn(all[i].name)));
             Log("  " + all[i].label + ": pivot in the middle of its " + (k.size * 100).ToString("0") + " cm body, neck turned " + Quaternion.Angle(o.rotation, turned).ToString("0.0") + " degrees to match the others, worn " + (worn[i] * 100).ToString("0.0") + " cm from the shared spot" + (k.found ? "" : " (no strings found: lined up by its neck)"));
         }
         Child(bone, "Guitar_End").localPosition = tail;
@@ -611,7 +612,7 @@ public static partial class TBRBAvatarBuilder
         for (int i = 0; i <= all.Length; i++)
         {
             var q = new List<object> { r.Path(mount), typeof(GameObject), "m_IsActive", i > 0 ? 1 : 0 };
-            for (int k = 0; k < 3; k++) q.AddRange(new object[] { r.Path(hang), typeof(Transform), "m_LocalPosition." + "xyz"[k], i > 0 ? worn[i - 1][k] : 0f });
+            for (int k = 0; k < 3; k++) q.AddRange(new object[] { r.Path(spot), typeof(Transform), "m_LocalPosition." + "xyz"[k], spot.localPosition[k] + (i > 0 ? worn[i - 1][k] : 0f) });
             for (int k = 0; k < gs.Count; k++) q.AddRange(new object[] { r.Path(gs[k]), typeof(GameObject), "m_IsActive", k == i - 1 ? 1 : 0 });
             var st = State(sm, i == 0 ? "Off" : all[i - 1].label, Const(r, i == 0 ? "No guitar" : all[i - 1].label, q.ToArray()));
             if (i == 0) sm.defaultState = st; else if (r.man.instruments.Any(x => HasTakes(x.part))) PutDown(st, P + "Drums");
@@ -624,7 +625,7 @@ public static partial class TBRBAvatarBuilder
             tree.AddChild(Const(r, ax.n + " least", r.Path(ax.o), typeof(Transform), ax.q, -ax.far), 0); tree.AddChild(Const(r, ax.n + " most", r.Path(ax.o), typeof(Transform), ax.q, ax.far), 1); State(Layer(r.fx, ax.n), ax.n, tree);
         }
         // for Play For Me: the game's own spot, and nobody can swing it out of his hands
-        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(rise), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.z", 0f };
+        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(rise), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(spot), typeof(Transform), "m_LocalPosition.x", spot.localPosition.x, r.Path(spot), typeof(Transform), "m_LocalPosition.y", spot.localPosition.y, r.Path(spot), typeof(Transform), "m_LocalPosition.z", spot.localPosition.z };
         for (int i = 0; i < gs.Count; i++) { for (int k = 0; k < 3; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalPosition." + "xyz"[k], at_[i][k] }); for (int k = 0; k < 4; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalRotation." + "xyzw"[k], turn_[i][k] }); }
         r.still = Const(r, "Guitar held still", still.ToArray());
 

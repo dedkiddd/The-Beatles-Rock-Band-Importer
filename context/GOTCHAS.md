@@ -110,3 +110,12 @@ Things that cost time once already.
 - The set's materials have a tint (`color`) that matters a lot: ceiling planks are a third as bright as their picture, one wall is orange.
 - The songs' picture effects are the same format as the Beatles'. All 462 read with `parse_postproc`.
 - There's one singing track for the whole band. `vox_clone_<member>_enabled` in the director track switches it on for Mike and Tre, and their own face keys fade out for that long. Its keys are a byte and a frame.
+
+## Body moves
+- **Play flag 0x200 in a clip's header means real time. Without it the clip runs on the song's beat**, never doubled or halved, also for songs charted at half time. All body moves except idles and filmed mocap are on the beat.
+- A move a song picks by name can be a group in the normal sets (`song_dlc_...`, `keys_...`), not only in the song's own file.
+- Director keys at 0.000001 s count, except empty ones.
+- A blend can start while the one before isn't done. Blend from where he is, not from the last clip, or he jumps.
+
+## Pictures
+- Solid view needs alpha "Straight" to cut a picture out. Don't set it on everything: most alphas are shine, and shiny things get holes. In Rendered view both look the same as long as the alpha is used.

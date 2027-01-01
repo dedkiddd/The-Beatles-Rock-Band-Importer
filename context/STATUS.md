@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-31. Work happens on the branch `unity-avatars`.
+Last updated: 2027-01-01. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
@@ -73,7 +73,8 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 - All four Beatles are rebuilt with the add-on's 2.7 export: outfits, hair, instruments, props, visemes, faces, Play For Me and one-press versions (`docs/unity-avatars.md`).
 - **New on 2026-12-31:** sing gestures, long and short hands, a pick, every Beatle's own amps (with the AC30 and the Super Beatle), drum mics for Ringo, guitar positions with a wheel, more drum styles and song loops, a kick drum that can be spammed, playing for VR users, PhysBones off while a playing animation runs.
 - Heads and skinning now follow the game exactly, so teeth, lips and tongues sit right.
-- After a rebuild, `Refit` in `TBRBTrim.cs` gives finished versions the new bones.
+- After a rebuild, `Refit` and `Rehang` in `TBRBTrim.cs` give finished versions the new bones and the guitars' new places.
+- **New on 2027-01-01:** every guitar's strings on one line, one pivot in the middle of the body. All four are rebuilt in the owner's project. His versions still have to be uploaded again.
 - Not tested: VRChat itself, VR, a second player.
 - Ideas for later: a real solo for the Solo animation, emotes.
 

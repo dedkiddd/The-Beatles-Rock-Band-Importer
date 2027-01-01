@@ -576,6 +576,7 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
 
 
 # ------------------------------------------------------------------ the button
+@core.with_see_through
 class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
     """Build Green Day and bake their filmed performance of a whole song: bodies, hands, faces, singing, instruments, cameras and sound"""
     bl_idname = "import_anim.gdrb_song"
