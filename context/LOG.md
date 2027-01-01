@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-01, the other Claude (branch `quest-avatars`): a guitar pick
+- Asked for by the owner: a toggle for a pick, in the right place in the pick hand. `unity/TBRBPick.cs`: **Guitar Pick** in the Guitars menu (one synced bool, `TBRB/GuitarPick`, 1 bit). It shows the pick and closes his fingers, so there's no pick hanging by an open hand. In the Beatle Maker, and `TBRB > Add Guitar Pick` for avatars already made, PC and Quest, without making them again.
+- **Where it goes:** a copy of him takes the game's `pick_down_slow` shape, and the pick is laid flat between the thumb's last bone and the index finger's, its point out of the palm. It's measured on his own hand, so there's no export in it. The pick is drawn in code in the game's size, so there are no game files either.
+- **`unity-avatars` has a pick too** ("Hold a Pick", `PICK_AT`, with the game's own mesh, which needs a new export). Keep one of the two when the branches are merged.
+- Tested in Unity with Paul, PC and Quest: close-ups of the hand, the menu (Guitars was full, so the last guitar moved to More), the conditions in both controllers. **Not tested**: Play mode, VRChat, a headset, the right-handed ones.
+
 ## 2027-01-01, the other Claude (branch `quest-avatars`): Paul's moustache and eyelashes
 - The owner's Paul had a moustache in pieces and no eyelashes, on PC and Quest. Both came from the old importer: his head was drawn at 100% instead of the game's 96%, so it swallowed most of the moustache, and his eyelids were 26 degrees off, which hid the lashes on their edges.
 - **dedkiddd's fix for this was already on `unity-avatars`** (`game_rest`, `head_size`, `import_visemes`). Only that part is taken over here, add-on 2.8.0: all of `__init__.py` and `unity_avatar.py`, and from `unity_wardrobe.py` everything but the Hands category, because Swap Arms does that here. `unity_loops.py` and `unity_play.py` are still ours.

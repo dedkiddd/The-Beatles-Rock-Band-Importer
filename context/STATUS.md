@@ -62,6 +62,7 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 ## Avatars
 - All four Beatles export with outfits, hair, instruments, props, visemes, faces, Play For Me and one-press trimmed versions (`docs/unity-avatars.md`).
 - **Swap Arms** (branch `quest-avatars`): a toggle in Clothes for his short and long arms, in the Beatle Maker, for avatars already made (`TBRB > Add Swap Arms`, PC and Quest) and in the Blender add-on's TBRB tab. Next: Play mode and a headset.
+- **Guitar Pick** (branch `quest-avatars`): a toggle in the Guitars menu, in the Beatle Maker and for avatars already made (`TBRB > Add Guitar Pick`). Done on Paul. Next: Play mode and a headset, and John, George and Ringo.
 - **Merging `unity-avatars` into `quest-avatars`**: not done, they clash in `TBRBQuest.cs`, `TBRBBeatleMaker.cs` and `unity_wardrobe.py`. Choose a Quest maker first. The face fix is in both.
 - **Mesh fur** (branch `quest-avatars`): the rooftop coat and the Walrus 1 costume have fur made of little tufts on Quest. Next: see it move in game, then maybe the Yellow Submarine jacket.
 - **Quest clean-up** (branch `quest-avatars`): grey patches on suits and guitars, dark strings and missing Walrus mittens are fixed in pictures of the owner's John with every outfit. **All 19 outfits fit**: 8.7 MB with GoGo Loco (it was 15.2), and 29 of 32 locks of hair and the guitar swing in Play mode. Next: he uploads it and looks in game.

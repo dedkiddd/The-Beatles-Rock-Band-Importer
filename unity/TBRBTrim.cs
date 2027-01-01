@@ -157,7 +157,7 @@ public static partial class TBRBAvatarBuilder
         string name = Nice(b.member) + " (" + (on.Length == total ? "every outfit" : on.Length > 3 ? on.Length + " outfits" : string.Join(", ", on)) + ")"; if (title.Trim() != "") name = title.Trim(); name = string.Concat(name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '-' : ch));
         string dir = AssetDatabase.GenerateUniqueAssetPath(at + "/" + name); AssetDatabase.CreateFolder(at, Path.GetFileName(dir)); name = Path.GetFileName(dir);
         if (PrefabUtility.IsPartOfPrefabInstance(go)) PrefabUtility.UnpackPrefabInstance(PrefabUtility.GetOutermostPrefabInstanceRoot(go), PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-        try { Log(Trim(b, dir)); Log(ArmSwap(go)); } catch { UnityEngine.Object.DestroyImmediate(go); AssetDatabase.DeleteAsset(dir); throw; }
+        try { Log(Trim(b, dir)); Log(ArmSwap(go)); Log(GuitarPick(go)); } catch { UnityEngine.Object.DestroyImmediate(go); AssetDatabase.DeleteAsset(dir); throw; }
         go.name = name; PrefabUtility.SaveAsPrefabAssetAndConnect(go, dir + "/" + name + ".prefab", InteractionMode.AutomatedAction);
         Undo.RegisterCreatedObjectUndo(go, "Make " + name); Selection.activeGameObject = go; UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go.scene);
         return go;

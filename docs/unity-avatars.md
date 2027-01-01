@@ -53,7 +53,7 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 **Guitars and bass** (the others)
 - They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
-- **Pick Hand** holds a pick.
+- **Pick Hand** closes his fingers the way the game does for a pick. **Guitar Pick** does that and puts a pick in them, in the hand he plays with: the left one for Paul, the right one for the others. An avatar that was made before this gets it with **TBRB > Add Guitar Pick**, PC and Quest. Another colour: the materials in `TBRB Avatars/Pick`.
 
 **Play For Me** (desktop)
 - John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, or sing. His instrument comes out by itself.
