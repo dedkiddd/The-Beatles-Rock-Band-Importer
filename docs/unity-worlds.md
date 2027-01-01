@@ -81,6 +81,20 @@ The same engine a year later, so the room goes through `export_world` and everyt
 - **Walking:** ramps up to the stage, slopes over the steps, walls where the set ends. The game never shows the hall's floor, so `_Floor` adds a little light there, and `_Gap` opens an aisle through the painted crowd on the terrace.
 - **Light on players:** three Unity lights without shadows follow the looks. `RULES.md` says no realtime lights. They only touch players, because nothing in the theatre uses Unity's light, but they aren't timed on the RX 550 yet.
 - `tools/make_fox_panel.py` draws the buttons. No game art in it.
+- **Singers' mic stands:** the exporter has them since American Idiot. A theater built before that gets them with a new export and a rebuild.
+
+## Milton Keynes, American Idiot (`americanidiot`, from Green Day: Rock Band)
+
+The open-air stage with the runway. Same exporter, same scripts and shaders as the Fox Theater, so it needs `unity/Fox` in `Assets/Fox Theater`.
+
+- **Export:** `gdrb_world.export(root, folder, venue='americanidiot')` into `Assets/American Idiot/Game`.
+- **In Unity:** **Fox > Build American Idiot** makes `Assets/American Idiot/American Idiot.unity`, **Fox > Open American Idiot** opens it again. `Editor/IdiotBuilder.cs` has what only this world has. It's a world of its own, with its own world ID.
+- **The light show:** 114 looks, 117 stage lights, the same table as the theater's. `_Spots` in the materials is the number of stage lights. 33 looks don't flash, and those are all the show uses until somebody presses STROBES.
+- **The sign:** the game has 4 animations of 1,000 frames that switch its bulbs, cut into 24 patterns here (`gdrb_anim.py`). `FoxSign.shader` lights the bulbs, the sign's motor lowers it 4.14 m, like the game's.
+- **The screens:** a camera films the stage and cuts to another view every 8 seconds, on PC and only for who leaves SCREENS on. Quest gets the game's colour pattern instead.
+- **Flames, sparks, fireworks:** the game's places, `FoxPuff.shader`, 50 particle systems. `FoxExtra.cs` fires them by itself with the show, or from the buttons, for everybody.
+- **The crowd:** 2,363 people. The game's lists overlap (different shots use different lists), so `seats` leaves out doubles. The far field is painted, `_Grey` takes the red out of it.
+- **Not from the game:** an aisle through the crowd (`_Gap` cuts the fence), an invisible slope up to the drums, the board with the buttons, and the FIELD LIGHTS button's light.
 
 ## Abbey Road, Studio Two (`abbeyroad01`)
 

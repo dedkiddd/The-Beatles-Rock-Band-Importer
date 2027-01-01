@@ -91,6 +91,11 @@ Things that cost time once already.
 
 **Green Day's props**
 - Their pictures aren't in the venue's file but in shared ones: `world/shared/props/cabs/gen/cabs_shared`, `world/shared/amps/gen/amps_shared`, `char/gen/microphone_stand_shared` (`'pictures'` in `VENUES`). Without them cabinets and mic stands come out plain white. The exporter now says `MISSING picture` for every one it can't find.
+- Props hung on bones are skipped when a set is read, with no message. That's how the singers' mic stands went missing. List them under `'rigged'` in `VENUES`.
+
+**Numbers in meshes**
+- A half float counts whole numbers only up to 2,048. Person 2,049 in a crowd looks up somebody else's seat. Split the number in two.
+- With Unity on Android, `UNITY_ANDROID` is on in Play mode too. So what you see there is the Quest version. Switch to Windows to test PC things.
 
 **Udon and Play mode**
 - In Unity's Play mode the server's clock starts near 0, in VRChat it doesn't. "The one before this" was -1 for the first seconds, and one bad array index stops the whole script.

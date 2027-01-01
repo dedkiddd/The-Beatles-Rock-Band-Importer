@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-31. Work happens on the branch `unity-avatars`.
+Last updated: 2027-01-01. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
@@ -30,6 +30,7 @@ Free to take. Put your name in the table above first.
 | Cavern Club | done |
 | Abbey Road, Studio Two | nearly done. See below |
 | Fox Theater (Green Day: Rock Band, 21st Century Breakdown) | built, on branch `fox-theater`. Played once in Unity, not uploaded, not seen in VR or on Quest |
+| Milton Keynes (Green Day: Rock Band, American Idiot) | built, on branch `american-idiot` (made from `fox-theater`, needs it). Played once in Unity as Quest, not uploaded, not seen in VR or on Quest |
 | Budokan and the rest | not started |
 | ABC Cinema, Manchester (not in the game, built from footage) | references collected, waiting for the owner's answers |
 

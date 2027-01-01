@@ -54,11 +54,27 @@ def _plain(b):
 MOVES = ((('crowd_mel_med_08', 'crowd_mel_slow_09', 'crowd_norm_med_01'), ('crowd_mel_med_01', 'crowd_mel_slow_01', 'crowd_norm_med_09')),
          (('crowd_norm_fast_09', 'crowd_norm_fast_08', 'c_fistpump_long_01'), ('crowd_norm_fast_04', 'crowd_norm_fast_02', 'c_fistpump_long_02')),
          (('c_pogo_01', 'crowd_ext_fast_01', 'c_fistpump_short_01'), ('c_pogo_02', 'crowd_ext_fast_09', 'c_pogo_03')))
-uw.VENUES['twentyfirst'] = {'file': '_geom', 'room': lambda chain, x: 'Stage', 'crowds': (), 'card': 92.0, 'film': True, 'measured': True, 'place': _place, 'many': 5, 'moves': MOVES, 'mood': 1, 'both': ('gen/shared_base',), 'plain': _plain,
-                           'pictures': ('world/shared/props/cabs/gen/cabs_shared', 'world/shared/amps/gen/amps_shared', 'char/gen/microphone_stand_shared')}
+_SHARED = {'file': '_geom', 'room': lambda chain, x: 'Stage', 'crowds': (), 'card': 92.0, 'film': True, 'measured': True, 'many': 5, 'moves': MOVES, 'mood': 1, 'both': ('gen/shared_base',), 'plain': _plain,
+           'pictures': ('world/shared/props/cabs/gen/cabs_shared', 'world/shared/amps/gen/amps_shared', 'char/gen/microphone_stand_shared')}
 
 
-STAND = {'billiejoe': (1.8, 1.0, -2.2), 'mikedirnt': (-1.8, 1.0, -2.2), 'trecool': (0, 1.6, -6.9)}      # Unity's metres
+def _field(en, at, env):
+    """Milton Keynes: what names no lights. Nearly everything is in a group that does"""
+    return en or ('LEnv_Stage.env' if at.y > -14 and abs(at.x) < 14 else 'LEnv_Field.env')
+
+
+_MIC = ('mic.mesh', 'mic_stand.mesh', 'mic_stand_base.mesh')
+uw.VENUES['twentyfirst'] = dict(_SHARED, place=_place, rigged={'mic_static': (_MIC, 'Stage_Main_no_shadows.env')})
+uw.VENUES['americanidiot'] = dict(_SHARED, place=_field, rigged={'mic_static': (_MIC, 'LEnv_Stage_no_shadows.env')}, also=(('_char', lambda n: n.startswith(('Static_Crowd', 'JumboTron_Screen', 'Videoscreen_Stage')) and 'Scanlines' not in n),),
+                                  pictures=_SHARED['pictures'] + ('world/shared/props/gen/props_shared',))
+
+# What's different about a venue. stand: where the three are on stage (Unity's metres). In the files they're wherever they last walked, so these are
+# places behind their mics. gang: which six people the crowd is made of, by the number the seats use. star: the picture of the strobes' glare
+INFO = {
+    'twentyfirst': {'stand': {'billiejoe': (1.8, 1.0, -2.2), 'mikedirnt': (-1.8, 1.0, -2.2), 'trecool': (0, 1.6, -6.9)}, 'star': 'flare_star.tex', 'lists': lambda n: 'Mocap' not in n,
+                    'gang': ('crowd_female02', 'crowd_female03', 'crowd_female04', 'crowd_male02', 'crowd_male03', 'crowd_male04')},
+    'americanidiot': {'stand': {'billiejoe': (1.99, 4.0, 7.6), 'mikedirnt': (-1.99, 4.0, 7.6), 'trecool': (0, 4.6, 2.5)}, 'star': 'flare.tex', 'lists': lambda n: 'cam' not in n,
+                      'gang': ('crowd_female01', 'crowd_female02', 'crowd_female03', 'crowd_male01', 'crowd_male02', 'crowd_male03'), 'apart': .32}}
 
 
 class _Files:
@@ -133,14 +149,20 @@ def spot(c, b):
     return {'world': W, 'length': length * INCH if b[o] else 0, 'bottom': bottom * INCH, 'top': top * INCH, 'can': m.group().decode() if m else '', 'star': b'Flare_Star' in b}
 
 
-def _looks(c, files, static, folder, log):
+def _looks(c, files, static, folder, log, info):
     e_ = [e for e in files.dirs[0].entries if id(e) in files.spans]
     spots = {e.name: spot(c, files.chunk(e)) for e in e_ if e.type == 'Spotlight'}
-    all_ = {e.name[:-4]: look(files.chunk(e)) for e in e_ if e.type == 'LightPreset'}
-    _, S, _, L = next(iter(all_.values())); lamps = [x[:-4] for x in L]; lamps += sorted(x for x in static if x not in lamps)
+    all_ = {}
+    for e in e_:
+        if e.type == 'LightPreset':
+            try:
+                all_[e.name[:-4]] = look(files.chunk(e))
+            except ValueError:                                         # two intros that start off with something else
+                log('  the look %s was not read' % e.name)
+    _, S, _, L = next(iter(all_.values())); lamps = list(dict.fromkeys(x[:-4] for v in all_.values() for x in v[3])); lamps += sorted(x for x in static if x not in lamps)
     # Where the three stand. In the files they're wherever they last walked, so these are their places on stage, at the height a lamp aims at:
     # Billie Joe and Mike behind their monitors, either side of the middle like their lamps, and Tre on the riser
-    stand = {k: Vector((-x / INCH, -z / INCH, y / INCH)) for k, (x, y, z) in STAND.items()}
+    stand = {k: Vector((-x / INCH, -z / INCH, y / INCH)) for k, (x, y, z) in info['stand'].items()}
     floor = {'billie_floor_spot': 'billiejoe', 'mike_floor_spot': 'mikedirnt', 'tre_floor_spot': 'trecool'}
     rows, meta, W = [], [], len(S) * 2 + len(lamps) * 3
     for name, (K, S_, _, L_) in sorted(all_.items()):
@@ -159,6 +181,8 @@ def _looks(c, files, static, folder, log):
                     if n in floor:
                         way = (stand[floor[n]] - Vector(p)).normalized()
                     row += [*U(p), rng * INCH, *col, float(kind), *D(way), static.get(n, {}).get('bottom', 50) * INCH]
+                elif n not in static:                                  # not on in this look, and nowhere else either
+                    row += [0.0] * 12
                 else:
                     l = static[n]; row += [*U(l['world'].translation), l['range'] * INCH, *l['color'], float(l['type']), 0, -1, 0, 1]
             rows.append(row)
@@ -174,7 +198,7 @@ def _looks(c, files, static, folder, log):
     return spots, S
 
 
-def _cans(c, files, spots, S, folder, log):
+def _cans(c, files, spots, S, folder, log, info):
     """the lamps' housings, each corner knowing which light it turns with: (x y z, nx ny nz, u v, which)"""
     mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer')
     ents = {e.name: e for e in files.dirs[0].entries if id(e) in files.spans}; out = {}
@@ -193,18 +217,18 @@ def _cans(c, files, spots, S, folder, log):
     for n, e in ents.items():
         if e.type == 'Mesh' and n.startswith('light_cannon_base'):
             tr = e.obj.trans; add(n, -1, c._xfm_matrix(tr.world_xfm if hasattr(tr, 'world_xfm') else tr.local_xfm))
-    tx = ua.Textures(os.path.join(folder, 'Textures'), log); parsed = {}; info = []
+    tx = ua.Textures(os.path.join(folder, 'Textures'), log); parsed = {}; kinds = []
     def tex(name):
         parsed[name] = ti.parse_tex(files.chunk(ents[name]), name); return tx.write(parsed, name)
     with open(os.path.join(folder, 'stage.bytes'), 'wb') as f:
         f.write(struct.pack('<i', len(out)))
         for m, (V, T) in out.items():
-            d = ti.parse_mat(files.chunk(ents[m]), m)['diffuse']; info.append({'name': m[:-4], 'tex': tex(d)}); f.write(struct.pack('<ii', len(V), len(T)))
+            d = ti.parse_mat(files.chunk(ents[m]), m)['diffuse']; kinds.append({'name': m[:-4], 'tex': tex(d)}); f.write(struct.pack('<ii', len(V), len(T)))
             for v in V:
                 f.write(struct.pack('<9f', *v))
             f.write(struct.pack('<%di' % len(T), *T))
     log('  housings: %d triangles' % sum(len(T) // 3 for _, T in out.values()))
-    return {'cans': info, 'star': tex('flare_star.tex'), 'lens': tex('spot_lens.tex')}
+    return {'cans': kinds, 'star': tex(info['star']), 'lens': tex('spot_lens.tex')}
 
 
 def _stand_up(path, log):
@@ -225,18 +249,60 @@ def _stand_up(path, log):
     open(path, 'wb').write(b); log('  %d of %d people moved onto the floor under them' % (moved, n))
 
 
-def export(root, folder, log=print):
-    c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer'); here = os.path.join(root, 'world', 'twentyfirst')
-    uw.export_world(root, 'twentyfirst', folder, log)
-    hx = c.read_milo_set(os.path.join(here, 'gen', 'twentyfirst_geom.milo_xbox'))
+def _at(keys, f):
+    """a track's value at a frame: two keys on one frame are a jump"""
+    i = max((i for i, k in enumerate(keys) if k[1] <= f), default=0); a, b = keys[i], keys[min(i + 1, len(keys) - 1)]
+    if not isinstance(a[0], (float, tuple)) or b[1] <= a[1] or f <= a[1]:
+        return a[0]
+    k = (f - a[1]) / (b[1] - a[1])
+    return a[0] + (b[0] - a[0]) * k if isinstance(a[0], float) else tuple(x + (y - x) * k for x, y in zip(a[0], b[0]))
+
+
+def _sign(c, ti, root, here, folder, log):
+    """the sign of lights over the stage. Four animations of 1000 frames (30 a second) hold all its patterns, one after another in every colour, and a trigger
+    plays a piece of one in a loop. sign.bytes: two rows an animation (colour and whether the rainbow shows, then where the rainbow and the waves are)"""
+    import numpy as np
+    from . import gdrb_anim as ga
+    files = _Files(c, [os.path.join(here, 'gen', 'americanidiot_geom.milo_xbox')]); d = next(e.dir for e in files.dirs[0].entries if e.name == 'greendaysign' and e.type == 'RndDir')
+    E = {x.name: bytes(files.chunk(x)) for x in d.entries if id(x) in files.spans}; names = ('HorizWipe', 'Mosaic', 'Pulse', 'Rain'); waves = ('Waves', 'WavesNoise', 'WavesNoise01', 'HorizWipe')
+    def picture(chunk, name):
+        a = np.array(ti.decode_rgba(ti.parse_tex(chunk, name)), 'f'); return a / 255 if a.max() > 1.001 else a
+    rows, looks = [], []
+    for n in names:
+        T = {(w, p): k for w, p, _, k in ga.tracks(E[n + '.anim'])}; get = lambda w, p, f, other: _at(T[(w, p)], f) if (w, p) in T else other
+        rows.append([(*get('Rainbow.mat', 'color', f, (1, 1, 1, 1))[:3], float(get('Rainbow.mat', 'diffuse_tex', f, '') != '')) for f in range(1001)])
+        rows.append([(get('Rainbow.mat', 'tex_xfm x', f, 0.0), get('Waves.mat', 'tex_xfm x', f, 0.0), get('Waves.mat', 'tex_xfm y', f, 0.0), 0.0) for f in range(1001)])
+        looks.append({'wave': waves.index(get('Waves.mat', 'diffuse_tex', 50, 'Waves.tex')[:-4]), 'x': get('Waves.mat', 'tex_xfm x_scale', 50, 1.0), 'y': get('Waves.mat', 'tex_xfm y_scale', 50, 1.0),
+                      'turn': get('Waves.mat', 'tex_xfm yaw', 50, 0.0), 'alpha': get('Waves.mat', 'alpha', 50, .45)})
+    np.asarray(rows, '<f4').tofile(os.path.join(folder, 'sign.bytes')); patterns = []
+    for n, b in sorted(E.items()):
+        if n.startswith('GD_') and n != 'GD_OFF.trig':
+            k = next(k for k in names if k.encode() + b'.anim' in b); i = b.find(k.encode() + b'.anim') + len(k) + 5; a, z = _f(b, i + 14, 2); patterns.append({'name': n[3:-5], 'anim': names.index(k), 'start': a, 'end': z})
+    def save(name, a):
+        h, w = a.shape[:2]; im = bpy.data.images.new(name, w, h, alpha=True); q = np.ones((h, w, 4), 'f'); q[..., :a.shape[2]] = a; im.pixels.foreach_set(q[::-1].ravel()); im.filepath_raw = os.path.join(folder, 'Textures', name); im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im)
+    save('sign_waves.png', np.concatenate([np.repeat(picture(E[n + '.tex'], n)[..., 3:4], 3, 2) for n in waves], 1)); save('sign_rainbow.png', picture(E['Rainbow.tex'], 'Rainbow')[:4, :, :3])
+    for f, pics in (('particles_shared', ('Flame', 'Glow', 'Smoke')),):
+        for (t, n), x in zip(*c.milo_entries(c.milo_unpack(open(os.path.join(root, 'world', 'shared', 'fx', 'particles', 'gen', f + '.milo_xbox'), 'rb').read()))):
+            if t == 'Tex' and n[:-4] in pics:
+                save('fx_%s.png' % n[:-4].lower(), picture(x, n))
+    log('  the sign: %d patterns' % len(patterns)); return {'patterns': patterns, 'waves': looks, 'drop': round((488 - 325) * INCH, 4)}
+
+
+def export(root, folder, log=print, venue='twentyfirst'):
+    info = INFO[venue]
+    c = ua._core(); mi, ti = c.milo_tool('mesh_importer'), c.milo_tool('texture_importer'); here = os.path.join(root, 'world', venue)
+    uw.export_world(root, venue, folder, log)
+    hx = c.read_milo_set(os.path.join(here, 'gen', venue + '_geom.milo_xbox'))
     static = {n[:-4]: uw.light(c, ch) for (t, n), ch in hx['fx'].items() if t == 'Light' and 'fake' not in n}
-    files = _Files(c, [os.path.join(here, 'xbx', 'gen', 'twentyfirst_lighting.milo_xbox')])
-    spots, S = _looks(c, files, static, folder, log)
-    extra = _cans(c, files, spots, S, folder, log)
+    if venue == 'americanidiot':                                       # the lamps on the painted people are with the people
+        h2 = c.read_milo_set(os.path.join(here, 'gen', venue + '_char.milo_xbox')); static.update({n[:-4]: uw.light(c, ch) for (t, n), ch in h2['fx'].items() if t == 'Light' and 'Crowd' in n})
+    files = _Files(c, [os.path.join(here, 'xbx', 'gen', venue + '_lighting.milo_xbox')])
+    spots, S = _looks(c, files, static, folder, log, info)
+    extra = _cans(c, files, spots, S, folder, log, info)
 
     # ---- the crowd: six people, twelve lists of seats
-    gang = {1: 'crowd_female02', 2: 'crowd_female03', 3: 'crowd_female04', 4: 'crowd_male02', 5: 'crowd_male03', 6: 'crowd_male04'}
-    who = _Files(c, [os.path.join(here, 'gen', 'twentyfirst_char.milo_xbox')] + [os.path.join(root, 'char', 'crowd', 'gen', n + '.milo_xbox') for n in gang.values()])
+    gang = {i + 1: n for i, n in enumerate(info['gang'])}
+    who = _Files(c, [os.path.join(here, 'gen', venue + '_char.milo_xbox')] + [os.path.join(root, 'char', 'crowd', 'gen', n + '.milo_xbox') for n in gang.values()])
 
     class Entry:
         pass
@@ -246,16 +312,30 @@ def export(root, folder, log=print):
         d.entries.sort(key=lambda e: e.type == 'Mesh' and e.name.startswith('bone_'))                # people() takes the first mesh: the body
     lists = [e for e in who.dirs[0].entries if e.type == 'WorldCrowd']
     top = Entry(); top.entries = fake + lists; walk = Entry(); walk.b, walk.spans = who.b, who.spans
-    was, read = uw.VENUES['twentyfirst'], uw._crowd
-    half = {e.name: 0 for e in lists}
-    uw._crowd = lambda b: {gang[int(k[-2:])]: v for k, v in read(b).items()}
-    uw.VENUES['twentyfirst'] = dict(was, crowds=tuple((e.name, 260) for e in lists if 'Mocap' not in e.name), front=((0, -.45, .89), 1, .1, (4, 40, 1)))
+    was, read = uw.VENUES[venue], uw._crowd
+    near, apart = {}, info.get('apart', 0) / INCH
+
+    def seats(b):                                                      # Milton Keynes' lists overlap: nobody stands in somebody else
+        out = {}
+        for k, v in read(b).items():
+            keep = []
+            for p, col in v:
+                q = tuple(int(math.floor(x / apart)) for x in p[:2]) if apart else ()
+                if apart and any(math.dist(p[:2], z) < apart for i in (-1, 0, 1) for j in (-1, 0, 1) for z in near.get((q[0] + i, q[1] + j), ())):
+                    continue
+                near.setdefault(q, []).append(p[:2]); keep.append((p, col))
+            out[gang[int(k[-2:])]] = keep
+        return out
+    uw._crowd = seats
+    uw.VENUES[venue] = dict(was, crowds=tuple((e.name, 260) for e in lists if info['lists'](e.name)), front=((0, -.45, .89), 1, .1, (4, 40, 1)))
     man = json.load(open(os.path.join(folder, 'manifest.json'))); man['setups'] = []
     lit = {'x.lit': {'color': (1, 1, 1), 'world': Matrix()}}; env = {'crowd.env': {'lights': ['x.lit'], 'ambient': (0, 0, 0)}}
     try:
         uw.people(c, mi, ti, root, walk, top, dict(hx, insts=[], anims=()), env, lit, {'env': {}, 'lit': {}}, folder, man, Matrix.Scale(INCH, 4), log)
     finally:
-        uw.VENUES['twentyfirst'], uw._crowd = was, read
+        uw.VENUES[venue], uw._crowd = was, read
     _stand_up(os.path.join(folder, 'crowd.bytes'), log)
     man['stage'] = extra
+    if venue == 'americanidiot':
+        man['sign'] = _sign(c, ti, root, here, folder, log)
     json.dump(man, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)

@@ -22,6 +22,7 @@ public class FoxShow : UdonSharpBehaviour
     public float[] hold, fade; public string[] names;
     public Color[] crowdColor, stageColor, bandColor; public Light crowdLight, stageLight, bandLight;       // what the lamps do to players
     public Camera film; public RenderTexture filmPicture; public GameObject[] closeUps; public Vector3[] closeAt; public GameObject[] crowdAll; public GameObject mirror;
+    [HideInInspector] public int lookNow, partNow;      // for FoxExtra
     public MeshRenderer autoFace, nextFace, houseFace, strobeFace, moodFace, crowdFace, beamFace, mirrorFace; public UnityEngine.UI.Text title;
     int _live, _house, _mood, _crowd, _haze, _flat, _tick, _block, _shown = -2, _last = -1; float _h, _m = 1, _since; Vector4 _a, _b; MaterialPropertyBlock _p; bool _quest;
 
@@ -54,7 +55,7 @@ public class FoxShow : UdonSharpBehaviour
         int part = (int)(beats / beatsPerLook); float into = (float)(beats - (double)part * beatsPerLook); int is_, was; float over;
         if (look < 0) { int[] from = strobes ? all : calm; is_ = At(from, part); was = At(from, part - 1); over = into; _since = Time.time; _last = is_; }
         else { is_ = look % names.Length; was = _last < 0 ? is_ : _last; into = (float)(beats - System.Math.Floor(beats / 960.0) * 960.0); over = (Time.time - _since) * beatsPerMinute / 60; }
-        _a = Rows(was, into + beatsPerLook); _b = Rows(is_, into); _b.w = Mathf.SmoothStep(0, 1, over / 2);
+        lookNow = is_; partNow = part; _a = Rows(was, into + beatsPerLook); _b = Rows(is_, into); _b.w = Mathf.SmoothStep(0, 1, over / 2);
         mix.SetVector("_A", _a); mix.SetVector("_B", _b); VRCGraphics.Blit(table, now, mix); VRCShader.SetGlobalFloat(_live, 1);
         _h = Mathf.MoveTowards(_h, houseLights ? 1 : 0, Time.deltaTime * 0.7f); _m = Mathf.MoveTowards(_m, mood, Time.deltaTime * 0.6f); VRCShader.SetGlobalVector(_house, new Vector4(_h * 2.2f, _h * 0.42f, _h * 0.85f, 0)); VRCShader.SetGlobalFloat(_mood, _m + 1);
         float dim = 1 - _h * 0.6f; if (crowdLight != null) crowdLight.color = Mixed(crowdColor) * dim + Color.white * (_h * 0.6f); if (stageLight != null) stageLight.color = Mixed(stageColor) * dim; if (bandLight != null) bandLight.color = Mixed(bandColor) * dim + Color.white * (_h * 0.4f);

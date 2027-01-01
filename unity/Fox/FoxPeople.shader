@@ -16,7 +16,7 @@ Shader "Fox/People"
         _P0 ("Light 1 place or direction", Vector) = (0,-1,0,0) _C0 ("Light 1 colour, range", Vector) = (0,0,0,1) _K0 ("Light 1 colour, lights off", Vector) = (0,0,0,0)
         _P1 ("Light 2 place", Vector) = (0,1,0,0) _C1 ("Light 2 colour, range", Vector) = (0,0,0,1) _K1 ("Light 2 colour, lights off", Vector) = (0,0,0,0)
         _C2 ("Viewfinder light, range", Vector) = (0,0,0,1) _NearFall ("Viewfinder light fades from", Float) = 0
-        [HideInInspector] _A2C ("", Float) = 0 [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0 _Lamp ("The crowd's lamp", Float) = 0
+        [HideInInspector] _A2C ("", Float) = 0 [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0 [HideInInspector] _Pit ("", Vector) = (3,13,0,0) [HideInInspector] _Spots ("", Float) = 94 _Lamp ("The crowd's lamp", Float) = 0
     }
     SubShader
     {
@@ -40,7 +40,7 @@ Shader "Fox/People"
 
             sampler2D _MainTex, _Film; Texture2D_float _Moves, _Seats;             // _float: a phone chip would round their numbers
             float4 _Ambient, _AmbientDark, _P0, _C0, _K0, _P1, _C1, _K1, _C2; float _Near, _Mood, _Girls, _NearFall;
-            float _Lamp, _UdonFoxMood, _UdonFoxFlat, _UdonFoxCrowd;      // crowd: 1 = nobody in the pit, 2 = nobody at all.              // the world's switches: 0 = as the material says
+            float4 _Pit; float _Lamp, _UdonFoxMood, _UdonFoxFlat, _UdonFoxCrowd;      // crowd: 1 = nobody in the pit, 2 = nobody at all.              // the world's switches: 0 = as the material says
 
             struct appdata
             {
@@ -100,7 +100,8 @@ Shader "Fox/People"
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_OUTPUT(v2f, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                uint who = (uint)(v.uv.z + 0.5); float3 p, n; o.uv = v.uv.xy; o.pos = float4(2, 2, 2, 1); o.tint = 1; o.light = 1; o.haze = 0;
+                uint who = (uint)(v.uv.z + 0.5) + 2048 * (uint)(v.bones.w * 255 + 0.5);      // (a half-precision number only counts to 2048)
+                float3 p, n; o.uv = v.uv.xy; o.pos = float4(2, 2, 2, 1); o.tint = 1; o.light = 1; o.haze = 0;
             #if defined(_FILM)
                 if (unity_OrthoParams.w < 0.5) return o;                   // only the film camera sees this
                 uint girl = who % (uint)_Girls, side = who / (uint)_Girls;
@@ -116,7 +117,7 @@ Shader "Fox/People"
                         + Lamp(n, p, _P1.xyz, lerp(_C1.rgb, _K1.rgb, 0), _C1.w, _P1.w) + Lamp(n, p, tint.xyz, _C2.rgb, _C2.w, _NearFall);
                     o.haze = Haze(p); return o;
                 #else
-                    if (_UdonFoxCrowd > 1.5 || (_UdonFoxCrowd > 0.5 && at.y < 3 && at.z < 13)) return o;
+                    if (_UdonFoxCrowd > 1.5 || (_UdonFoxCrowd > 0.5 && at.y < _Pit.x && at.z < _Pit.y)) return o;
                     float3 eye = mul(unity_WorldToObject, float4(Eye(), 1)).xyz - at.xyz; o.tint = tint.rgb;
                     bool real = _UdonFoxFlat < 0.5 && length(eye - float3(0, 1.2, 0)) < _Near;
                     #if defined(_CARD)

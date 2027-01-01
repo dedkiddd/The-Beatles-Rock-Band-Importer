@@ -3,6 +3,10 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2027-01-01, Murdoc's Claude
+- **Milton Keynes, American Idiot** from Green Day: Rock Band, as a world of its own: stage with runway, 114 light looks, 117 moving lights, 2,363 people, the light-up sign with 24 patterns and its motor, screens with a live picture, flames, sparks, fireworks, 17 buttons. New: `gdrb_anim.py`, `FoxExtra.cs`, `FoxSign.shader`, `FoxPuff.shader`, `IdiotBuilder.cs`. `gdrb_world.py` takes any venue from `VENUES` now.
+  Tested: built in Unity without errors, pictures from eight places in four looks. A pretend player walked the aisle, both ramps, the runway, the wing, the drums and the crowd. Play mode ran without errors: the board, the teleport to the stage, the lights and the sign changing. The Fox Theater's light, crowd and stage data came out the same byte for byte after the change.
+  Not tested: the other buttons one by one, the live screens in Play mode (Unity stood on Android, where they're off), VRChat, VR, a second player, a real Quest, an upload, a weak card. The Fox Theater wasn't rebuilt with the changed scripts.
+  Two of the 116 looks (intros) can't be read and are left out.
 - **Fox Theater** from Green Day: Rock Band, as a world of its own: the room, 105 light looks with an automatic show, 94 moving lights, 1,976 people in the crowd, 11 buttons, teleports, a mirror. `gdrb_world.py`, `unity/Fox`, see `docs/unity-worlds.md`. `unity_world.py` got a few hooks for it, which the other venues don't use.
   Tested: built in Unity without errors, looked at in pictures from seven places in four looks. A pretend player (CharacterController) walked every way down, up both ramps and back up both sides. The owner of that project walked around in Play mode: the board, the teleports and the automatic show ran without errors.
   Not tested: VRChat, VR, a second player, a real Quest, an upload, the frame rate on a weak card. The Beatles venues weren't exported again after the change to `unity_world.py`.

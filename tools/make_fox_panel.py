@@ -1,4 +1,5 @@
-"""The Fox Theater's buttons: one picture with every button in every state, 4 across and 8 down. python tools/make_fox_panel.py <out.png>"""
+"""The Fox Theater's buttons: one picture with every button in every state, 4 across and 8 down. python tools/make_fox_panel.py <out.png>
+A name with 'idiot' in it gives the American Idiot stage's: unity/Fox/IdiotPanel.png"""
 import random
 import sys
 
@@ -8,12 +9,18 @@ W, H = 512, 256
 FONT = '/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf'
 RED, WHITE, GREY, BLACK = (222, 24, 32), (244, 240, 232), (120, 116, 112), (14, 13, 14)
 # big word, small word, lit
+IDIOT = "idiot" in sys.argv[1].lower()
 CELLS = [('AUTO SHOW', 'on: changes by itself', 1), ('AUTO SHOW', 'off', 0), ('NEXT LOOK', '105 from the game', 0), ('HOUSE LIGHTS', 'off', 0),
          ('HOUSE LIGHTS', 'on', 1), ('STROBES', 'off', 0), ('STROBES', 'on: flashing lights!', 1), ('CROWD MOOD', 'taking it easy', 0),
          ('CROWD MOOD', 'into it', 1), ('CROWD MOOD', 'POGO!', 1), ('CROWD', 'everywhere', 1), ('CROWD', 'out of the pit', 1),
          ('CROWD', 'nobody', 0), ('BEAMS', 'on', 1), ('BEAMS', 'off', 0), ('MIRROR', 'off', 0),
          ('MIRROR', 'on', 1), ('STAGE', 'take me there', 0), ('PIT', 'take me there', 0), ('BALCONY', 'take me there', 0),
          ('FOR EVERYBODY', '', 2), ('JUST FOR YOU', '', 2), ('GO TO', '', 2), ('', '', 3)]
+if IDIOT:                                                              # the American Idiot stage: a few others, and eight more
+    CELLS[2], CELLS[3], CELLS[4] = ('NEXT LOOK', '114 from the game', 0), ('FIELD LIGHTS', 'off', 0), ('FIELD LIGHTS', 'on', 1)
+    CELLS[11], CELLS[18], CELLS[19] = ('CROWD', 'room at the front', 1), ('RUNWAY', 'take me there', 0), ('SOUND TOWER', 'take me there', 0)
+    CELLS[23:] = [('SIGN', 'on', 1), ('SIGN', 'off', 0), ('SIGN MOTOR', 'down', 1), ('SIGN MOTOR', 'up', 0), ('SCREENS', 'live camera', 1), ('SCREENS', 'just colors', 0),
+                  ('FLAMES', 'fire!', 1), ('SPARKS', 'light them', 1), ('FIREWORKS', 'over the roof', 1)]
 
 
 def font(size, wide, heavy):

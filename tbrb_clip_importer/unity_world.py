@@ -245,6 +245,25 @@ def export_world(root, venue, folder, log=print):
     os.makedirs(os.path.join(folder, 'Textures'), exist_ok=True)
     coll = bpy.data.collections.new(venue); bpy.context.scene.collection.children.link(coll)
     objs = c.build_set_walk(path, coll, log, venue)
+    for f, (names, e_) in V.get('rigged', {}).items():                 # a prop that hangs on bones (the singers' mics) is no set piece to the importer: every copy, as it stands
+        its = [(n, W, has) for n, W, p, has in hx['insts'] if p.endswith('/' + f + '.milo')]; first = next((W for _, W, has in its if has), None); objs = list(objs)
+        for m in hx['meshes'] if first is not None else ():
+            if m[0] not in names:
+                continue
+            o = mi.build_mesh_object(bpy.context, mi.parse_mesh_entry(m[1], m[0]), None, path); me = o.data
+            for g in list(o.vertex_groups):
+                o.vertex_groups.remove(g)
+            for n, W, _ in its:
+                q = bpy.data.objects.new(m[0], me); coll.objects.link(q); q.matrix_world = W @ first.inverted() @ m[2]
+                q['milo_material'] = o.get('milo_material', ''); q['tbrb_milo'] = m[0]; q['tbrb_chain'] = [n]; q['tbrb_env'] = e_; objs.append(q)
+            bpy.data.objects.remove(o, do_unlink=True)
+    for f, keep in V.get('also', ()):                                  # screens and painted people are in another file
+        p2 = os.path.join(root, 'world', venue, 'gen', venue + f + '.milo_xbox'); h2 = c.read_milo_set(p2)
+        objs = list(objs) + [o for o in c.build_set_walk(p2, coll, log, venue) if keep(o.get('tbrb_milo') or '')]
+        for k in ('mats', 'texs', 'fx', 'group_chunks', 'groups', 'showing'):
+            for n, x in h2[k].items():
+                hx[k].setdefault(n, x)
+        hx['meshes'] = list(hx['meshes']) + [m for m in h2['meshes'] if keep(m[0])]
 
     # ---- lights, environs, groups
     lit, env, spots, looks = {}, {}, {}, {}

@@ -5,7 +5,7 @@ Shader "Fox/Stage"
     Properties
     {
         _MainTex ("Picture", 2D) = "white" {} _Strength ("Strength", Range(0, 3)) = 1 _Size ("Glare size (metres)", Float) = 0.5
-        [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0
+        [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0 [HideInInspector] _Spots ("", Float) = 94
         [HideInInspector] _Src ("", Float) = 1 [HideInInspector] _Dst ("", Float) = 0 [HideInInspector] _ZWrite ("", Float) = 1 [HideInInspector] _Cull ("", Float) = 2
     }
     SubShader

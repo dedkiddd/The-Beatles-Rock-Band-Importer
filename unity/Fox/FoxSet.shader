@@ -6,10 +6,10 @@ Shader "Fox/Set"
         _MainTex ("Picture", 2D) = "white" {} [Normal] _BumpMap ("Normal map", 2D) = "bump" {} _SpecMap ("Shine map (power in alpha)", 2D) = "white" {} _GlowMap ("Glow map", 2D) = "black" {}
         _Shine ("Shine colour", Vector) = (0,0,0,1) _Power ("Shine power", Float) = 10 _Rim ("Rim colour", Vector) = (0,0,0,1) _RimPower ("Rim power", Float) = 4 _RimAlways ("Rim always shows", Float) = 0 _DeNormal ("Flatten normal map", Float) = 0
         _Bright ("Brightness", Range(0, 4)) = 1 _Ambient ("Light from all around", Vector) = (0,0,0,0) _GlowTint ("Glow colour", Vector) = (1,1,1,0)
-        _Floor ("Light on floors, so you see where you walk", Vector) = (0,0,0,0) _Gap ("Opening: half width, from z, half width, from z", Vector) = (0,0,0,999)
+        _Floor ("Light on floors, so you see where you walk", Vector) = (0,0,0,0) _Gap ("Opening: half width, from z, half width, from z", Vector) = (0,0,0,999) _Grey ("Colour taken out of the picture, and how bright it is then", Vector) = (0,1,0,0)
         [Toggle(_LIT)] _Lit ("Uses the lamps", Float) = 1 [Toggle(_BUMP)] _Bump ("Has a normal map", Float) = 0 [Toggle(_CUT)] _Cut ("Has holes", Float) = 0 _CutAt ("Cut at", Range(0, 1)) = 0.5
         [HideInInspector] _L0 ("Lamps", Vector) = (-1,-1,-1,-1) [HideInInspector] _L1 ("Fifth lamp", Float) = -1
-        [NoScaleOffset] _Spot ("The floor spots' picture", 2D) = "white" {} [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0
+        [NoScaleOffset] _Spot ("The floor spots' picture", 2D) = "white" {} [NoScaleOffset] _Now ("", 2D) = "black" {} [NoScaleOffset] _Table ("", 2D) = "black" {} _Row0 ("Look in the editor", Float) = 0 [HideInInspector] _Spots ("", Float) = 94
         [HideInInspector] _Src ("", Float) = 1 [HideInInspector] _Dst ("", Float) = 0 [HideInInspector] _ZWrite ("", Float) = 1 [HideInInspector] _Bias ("", Float) = 0 [HideInInspector] _Kind ("", Float) = 0 [Enum(Off,0,Front,1,Back,2)] _Cull ("Cull", Float) = 2 [HideInInspector] _A2C ("", Float) = 0
     }
     SubShader
@@ -34,7 +34,7 @@ Shader "Fox/Set"
             #else
                 #define CORNER 0
             #endif
-            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _Spot; float4 _MainTex_ST, _Shine, _Rim, _Ambient, _GlowTint, _L0, _Floor, _Gap; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _L1, _CutAt, _Kind;
+            sampler2D _MainTex, _BumpMap, _SpecMap, _GlowMap, _Spot; float4 _MainTex_ST, _Shine, _Rim, _Ambient, _GlowTint, _L0, _Floor, _Gap, _Grey; float _Power, _RimPower, _RimAlways, _DeNormal, _Bright, _L1, _CutAt, _Kind;
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 tangent : TANGENT; float2 uv : TEXCOORD0; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
             {
@@ -85,7 +85,7 @@ Shader "Fox/Set"
             }
             float4 frag(v2f i) : SV_Target
             {
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i); float4 c = tex2D(_MainTex, i.uv) * i.color;      // every colour here is a display colour, as in the game
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i); float4 c = tex2D(_MainTex, i.uv) * i.color; if (_Grey.x > 0) c.rgb = lerp(c.rgb, max(c.r, max(c.g, c.b)) * _Grey.y, _Grey.x);      // every colour here is a display colour, as in the game
             #if defined(_CUT)
                 clip(abs(i.wpos.x) - (i.wpos.z > _Gap.w ? _Gap.z : i.wpos.z > _Gap.y ? _Gap.x : 0)); c.a = saturate((c.a - _CutAt) / max(fwidth(c.a), 0.001) + 0.5); clip(c.a - 0.1);
             #endif

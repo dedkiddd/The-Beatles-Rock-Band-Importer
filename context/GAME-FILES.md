@@ -67,6 +67,9 @@ Milo files of the same kind, with these differences (Fox Theater, `world/twentyf
 - Crowd seats are noted 46 in above the floor. The card at a seat is 92 in high. On the balcony they're off by a little, so `_stand_up` drops everybody onto what's under them.
 - Some clips carry a list of notes the older reader doesn't expect (`_plain` takes it out). Clips that `twentyfirst_char` lacks are in `gen/shared_base`.
 - The band's places in the venue file are leftovers from another stage.
+- **Milton Keynes, `world/americanidiot`:** the screens and the painted crowd are in the `_char` file. Crowd lists overlap.
+- **PropAnim, revision 12:** the number of tracks is at byte 30, tracks start at byte 34. Trigger frames come 14 bytes after the animation's name. The sign is 4 of these with 1,000 frames each, and its motor goes from 488 to 325 inches.
+- `mic_static.milo` holds the mics and stands, hung on bones instead of placed in the scene.
 
 ## What only the Wii disc has
 - 1,115 milos aren't on Xbox. Most are the artists' exports: `char/<beatle>/outfit/export/gen` and, older, `export/archive/gen`.
