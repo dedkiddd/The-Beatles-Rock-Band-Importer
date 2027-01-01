@@ -10,6 +10,7 @@ Same engine and the same kind of files as the Beatles, with these differences:
 - a director key for a thing is two names (folder, thing) and a frame (see track()).
 """
 import bisect
+import json
 import math
 import os
 import re
@@ -17,7 +18,7 @@ import struct
 import sys
 
 import bpy
-from bpy.props import BoolProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 from mathutils import Matrix, Quaternion, Vector
 
@@ -409,7 +410,8 @@ def parse_shot(d):
             for _ in range(n):
                 k, o = key(o); out.append(k)
             film = re.search(rb'(cam_\w+)\.tnm', d)
-            return dict(keys=out, film=film.group(1).decode() if film else '')
+            gone = {x.decode() for x in re.findall(rb'[\w .\-]+\.(?:mesh|grp|inst|spot|trans)', d[o:])}       # what it doesn't show
+            return dict(keys=out, film=film.group(1).decode() if film else '', hide=sorted(x for x in gone if not x.startswith('bone_')))
         except (ValueError, struct.error, IndexError):
             pass
     return None
@@ -533,7 +535,7 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
     cam = bpy.data.objects.new('%s camera' % song, bpy.data.cameras.new('%s camera' % song)); scene.collection.objects.link(cam); scene.camera = cam
     cam.rotation_mode = 'QUATERNION'; cam.data.sensor_fit = 'VERTICAL'; cam.data.sensor_height = 24; cam.data.clip_start = 2; cam.data.clip_end = 20000
     co = {('location', i): [] for i in range(3)}; co.update({('rotation_quaternion', i): [] for i in range(4)}); lens = []
-    swapped = missing = 0
+    swapped = missing = 0; hide = []
     for i, (f0, n) in enumerate(cuts):
         f0 = int(round(f0))
         if f0 > end:
@@ -548,6 +550,8 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
         if s is None:
             continue
         scene.timeline_markers.new(n.replace('.shot', ''), frame=start + f0); pq = None
+        if s['hide']:
+            hide.append([start + f0, s['hide']])
         for f in range(max(0, f0), min(f1, end + 1)):
             M, fov = at(s, f, f0); M = M @ core._CAM_TO_BL; q = M.to_quaternion()
             if pq and q.dot(pq) < 0:
@@ -565,6 +569,7 @@ def cameras(scene, root, song_dir, song, info, arms, W, end, start, log):
             k.foreach_set('interpolation', [0] * (len(v) // 2)); fc.update()
         if hasattr(block.animation_data, 'action_slot') and a.slots:
             block.animation_data.action_slot = a.slots[0]
+    cam['gd_hide'] = json.dumps(hide)
     log("  cameras: %d cuts, the song's own%s%s" % (len(cuts), ", %d swapped (of somebody who isn't here)" % swapped if swapped else "",
                                                     ", %d not found" % missing if missing else ""))
     return cam
@@ -583,6 +588,11 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
     trecool: BoolProperty(name="Tre", default=True)
     instruments: BoolProperty(name="Instruments", default=True)
     cams: BoolProperty(name="The song's cameras", default=True)
+    place: EnumProperty(name="Stage", default='STAGE', items=(
+        ('STAGE', "Stage and lights", "The song's venue with its light show"),
+        ('LIGHTS', "Just the band and the lights", "No map: the band, their mics and instruments, and the venue's beams and changing lights on black"),
+        ('NONE', "Nothing", "Only the band, no lights")), description="The lights change like in the game. Fast songs flash a lot")
+    grade: BoolProperty(name="Picture effects", default=True, description="The song's contrast, colour grades and film looks, in the compositor (Blender 5)")
     audio: BoolProperty(name="Sound", default=True, description="The song's folder of separate tracks, each on its own strip, or one file named like the song")
     audio_folder: StringProperty(name="Sound folder", default=AUDIO, subtype='DIR_PATH')
     start_frame: IntProperty(name="Start frame", default=1)
@@ -656,6 +666,39 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
                 cameras(scene, root, song_dir, song, info, arms, W, end, self.start_frame, log)
             except Exception as e:
                 log("  cameras failed: %s" % e)
+        set_ = gl = None
+        if self.place != 'NONE':
+            from . import greenday_lights as gl
+            sc_ = bpy.data.collections.new('%s stage' % song); scene.collection.children.link(sc_)
+            if self.place == 'STAGE':
+                try:
+                    set_ = gl.stage(root, info['venue'], sc_, log)
+                except Exception as e:
+                    log("  stage failed: %s" % e)
+            if gl:
+                try:
+                    if 'trecool' in arms:                          # a kit's shine is meant for the game's darker highlights
+                        for mt in {s.material for o in arms['trecool'].users_collection[0].all_objects if o.type == 'MESH' and o.find_armature() != arms['trecool'] for s in o.material_slots if s.material and s.material.node_tree}:
+                            for n in mt.node_tree.nodes:
+                                for k in ('Specular Color', 'Rim Color'):
+                                    if n.type == 'GROUP' and k in n.inputs:
+                                        n.inputs[k].default_value = [.3 * x for x in n.inputs[k].default_value[:3]] + [1.0]
+                    gl.lights(scene, root, info, arms, midi.get('__TEMPO__'), end, self.start_frame, sc_, set_, track, log)
+                except Exception as e:
+                    log("  lights failed: %s" % e)
+        if gl and self.cams:
+            try:
+                gl.clear(scene, set_, arms, end, self.start_frame, log)
+            except Exception as e:
+                log("  clearing the view failed: %s" % e)
+        if self.grade:
+            try:
+                P = [(f, n) for f, n in track(info['director'], 'postproc') if f <= end]; cut = P[:1]
+                for (_, was), (f, n) in zip(P, P[1:]):                # they cut, they don't blend
+                    cut += [(f, was), (f, n)]
+                core.import_post_effects(context, root, song_dir, song, lambda s: log("  " + s), cut, self.start_frame)
+            except Exception as e:
+                log("  picture effects failed: %s" % e)
         if self.audio:
             files = find_tracks(bpy.path.abspath(self.audio_folder), song)
             if files:
@@ -681,5 +724,5 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
         r = L.row(align=True)
         for m in BAND:
             r.prop(self, m, toggle=True)
-        for p in ('instruments', 'cams', 'audio', 'audio_folder', 'start_frame', 'max_seconds'):
+        for p in ('instruments', 'cams', 'place', 'grade', 'audio', 'audio_folder', 'start_frame', 'max_seconds'):
             L.prop(self, p)

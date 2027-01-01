@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Rock Band / TBRB Character Clips (.milo_xbox)",
     "author": "made for dedkiddd's port",
-    "version": (2, 8, 1),
+    "version": (2, 9, 0),
     "blender": (4, 5, 0),
     "location": "File > Import > TBRB ...; 3D View > Sidebar > TBRB (GMod export)",
     "description": "Imports the game's CharClipSamples animations as Actions onto the game's own rigs",
@@ -10132,8 +10132,9 @@ def _pp_band_depth(scene, frames):
     return best * 0.85 if best else 2000.0
 
 
-def import_post_effects(context, root, song_dir, song, log):
-    """the song's picture effects (film looks, colour grades, flashes) in the compositor, keyed like the game"""
+def import_post_effects(context, root, song_dir, song, log, keys=None, start=1):
+    """the song's picture effects (film looks, colour grades, flashes) in the compositor, keyed like the game.
+    keys: [(frame, effect)] if they come from somewhere else than a Beatles song"""
     scene = context.scene
     if not hasattr(scene, 'compositing_node_group'):
         log("post effects: this needs Blender 5 or newer"); return 0
@@ -10141,9 +10142,10 @@ def import_post_effects(context, root, song_dir, song, log):
     if cur is not None and not cur.get('tbrb_post'):
         log("post effects: the scene already has its own compositor, left alone"); return 0
     sm = song_file(song_dir, song, song + '.milo_xbox')
-    keys = song_post_keys(milo_unpack(open(sm, 'rb').read())) if os.path.exists(sm) else []
+    if keys is None:
+        keys = song_post_keys(milo_unpack(open(sm, 'rb').read())) if os.path.exists(sm) else []
     fx, tex = post_effects(root)
-    keys = sorted(((1 + int(round(f)), i, n) for i, (f, n) in enumerate(keys) if n in fx))
+    keys = sorted(((start + int(round(f)), i, n) for i, (f, n) in enumerate(keys) if n in fx))
     if not keys:
         log("post effects: %s has none" % song); return 0
     for vl in scene.view_layers:

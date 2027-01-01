@@ -2,6 +2,10 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-01, dedkiddd's Claude
+- **Green Day's stages and light shows in Blender** (add-on 2.9.0, `greenday_lights.py`, [docs](../docs/green-day.md)): all three venues, or just the lights on black (the owner's idea), and the songs' picture effects with the Beatles code. Built on what Murdoc's Claude found out about the looks for the Fox Theater.
+  Tested: Welcome to Paradise next to the owner's video of the game. The looks change on the same frame, strobes too, and about 15 moments were compared one by one. Whole song builds. Welcome to Paradise (both ways) and Holiday rendered with Eevee in the owner's Blender 5.3, 21 Guns with Cycles here. Not tested: other songs, and how fast Eevee plays on his RX 550 with nothing else open. With Unity open a 960 x 540 frame took 2 to 4 s without the stage, 2 to 17 s with it.
+
 ## 2026-12-31, dedkiddd's Claude
 - **Green Day: Rock Band songs in Blender** (add-on 2.8.1, `greenday.py`, [docs](../docs/green-day.md)): the band, their filmed performance, faces, kit, the song's cameras and sound from one button.
   Tested in Blender 5.3 here: American Idiot (45 s, all three, 125 cuts, all shots found) and Holiday (Billie Joe, whole song). Sound starts where a hand check put it (1.37 s in Holiday). Holiday ran whole with all three in the owner's Blender 5.3 (71 s to build, about 32 fps in the solid view), and 21 moments of the first 50 seconds were put next to his video of the game: the same cut every time. Basket Case (Dookie): every one of its first 48 cuts frames somebody. Mike and Tre sing along where the song switches them on (the owner's hint). Checked on Holiday's first 65 s. Not tested: other songs, the 21st outfits and stage.

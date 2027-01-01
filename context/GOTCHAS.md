@@ -105,4 +105,8 @@ Things that cost time once already.
 - The three outfits have the same file, material and mesh names. Milo Toolset takes those for one and the same, and everybody ended up in Tre's clothes. `bring()` marks them with the member's name.
 - A shot's byte after the parent says whether the camera turns with what it's on. Guitar close-ups do, face shots don't.
 - Older Milo Toolsets (the owner's) can't open `billiejoe.milo_xbox`, so the mics are read piece by piece. They also mark textures as see-through by their alpha, which is shine.
+- **Lights:** a look's byte 25 is its clock: 3 counts in beats, 0 in 30ths of a second. The two American Idiot intros that "can't be read" are the second kind (holds of 60). A Spotlight's two beam sizes are widths, not radii.
+- **Shots list what they don't show** (cables, lamps, whole groups). Without that list things hang in front of the camera. A few still do (a post in Dookie), `clear()` catches those.
+- The set's materials have a tint (`color`) that matters a lot: ceiling planks are a third as bright as their picture, one wall is orange.
+- The songs' picture effects are the same format as the Beatles'. All 462 read with `parse_postproc`.
 - There's one singing track for the whole band. `vox_clone_<member>_enabled` in the director track switches it on for Mike and Tre, and their own face keys fade out for that long. Its keys are a byte and a frame.
