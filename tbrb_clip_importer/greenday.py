@@ -76,7 +76,15 @@ def track(b, prop):
             return out
         except (ValueError, struct.error):
             pass
-    return []
+    out = []                                                    # switches: a byte and a frame
+    for k in range(cnt):
+        if p + 5 * k + 5 > len(b):
+            return []
+        v = b[p + 5 * k]; f, = struct.unpack_from('>f', b, p + 5 * k + 1)
+        if v > 1 or not 0 <= f < 1e5 or (out and f < out[-1][0] - .01):
+            return []
+        out.append((f, v))
+    return out
 
 
 def value(keys, f):
@@ -108,19 +116,25 @@ def song_info(song_dir, song):
 
 # ------------------------------------------------------------------ faces
 class Face(core.FaceTrack):
-    """the singing (if it's his), then the song's face, brow and eyelid keys over it"""
+    """the singing, then the song's face, brow and eyelid keys over it. There's one singing track, Billie Joe's. The others copy it while
+    their vox_clone_<member>_enabled switch is on, and the song fades their own face keys out for just that long"""
     def __init__(self, arm, lips, director, member, log):
         self.ok = False
         self.poses, self.neutral = core.viseme_poses(arm)
         if not self.poses:
             return
         names, frames = core.parse_lipsync(lips) if lips else ([], [[]])
+        sings = None if member == 'billiejoe' else track(director, 'vox_clone_%s_enabled' % member)
+        last = {}
         cur, self.active, self.changes, self.bones = {}, [], {n: [] for n in names}, set()
         for fi, ch in enumerate(frames):
             for i, w in ch:
-                if cur.get(names[i]) != w / 255.0:
-                    cur[names[i]] = w / 255.0; self.changes[names[i]].append((fi, w / 255.0))
-            self.active.append([(v, self.poses[n]) for n, v in cur.items() if v > 1e-4 and n in self.poses])
+                cur[names[i]] = w / 255.0
+            on = 1 if sings is None else next((v for f, v in reversed(sings) if f <= fi + .5), 0)
+            self.active.append([(v, self.poses[n]) for n, v in cur.items() if on and v > 1e-4 and n in self.poses])
+            for n, v in cur.items():
+                if last.get(n, 0.0) != v * on:
+                    last[n] = v * on; self.changes[n].append((fi, v * on))
         for e in list(self.poses.values()) + ([self.neutral] if self.neutral else []):
             for k in ('loc', 'quat', 'euler'):
                 self.bones |= set(e[k])
@@ -601,7 +615,7 @@ class IMPORT_OT_gdrb_song(bpy.types.Operator, ImportHelper):
             secs, frames = core.sample_clip(d, 30)
             if self.max_seconds:
                 secs = min(secs, self.max_seconds)
-            face = Face(arm, lips if m == 'billiejoe' else None, info['director'], m, log)
+            face = Face(arm, lips, info['director'], m, log)
             act = core.bake_song(arm, '%s_%s' % (song, m), secs - .05, lambda t: frames[min(int(round(t * 30)), len(frames) - 1)], self.start_frame, 30.0, True,
                                  face=face if face.ok else None)
             if hasattr(arm.animation_data, 'action_slot') and act.slots:

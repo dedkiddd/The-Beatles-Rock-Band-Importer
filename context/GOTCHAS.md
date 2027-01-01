@@ -105,3 +105,4 @@ Things that cost time once already.
 - The three outfits have the same file, material and mesh names. Milo Toolset takes those for one and the same, and everybody ended up in Tre's clothes. `bring()` marks them with the member's name.
 - A shot's byte after the parent says whether the camera turns with what it's on. Guitar close-ups do, face shots don't.
 - Older Milo Toolsets (the owner's) can't open `billiejoe.milo_xbox`, so the mics are read piece by piece. They also mark textures as see-through by their alpha, which is shine.
+- There's one singing track for the whole band. `vox_clone_<member>_enabled` in the director track switches it on for Mike and Tre, and their own face keys fade out for that long. Its keys are a byte and a frame.

@@ -4,7 +4,7 @@
 
 You get Billie Joe, Mike and Tre in the song's own outfits, playing the whole song, with:
 - **their bodies, fingers and sticks** from the game's filmed performance, one clip per person per song
-- **faces:** Billie Joe's singing, and the song's extra faces, brows and eyelids for all three
+- **faces:** the singing, on Mike and Tre too where they sing along, and the song's basic faces, brows and eyelids in between
 - **instruments** the song uses, and drums that move when they're hit
 - **the song's own camera cuts** on one camera, with a marker on each. That includes the three handheld cameras that were filmed with the band
 - **sound:** a folder of separate tracks (any name that starts like the song, each track on its own strip), or one file named like the song. Separate tracks get lined up with the notes by themselves
@@ -17,7 +17,6 @@ Encrypted `.mogg` files aren't read. Bring the sound as `.ogg`, `.wav`, `.mp3` o
 - The stage, its lights, screens and post effects
 - 21st Century Breakdown songs haven't been tried. The band's spot on that stage is worked out, not checked
 - The mic only comes off its stand in the game's own clips where the stand comes along
-- Lipsync for Mike's and Tre's backing vocals
 
 ## How it works
 See the top of `tbrb_clip_importer/greenday.py`.
