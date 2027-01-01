@@ -75,7 +75,7 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 - They all hang off one bone, so there's one PhysBone for the lot. The strings of every guitar run along the same line in front of it: level fretboards, the neck always in the same place. The guitars are moved for that, not the bone, which sits in the middle of every body. Grab the neck and it pivots there, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
 - **Pick Hand** shapes his hand for a pick, **Hold a Pick** puts one in it.
-- **Position:** early guitars hang high, later ones lower, the bone along with them. Nothing else differs. **Up / Down** and **Left / Right** move it to where you want it.
+- **Position:** every instrument has its own place on him, because a J-200 is far thicker than a Telecaster: where the game hangs it, early ones higher and later ones lower. The bone goes along. **Up / Down** and **Left / Right** move it to where you want it.
 
 **Play For Me** (desktop and VR)
 - John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, parts of I Feel Fine, Ticket to Ride, Come Together, Tomorrow Never Knows, Birthday and his solo in The End, or sing. His instrument comes out by itself.

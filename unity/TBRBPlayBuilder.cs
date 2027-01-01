@@ -552,7 +552,7 @@ public static partial class TBRBAvatarBuilder
         // the two dials move everything in here, along his own up and right
         var spot = Child(mine, "Guitar Place"); spot.rotation = r.go.transform.rotation;
         // one each: a clip that only moves something's height still writes its whole position, so on one object the second dial undoes the first.
-        // Hang is how high he wears this guitar. It takes the bone along, so the pivot stays in the body
+        // Hang is where he wears this guitar: every body has its own size, so it has its own place on him. The bone comes along, so the pivot stays
         var hang = Child(spot, "Hang"); var rise = Child(hang, "Up Down"); var mount = Child(rise, "Guitars");
         var bone = Child(mount, "Guitar"); bone.SetPositionAndRotation(pos(rf["Guitar"]), rot(rf["Guitar"]));
         var gs = new List<Transform>(); var shapes = new List<Mesh>(); var necks = new List<Neck>(); var at_ = new List<Vector3>(); var turn_ = new List<Quaternion>(); float reach = 0; var tail = Vector3.up;
@@ -572,23 +572,27 @@ public static partial class TBRBAvatarBuilder
             o.gameObject.SetActive(false);
             gs.Add(o); necks.Add(NeckOf(me, smr.sharedMaterials, end));
         }
-        // the line for all: how the game holds them on average, a bit further out, because a thick acoustic would sink into his chest
-        Vector3 along = Vector3.zero, front = Vector3.zero, line = Vector3.zero, body = Vector3.zero;
-        for (int i = 0; i < gs.Count; i++) { along += gs[i].TransformDirection(necks[i].along); front += gs[i].TransformDirection(necks[i].front); line += gs[i].TransformPoint(necks[i].at) / gs.Count; body += gs[i].position / gs.Count; }
+        // the line for all: how the game holds them on average
+        Vector3 along = Vector3.zero, front = Vector3.zero, line = Vector3.zero;
+        for (int i = 0; i < gs.Count; i++) { along += gs[i].TransformDirection(necks[i].along); front += gs[i].TransformDirection(necks[i].front); }
         along.Normalize(); front = Vector3.ProjectOnPlane(front, along).normalized;
-        float mid = Vector3.Dot(line, front), far_ = gs.Select((o, i) => Vector3.Dot(o.TransformPoint(necks[i].at), front)).Max();
-        line += front * (far_ - mid) * .35f; line += along * Vector3.Dot(body - line, along);                // level with the middle of the bodies
-        var stand = Quaternion.LookRotation(front, along); var gamePos = gs.Select(o => o.position).ToArray(); var gameRot = gs.Select(o => o.rotation).ToArray();
+        for (int i = 0; i < gs.Count; i++) line += gs[i].TransformPoint(necks[i].middle) / gs.Count;
+        var stand = Quaternion.LookRotation(front, along);
         var flat = Vector3.ProjectOnPlane(necks[0].front, tail).normalized;
-        bone.SetPositionAndRotation(line - front * StringsInFront, stand * Quaternion.Inverse(Quaternion.LookRotation(flat, tail.normalized)));
+        foreach (var o in gs) o.SetParent(mount, true);                       // (they stay where they are while the bone moves)
+        bone.SetPositionAndRotation(line, stand * Quaternion.Inverse(Quaternion.LookRotation(flat, tail.normalized)));
+        foreach (var o in gs) o.SetParent(bone, true);
+        var worn = new List<Vector3>();
         for (int i = 0; i < gs.Count; i++)
         {
-            var k = necks[i]; var o = gs[i];
+            var k = necks[i]; var o = gs[i]; var turned = o.rotation;
             // the game's own spot, for while it plays for him: his fingers were made for that one
-            at_.Add(bone.InverseTransformPoint(gamePos[i])); turn_.Add(Quaternion.Inverse(bone.rotation) * gameRot[i]);
+            at_.Add(o.localPosition); turn_.Add(o.localRotation);
+            Vector3 there = o.TransformPoint(k.middle);
             o.rotation = stand * Quaternion.Inverse(Quaternion.LookRotation(k.front, k.along));
-            o.position = line; o.position -= o.TransformVector(k.at - k.along * Vector3.Dot(k.at, k.along));
-            Log("  " + all[i].label + ": moved " + ((o.position - gamePos[i]).magnitude * 1000).ToString("0") + " mm and turned " + Quaternion.Angle(o.rotation, gameRot[i]).ToString("0.0") + " degrees, so its fretboard is level with the others" + (k.found ? "" : " (no strings found: lined up by its neck)"));
+            o.position = line - o.TransformVector(k.middle);              // the middle of its body on the bone
+            worn.Add(spot.InverseTransformVector(there - line + r.go.transform.up * Worn(all[i].name)));
+            Log("  " + all[i].label + ": pivot in the middle of its " + (k.size * 100).ToString("0") + " cm body, neck turned " + Quaternion.Angle(o.rotation, turned).ToString("0.0") + " degrees to match the others, worn " + (worn[i] * 100).ToString("0.0") + " cm from the shared spot" + (k.found ? "" : " (no strings found: lined up by its neck)"));
         }
         Child(bone, "Guitar_End").localPosition = tail;
 
@@ -606,7 +610,8 @@ public static partial class TBRBAvatarBuilder
         var sm = Layer(r.fx, "Guitar");
         for (int i = 0; i <= all.Length; i++)
         {
-            var q = new List<object> { r.Path(mount), typeof(GameObject), "m_IsActive", i > 0 ? 1 : 0, r.Path(hang), typeof(Transform), "m_LocalPosition.y", i > 0 ? Worn(all[i - 1].name) : 0f };
+            var q = new List<object> { r.Path(mount), typeof(GameObject), "m_IsActive", i > 0 ? 1 : 0 };
+            for (int k = 0; k < 3; k++) q.AddRange(new object[] { r.Path(hang), typeof(Transform), "m_LocalPosition." + "xyz"[k], i > 0 ? worn[i - 1][k] : 0f });
             for (int k = 0; k < gs.Count; k++) q.AddRange(new object[] { r.Path(gs[k]), typeof(GameObject), "m_IsActive", k == i - 1 ? 1 : 0 });
             var st = State(sm, i == 0 ? "Off" : all[i - 1].label, Const(r, i == 0 ? "No guitar" : all[i - 1].label, q.ToArray()));
             if (i == 0) sm.defaultState = st; else if (r.man.instruments.Any(x => HasTakes(x.part))) PutDown(st, P + "Drums");
@@ -619,7 +624,7 @@ public static partial class TBRBAvatarBuilder
             tree.AddChild(Const(r, ax.n + " least", r.Path(ax.o), typeof(Transform), ax.q, -ax.far), 0); tree.AddChild(Const(r, ax.n + " most", r.Path(ax.o), typeof(Transform), ax.q, ax.far), 1); State(Layer(r.fx, ax.n), ax.n, tree);
         }
         // for Play For Me: the game's own spot, and nobody can swing it out of his hands
-        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(rise), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.y", 0f };
+        var still = new List<object> { r.Path(bone), typeof(VRCPhysBone), "m_Enabled", 0f, r.Path(mount), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(rise), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.x", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.y", 0f, r.Path(hang), typeof(Transform), "m_LocalPosition.z", 0f };
         for (int i = 0; i < gs.Count; i++) { for (int k = 0; k < 3; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalPosition." + "xyz"[k], at_[i][k] }); for (int k = 0; k < 4; k++) still.AddRange(new object[] { r.Path(gs[i]), typeof(Transform), "m_LocalRotation." + "xyzw"[k], turn_[i][k] }); }
         r.still = Const(r, "Guitar held still", still.ToArray());
 
@@ -653,33 +658,40 @@ public static partial class TBRBAvatarBuilder
         Log(all.Length + " guitar(s) on one bone, " + (reach * 100).ToString("0") + " cm long, " + n + " chord shapes on the " + (fretLeft ? "left" : "right") + " hand");
     }
 
-    const float StringsInFront = .035f;                                     // metres from the pivot to the strings. That's inside every body, thin basses too
+    const float StringsInFront = .042f;                                     // metres from the pivot to the strings: inside the wood of thin basses and thick acoustics
+    // alike. Only the Framus 12 has its strings so high that the pivot is a centimetre in front of its top
 
-    struct Neck { public Vector3 at, along, front; public bool found; }
+    struct Neck { public Vector3 at, along, front, middle; public float size; public bool found; }
 
-    // where a guitar's strings run, in its own bone's space: a point level with the middle of the body, the way up the neck, and the way they face
+    // where a guitar's strings run, in its own bone's space: a point on them, the way up the neck, the way they face, and its pivot: halfway up
+    // the body, StringsInFront behind the strings
     static Neck NeckOf(Mesh me, Material[] mats, Vector3 end)
     {
         var up = end.normalized; var v = me.vertices; var tri = new List<int>();
         for (int i = 0; i < me.subMeshCount && i < mats.Length; i++) if (mats[i] && mats[i].name.ToLower().Contains("string")) tri.AddRange(me.GetTriangles(i));
         bool found = tri.Count > 0; if (!found) tri.AddRange(me.triangles);
         float top = tri.Max(i => Vector3.Dot(v[i], up));
-        Func<float, List<Vector3>> cut = h =>
+        Func<List<int>, Vector3, float, List<Vector3>> slice = (t, dir, h) =>
         {
             var p = new List<Vector3>();
-            for (int i = 0; i < tri.Count; i += 3) for (int k = 0; k < 3; k++)
+            for (int i = 0; i < t.Count; i += 3) for (int k = 0; k < 3; k++)
             {
-                Vector3 a = v[tri[i + k]], b = v[tri[i + (k + 1) % 3]]; float da = Vector3.Dot(a, up) - h, db = Vector3.Dot(b, up) - h;
+                Vector3 a = v[t[i + k]], b = v[t[i + (k + 1) % 3]]; float da = Vector3.Dot(a, dir) - h, db = Vector3.Dot(b, dir) - h;
                 if (da * db < 0) p.Add(a + (b - a) * (da / (da - db)));
             }
             return p;
         };
         Func<List<Vector3>, Vector3> middle = p => { var b = new Bounds(p[0], Vector3.zero); foreach (var x in p) b.Encapsulate(x); return b.center; };
-        List<Vector3> low = cut(top * .5f), high = cut(top * .88f); var n = new Neck { found = found };
+        List<Vector3> low = slice(tri, up, top * .5f), high = slice(tri, up, top * .88f); var n = new Neck { found = found };
         if (low.Count == 0 || high.Count == 0) { n.found = false; n.along = up; n.front = Vector3.ProjectOnPlane(Mathf.Abs(up.z) < .9f ? Vector3.forward : Vector3.right, up).normalized; return n; }
         Vector3 c = middle(low), d = middle(high), one = high.OrderByDescending(x => (x - d).sqrMagnitude).First(), two = high.OrderByDescending(x => (x - one).sqrMagnitude).First();
         n.along = (d - c).normalized; n.at = c - n.along * (Vector3.Dot(c, up) / Vector3.Dot(n.along, up));
         n.front = Vector3.Cross(n.along, one - two).normalized; if (Vector3.Dot(n.front, n.at) < 0) n.front = -n.front;      // the strings are on the front
+        // the body is where it's wider than 16 cm. No neck or headstock is
+        var all = me.triangles.ToList(); Vector3 side = Vector3.Cross(n.front, n.along); float from = float.MaxValue, to = float.MinValue;
+        for (float h = -.5f; h < .6f; h += .01f) { var p = slice(all, n.along, h); if (p.Count > 1 && p.Max(x => Vector3.Dot(x, side)) - p.Min(x => Vector3.Dot(x, side)) > .16f) { from = Mathf.Min(from, h); to = Mathf.Max(to, h); } }
+        float half = to > from ? (from + to) / 2 : 0; n.size = Mathf.Max(0, to - from);
+        n.middle = n.at + n.along * (half - Vector3.Dot(n.at, n.along)) - n.front * StringsInFront;
         return n;
     }
 
