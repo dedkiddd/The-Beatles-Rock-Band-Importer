@@ -54,7 +54,8 @@ def _plain(b):
 MOVES = ((('crowd_mel_med_08', 'crowd_mel_slow_09', 'crowd_norm_med_01'), ('crowd_mel_med_01', 'crowd_mel_slow_01', 'crowd_norm_med_09')),
          (('crowd_norm_fast_09', 'crowd_norm_fast_08', 'c_fistpump_long_01'), ('crowd_norm_fast_04', 'crowd_norm_fast_02', 'c_fistpump_long_02')),
          (('c_pogo_01', 'crowd_ext_fast_01', 'c_fistpump_short_01'), ('c_pogo_02', 'crowd_ext_fast_09', 'c_pogo_03')))
-uw.VENUES['twentyfirst'] = {'file': '_geom', 'room': lambda chain, x: 'Stage', 'crowds': (), 'card': 92.0, 'film': True, 'measured': True, 'place': _place, 'many': 5, 'moves': MOVES, 'mood': 1, 'both': ('gen/shared_base',), 'plain': _plain}
+uw.VENUES['twentyfirst'] = {'file': '_geom', 'room': lambda chain, x: 'Stage', 'crowds': (), 'card': 92.0, 'film': True, 'measured': True, 'place': _place, 'many': 5, 'moves': MOVES, 'mood': 1, 'both': ('gen/shared_base',), 'plain': _plain,
+                           'pictures': ('world/shared/props/cabs/gen/cabs_shared', 'world/shared/amps/gen/amps_shared', 'char/gen/microphone_stand_shared')}
 
 
 STAND = {'billiejoe': (1.8, 1.0, -2.2), 'mikedirnt': (-1.8, 1.0, -2.2), 'trecool': (0, 1.6, -6.9)}      # Unity's metres

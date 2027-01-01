@@ -499,7 +499,15 @@ def export_world(root, venue, folder, log=print):
             of_file(e.dir.entries)
     of_file(top.entries)
 
+    for f in V.get('pictures', ()):                                    # props share their pictures in a file of their own
+        for (ty, n), x in zip(*c.milo_entries(c.milo_unpack(open(os.path.join(root, *f.split('/')) + '.milo_xbox', 'rb').read()))):
+            if ty == 'Tex':
+                hx['texs'].setdefault(n, x)
+    lost = set()
+
     def tex(name, kind):
+        if name and name not in hx['texs'] and name not in lost:
+            lost.add(name); log('  MISSING picture %s: no file that was read has it' % name)
         if not name or name not in hx['texs']:
             return ''
         if name not in parsed:

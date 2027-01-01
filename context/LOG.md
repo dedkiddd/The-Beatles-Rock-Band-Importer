@@ -4,7 +4,7 @@ Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2027-01-01, Murdoc's Claude
 - **Fox Theater** from Green Day: Rock Band, as a world of its own: the room, 105 light looks with an automatic show, 94 moving lights, 1,976 people in the crowd, 11 buttons, teleports, a mirror. `gdrb_world.py`, `unity/Fox`, see `docs/unity-worlds.md`. `unity_world.py` got a few hooks for it, which the other venues don't use.
-  Tested: built in Unity without errors, looked at in pictures from seven places in four looks. The owner of that project walked around in Play mode: the board, the teleports and the automatic show ran without errors.
+  Tested: built in Unity without errors, looked at in pictures from seven places in four looks. A pretend player (CharacterController) walked every way down, up both ramps and back up both sides. The owner of that project walked around in Play mode: the board, the teleports and the automatic show ran without errors.
   Not tested: VRChat, VR, a second player, a real Quest, an upload, the frame rate on a weak card. The Beatles venues weren't exported again after the change to `unity_world.py`.
 
 ## 2026-12-31, dedkiddd's Claude

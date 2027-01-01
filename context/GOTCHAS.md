@@ -89,6 +89,9 @@ Things that cost time once already.
 - A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.
 
+**Green Day's props**
+- Their pictures aren't in the venue's file but in shared ones: `world/shared/props/cabs/gen/cabs_shared`, `world/shared/amps/gen/amps_shared`, `char/gen/microphone_stand_shared` (`'pictures'` in `VENUES`). Without them cabinets and mic stands come out plain white. The exporter now says `MISSING picture` for every one it can't find.
+
 **Udon and Play mode**
 - In Unity's Play mode the server's clock starts near 0, in VRChat it doesn't. "The one before this" was -1 for the first seconds, and one bad array index stops the whole script.
 - What a MaterialPropertyBlock sets in the editor is gone after Play mode. Bake what a button shows at rest into its mesh.
