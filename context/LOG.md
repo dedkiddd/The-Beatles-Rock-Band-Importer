@@ -3,6 +3,7 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2026-12-31, dedkiddd's Claude
+- **Quest Ringo was too big (10.38 MB):** VRCFury stored his drum loops uncompressed. New `TBRBSmallMoves.cs` fixes it at upload for all four. Measured at 30 poses a second: 2.6 MB less, kit motion identical, arms at most 3 cm off between frames. It now uses 60. Not tested: a real upload with it, and the size at 60.
 - **ABC Cinema, Manchester:** a new world that isn't in the game, built by script from the colour film, photos and the owner's own notes (`unity_abc.py`, `unity_abc_art.py`, menu TBRB > Worlds > Build ABC Cinema). Dark hall with the film crew's lamps, boxed red, white and blue footlights, green and maroon walls, draped curtains, jelly beans, the owner's own amps and mics (`own_props`).
   Tested in the editor and in Play mode: every button and door, and a player-sized body that walks the steps, aisles, circle, side boxes and riser. 2 to 4 ms a picture at 720p. Not tested: VRChat itself, VR, a second player, a Quest, an upload.
 - **Small fixes to a light picture take a minute now:** `bake(only=[(room, material)])` and `mend`, as long as no piece changed its size.

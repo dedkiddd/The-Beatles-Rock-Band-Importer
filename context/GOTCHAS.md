@@ -79,6 +79,7 @@ Things that cost time once already.
 
 **Size of an avatar**
 - Unity doesn't compress a mesh with more than 65,535 corners. One fur coat over that weighed more than 18 outfits together.
+- **VRCFury undoes animation compression.** Its copies always have `m_UseHighQualityCurve` on, whatever the import settings say. Ringo's Quest build was 10.4 to 11.3 MB because of it, while the Maker's estimate said 8.7. Measured on his own build files: 3.72 MB of animations became 1.13 with it off (`TBRBSmallMoves.cs`). The price: one pose per clip frame, so humanoid clips go to 60 a second. Look at the Editor.log's list of used assets before you shrink textures.
 - The loops with animation compression off were 2.8 of 10 MB. "Optimal" makes that 0.6.
 - To check C# without touching the owner's project: run Unity's own `csc.dll` with a copy of `Library/Bee/artifacts/*/Assembly-CSharp.rsp` that points at the new files.
 

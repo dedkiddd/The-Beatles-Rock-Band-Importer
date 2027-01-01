@@ -47,6 +47,7 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 - **Polys:** "Fewer polys" (the default) slides corners together wherever that moves the surface, its picture or how it bends by less than about 3 mm in all, "Fewest" allows 5.5 mm, "Every poly" leaves all of them. Mouth and eyelids keep every corner, and nothing new is invented, so face shapes and seams stay exact. Fur gets fewer, thicker hairs.
 - **Size:** when he's made, the Maker says about how many MB he'll be (Quest allows 10). It's an estimate from parts that were really built. If he's over, his atlases are packed tighter by themselves (ASTC 8x8), first what he plays, then his clothes.
 - **Same thing, other finish:** guitars and kits with the same mesh (the three Rickenbacker 4001s, most Ludwig kits) share one, with materials that look at another spot of the atlas.
+- **Animations:** VRCFury copies them for the upload and stores every key in full, which was 3.7 MB of Ringo. `TBRBSmallMoves.cs` runs right after VRCFury and switches Unity's small format back on, for the Beatles only. It works on PC uploads too.
 - **Drum pads:** all kits share one set of 12 contacts that moves to the kit that's out. With his sticks that's 14, and Quest switches all of them off above 16.
 - **What Quest won't do:** no stage lights, 8 PhysBones (the guitar's and the hair he's wearing come first), and 10 MB. He's still far over Quest's "Poor" limit in triangles, so others have to choose **Show Avatar** to see him.
 
