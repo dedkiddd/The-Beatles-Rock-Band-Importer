@@ -239,17 +239,6 @@ def _coords(obs, context):
     return out
 
 
-def _fitting_neutral(neutral, log):
-    """the game's resting face, where it fits (see fitting_neutral in __init__.py)"""
-    if not neutral:
-        return None
-    if not _core().fitting_neutral(neutral):
-        return None
-    lids = [math.degrees(Quaternion(q).angle) for b, q in neutral['quat'].items() if 'lid' in b]
-    log("  resting face from the game's Base clip (eyelids turned %.0f degrees)" % max(lids, default=0))
-    return neutral
-
-
 def _pose(arm, c, poses, neutral, weights):
     """the game's face: its neutral pose, with the weighted shapes added on top"""
     neutral = neutral or {'loc': {}, 'quat': {}, 'euler': {}}
@@ -372,13 +361,50 @@ def face_shapes(arm, poses, neutral, obs, context):
     """[(shape key, {object: coords})]: the 15 visemes, Blink, and every face shape of the game's by itself"""
     c = _core()
     out = []
+    straight_tongue(poses, neutral)
     for k in ('sil', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR', 'aa', 'E', 'ih', 'oh', 'ou'):
         _pose(arm, c, poses, neutral, VISEMES[k]); out.append(('vrc.v_' + k.lower(), _coords(obs, context)))
     _pose(arm, c, poses, neutral, {'l_lids': 1.0, 'r_lids': 1.0}); out.append(('Blink', _coords(obs, context)))
     for n in sorted(poses):
         if not n.startswith('head_rot') and any(poses[n].values()):
-            _pose(arm, c, poses, neutral, {n: 1.0}); out.append(('tbrb_' + n, _coords(obs, context)))
+            _pose(arm, c, poses, neutral, {n: 1.0}); co = _coords(obs, context)
+            if n == 'tongue_out':
+                _stick_out(arm, c, poses, neutral, obs, context, co)
+            out.append(('tbrb_' + n, co))
     return out
+
+
+def straight_tongue(poses, neutral):
+    """Ringo's resting face has his tongue a quarter inch to the left, and only a wide open mouth brings it back"""
+    for e in [neutral or {}] + [v for k, v in poses.items() if k not in ('tongue_left', 'tongue_right')]:
+        for b, v in e.get('loc', {}).items():
+            if 'bone_tongue1' in b:
+                v[2] = 0.0
+
+
+def _stick_out(arm, c, poses, neutral, obs, context, co):
+    """The game's tongue_out never leaves the mouth. For the "Tongue Out" face it's drawn out until the tip is over the lip."""
+    import numpy as np
+    tongue = [o.name for o in obs if 'tongue' in o.name]
+    if not tongue:
+        return
+    _pose(arm, c, poses, neutral, {k: v for k, v in (('tongue_out', 1.0), ('jaw_open', 0.4), ('l_smile_open', 0.4), ('r_smile_open', 0.4)) if k in poses})
+    now = _coords(obs, context)
+    t = np.concatenate([now[n] for n in tongue])
+    lo, hi, mid = t[:, 1].min(), t[:, 1].max(), (t[:, 2].min() + t[:, 2].max()) / 2      # the face looks along +y, in inches
+    lips = np.concatenate([v for n, v in now.items() if 'head' in n])
+    lips = lips[(np.abs(lips[:, 0]) < 0.5) & (np.abs(lips[:, 2] - mid) < 0.9)]
+    if not len(lips) or hi - lo < 0.1:
+        return
+    lip = lips[lips[:, 2] < mid][:, 1].max() if (lips[:, 2] < mid).any() else lips[:, 1].max()
+    need = lip + 0.55 - hi
+    if need <= 0:
+        return
+    for n in tongue:
+        s = np.clip((now[n][:, 1] - lo) / (hi - lo), 0, 1)
+        push = need * s ** 1.3
+        co[n][:, 1] += push
+        co[n][:, 2] -= 0.55 * np.maximum(now[n][:, 1] + push - lip, 0)                       # and hangs down over it
 
 
 def clean_rig(arm, keep, coll):
@@ -439,6 +465,59 @@ def _guitar_line(meshes):
 
 
 MIRROR = '_mirrored'           # a left-handed guitar for a right-handed player, or the other way round
+SHEA_J160 = 'guitar_rh_gibson62j160_shea'
+SAME_MODEL = {SHEA_J160: 'guitar_rh_gibson62j160'}           # guitars the game has no file for: another one's model with its own picture
+
+
+def game_file(inst):
+    """the name of the game's file an instrument comes from"""
+    base = inst[:-len(MIRROR)] if inst.endswith(MIRROR) else inst
+    return SAME_MODEL.get(base, base)
+
+
+def _shea_sunburst(char, path):
+    """The J-160E on Shea's stage has an older finish: brown at the edge instead of nearly black. The game only kept it at 128 pixels, but
+    with the big one's layout. So: its colours on the wood of the stripped J-160E, everything else from the big one -> pixels"""
+    import numpy as np
+    c = _core(); ti = c.milo_tool('texture_importer')
+    px = lambda t: np.array(ti.decode_rgba(t)).astype('f')[..., :3]
+    unit = lambda a: a / 255.0 if a.max() > 1.001 else a
+    big = unit(px(ti.read_milo_materials(path)[0]['gibson62j160_diff.tex']))
+    wood = unit(px(ti.read_milo_materials(os.path.join(char, 'instrument', 'gen', 'guitar_rh_gibson_j160e_stripped.milo_xbox'))[0]['guitar_rh_gibson_j160e_stripped_diff.tex']))
+    texs = (c.read_milo_set(os.path.join(os.path.dirname(char), 'world', 'shea', 'gen', 'shea.milo_xbox')) or {}).get('texs') or {}
+    small = unit(px(ti.parse_tex(texs['gibson62j160_diff.tex'], 'gibson62j160_diff.tex')))
+    n, k = small.shape[0], big.shape[0] // small.shape[0]
+    mean = lambda a: a.reshape(n, k, n, k, -1).mean((1, 3))
+    y, x = np.mgrid[0:n * k, 0:n * k] * 512 // (n * k)
+    top = (x < 220) & (y > 92) & (y < 440) & (wood.mean(2) > .24) & (wood[..., 0] > wood[..., 2] * 1.45)      # the wooden top, by its colour
+    on = mean(top[..., None].astype('f'))[..., 0] > .97
+    ratio = np.where(on[..., None], (small + .01) / (mean(wood) + .01), 0); w = on.astype('f')
+    for _ in range(12):                                       # carry the colours past the edge, so it doesn't fray
+        r2, w2 = ratio.copy(), w.copy()
+        for d, ax in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+            r2 += np.roll(ratio, d, ax); w2 += np.roll(w, d, ax)
+        hole = (w == 0) & (w2 > 0); ratio[hole] = r2[hole] / w2[hole][:, None]; w[hole] = 1
+    at = np.clip((np.arange(n * k) + .5) / k - .5, 0, n - 1); lo = np.floor(at).astype(int); hi = np.minimum(lo + 1, n - 1); f = (at - lo).astype('f')
+    row = ratio[lo] * (1 - f)[:, None, None] + ratio[hi] * f[:, None, None]
+    up = row[:, lo] * (1 - f)[None, :, None] + row[:, hi] * f[None, :, None]
+    return np.clip(np.where(top[..., None], wood * up, big), 0, 1)
+
+
+def _own_picture(char, inst, path, folder, tx, entries, log):
+    """gives a guitar out of SAME_MODEL its picture. One you made yourself wins: put it in a folder `own`, next to the export's"""
+    import shutil
+    import numpy as np
+    fn = 'gibson62j160_shea_diff.png'; to = os.path.join(tx.folder, fn); own = os.path.join(os.path.dirname(os.path.dirname(folder)), 'own', fn)
+    if os.path.isfile(own):
+        shutil.copyfile(own, to)
+    else:
+        rgb = _shea_sunburst(char, path)
+        write_png(to, (np.dstack([rgb, np.ones(rgb.shape[:2], 'f')]) * 255 + .5).astype('u1'))
+    tx.files.add(fn)
+    for e in entries:
+        if e['diffuse'].lower() == 'gibson62j160_diff.png':
+            e['diffuse'], e['file'] = fn, 'gibson62j160_shea'         # the name has to stay what the model calls it
+    log("  %s: %s" % (inst, 'your own picture' if os.path.isfile(own) else "Shea's colours on the HD wood"))
 
 
 def export_instrument(context, char, inst, folder, tx, ps3_char, log, member='ringo', wii_root=''):
@@ -446,6 +525,7 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log, member='ri
     sc = context.scene
     coll = bpy.data.collections.new('_tbrb_inst'); sc.collection.children.link(coll)
     base, flip = (inst[:-len(MIRROR)], True) if inst.endswith(MIRROR) else (inst, False)
+    base = game_file(base)
     path = os.path.join(char, 'instrument', 'gen', base + '.milo_xbox')
     premier = inst == wii.PREMIER
     if premier:
@@ -513,6 +593,8 @@ def export_instrument(context, char, inst, folder, tx, ps3_char, log, member='ri
             m.name = n
     ps3 = os.path.join(ps3_char, 'instrument', 'gen', base + '.milo_ps3') if ps3_char else ''
     mats = wii.premier_materials(char, path, tx, used) if premier else material_entries(path, ps3, tx, used)
+    if inst.startswith(SHEA_J160):
+        _own_picture(char, inst, path, folder, tx, mats, log)
     info = {'mesh': inst + '.fbx', 'rigged': True, **bones, 'materials': mats,
             'triangles': sum(len(p.vertices) - 2 for o in out for p in o.data.polygons)}
     log("  %s: %d triangles, %d materials" % (inst, info['triangles'], len(used)))

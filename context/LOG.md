@@ -2,6 +2,13 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-01, the other Claude (branch `quest-avatars`): Paul's moustache and eyelashes
+- The owner's Paul had a moustache in pieces and no eyelashes, on PC and Quest. Both came from the old importer: his head was drawn at 100% instead of the game's 96%, so it swallowed most of the moustache, and his eyelids were 26 degrees off, which hid the lashes on their edges.
+- **dedkiddd's fix for this was already on `unity-avatars`** (`game_rest`, `head_size`, `import_visemes`). Only that part is taken over here, add-on 2.8.0: all of `__init__.py` and `unity_avatar.py`, and from `unity_wardrobe.py` everything but the Hands category, because Swap Arms does that here. `unity_loops.py` and `unity_play.py` are still ours.
+- **The full merge isn't done.** The branches clash in `TBRBQuest.cs` (two different Quest makers with one name), `TBRBBeatleMaker.cs`, `unity_wardrobe.py` and the packages. Someone has to choose which Quest maker stays.
+- A Beatle exported before this needs a new export, and his versions have to be made again: the hair bones have new names.
+- Tested in Unity with Paul, 19 outfits, PC and Quest: close-ups with the moustache, the menu clips that switch it, 2 PhysBones and 42 bones on Quest. In Blender: blinking, "aa" and "ou". **Not tested**: Play mode, VRChat, the other three Beatles.
+
 ## 2026-12-31, the other Claude (branch `quest-avatars`): how the Quest look works, written down
 - `docs/quest-look.md`: the matcaps, the texture sheets, the Toon Standard settings, hair, fur (shells on PC, tufts on Quest) and the rest, from the code. Text only, nothing changed on the avatars.
 
