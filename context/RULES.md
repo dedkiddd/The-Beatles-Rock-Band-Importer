@@ -19,6 +19,7 @@ From the owner (dedkiddd).
 - Say what was tested and what wasn't.
 - Never overwrite someone's own scenes or edits. Builders replace only what they made.
 - Push importer updates to the repo.
+- Every add-on update gets its own version number and goes to the owner as a zip, `tbrb_clip_importer_<version>.zip`, in the main folder of his extracted Beatles files. He installs it himself. Don't change the add-on inside his Blender.
 - Never commit game files or anything made from game art. The `TBRBPanel...png` pictures in the repo are the plain versions on purpose.
 - The README says the project is AI made. Leave that in.
 
