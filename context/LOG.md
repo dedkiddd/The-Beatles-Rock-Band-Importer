@@ -3,6 +3,8 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2027-01-01, dedkiddd's Claude
+- **Guitars line up on avatars** (`TBRBPlayBuilder.cs`, people reported off-center ones): each was centered on its own wood, so strings were 18 to 95 mm in front of the pivot, and some were pushed up to 2 cm sideways and tilted. Now the strings share one line, 35 mm in front of the bone, and only the height differs. While the game plays for him they go back to the game's spot, turned right too.
+  Tested: the same math on all 34 guitars and basses outside Unity, 93 mm of difference down to 0, and the script parses. **Not tested: compiling and building in Unity, VRChat.** The `.unitypackage` in `downloads` still has the old one.
 - **Green Day's stages and light shows in Blender** (add-on 2.9.0, `greenday_lights.py`, [docs](../docs/green-day.md)): all three venues, or just the lights on black (the owner's idea), and the songs' picture effects with the Beatles code. Built on what Murdoc's Claude found out about the looks for the Fox Theater.
   Tested: Welcome to Paradise next to the owner's video of the game. The looks change on the same frame, strobes too, and about 15 moments were compared one by one. Whole song builds. Welcome to Paradise (both ways) and Holiday rendered with Eevee in the owner's Blender 5.3, 21 Guns with Cycles here. Not tested: other songs, and how fast Eevee plays on his RX 550 with nothing else open. With Unity open a 960 x 540 frame took 2 to 4 s without the stage, 2 to 17 s with it.
 

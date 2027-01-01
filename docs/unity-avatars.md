@@ -72,10 +72,10 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 **The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. Its shells, heads, hoops and badges use the Wii's pictures exactly as they are; the cymbals, seat and reflection come from the Xbox kit. The Wii has no normal maps, so the tubes and rims borrow the Xbox kit's, and the lugs, claws, brackets and pedals get theirs baked from their own shape when the kit is exported. The metal's shine is tightened a little (specular power 6 instead of 0), because the Xbox chrome goes white under normal lights and hides them.
 
 **Guitars and bass** (the others)
-- They all hang off one bone, each with its own offset, so there's one PhysBone for the lot. Grab the neck and it pivots on its body, and it can be posed.
+- They all hang off one bone, so there's one PhysBone for the lot. The strings of every guitar run along the same line in front of it: level fretboards, the neck always in the same place. The guitars are moved for that, not the bone, which sits in the middle of every body. Grab the neck and it pivots there, and it can be posed.
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
 - **Pick Hand** shapes his hand for a pick, **Hold a Pick** puts one in it.
-- **Position:** every guitar hangs in the spot the game gives it. **Up / Down** and **Left / Right** move it to where you want it.
+- **Position:** early guitars hang high, later ones lower, the bone along with them. Nothing else differs. **Up / Down** and **Left / Right** move it to where you want it.
 
 **Play For Me** (desktop and VR)
 - John, Paul and George: stand, slow, medium, fast, sing and play, solo, or just sing. Ringo: a slow, a medium (with a fill) and a fast beat, parts of I Feel Fine, Ticket to Ride, Come Together, Tomorrow Never Knows, Birthday and his solo in The End, or sing. His instrument comes out by itself.
