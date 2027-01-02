@@ -47,6 +47,7 @@ Things that cost time once already.
 - No `GrabPass`. Take the pixel that's already there: `void frag(v2f i, inout half4 screen : SV_Target)` in a first SubShader with `only_renderers gles3 metal`. It can't read the pixel next door.
 - `sampler2D` holds only rough numbers there. Use `sampler2D_float` or `Texture2D_float` for textures that hold positions.
 - Random numbers from `frac(sin(x) * 43758)` come out different in the chip's two passes, so things flicker or stand in the wrong place. `TBRBRandom` counts in whole numbers instead.
+- **Static on walls, only in a headset:** with both eyes drawn at once, Unity hands each pixel the eye's number as a decimal (`stereoTargetEyeIndex`) and chops it. .9999 becomes the wrong eye, -.0001 becomes garbage. Every pixel that then asks `_WorldSpaceCameraPos` gets a random eye: white noise, in the chip's own blocks. After `UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX`, set `unity_StereoEyeIndex` from `> 0.5` under `UNITY_STEREO_MULTIVIEW_ENABLED`, as `TBRBSet` does. Anything worked out per corner is safe. A camera in VRChat or the editor never shows it.
 - `sqrt` of a hair below 0 is a broken pixel there. Use `max(x, 0)`.
 - To check a shader for it without switching the project: `ShaderUtil.GetShaderData(...).CompileVariant(..., ShaderCompilerPlatform.GLES3x, BuildTarget.Android)`. A SubShader that isn't for PC is missing there, so compile a copy without the `only_renderers` line.
 - **Never build an Android asset bundle to test something.** It switches the owner's whole project to Android, and his Unity freezes at that.
@@ -75,6 +76,7 @@ Things that cost time once already.
 - Never put a `//` comment in the middle of a long line. It eats the rest, and it still compiles.
 
 **Animators**
+- A way out of a state with an exit time below 1 is only looked at once a round. Past that moment it waits for the next round, even if the clip doesn't loop. So a pedal you let go too late stayed down. Use no exit time for "let go".
 - A clip that only has a transform's `m_LocalPosition.y` still writes its whole position. Two layers that each move one axis of the same object undo each other: the last one wins. Give every axis its own object.
 
 **Size of an avatar**
@@ -87,6 +89,8 @@ Things that cost time once already.
 - `AssetDatabase.FindAssets` searches the whole project: 91 ms in the owner's. `OnGUI` runs several times per redraw, so nothing in it may search, not even hidden in a property (`TBRBAvatarBuilder.Home` did). Look things up once and keep them.
 
 **Unity in the background**
+- Scenes can be looked at without opening them: `EditorSceneManager.OpenPreviewScene` (not public, use reflection) and a camera with `camera.scene` set. To change one, open it additively, save it and close it again, so whatever the owner has open stays.
+- Occlusion data and light probes are in world positions. After scaling or moving static things, bake the occlusion again.
 - The owner's front window can't be pressed from the background. Put the files there, and press when he's in another window.
 - A minimized window can't be controlled at all. Behind other windows is fine.
 - A covered Unity window stops ticking, so scripts that wait for `EditorApplication.update` sleep. Start them from a menu item instead, and do everything in that one call. In Play mode, `Application.runInBackground = true`.

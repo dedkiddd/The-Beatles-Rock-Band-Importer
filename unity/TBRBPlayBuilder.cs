@@ -57,6 +57,7 @@ public static partial class TBRBAvatarBuilder
         public AnimatorController fx, hands;
         public List<VRCExpressionParameters.Parameter> prms = new List<VRCExpressionParameters.Parameter>();
         public VRCExpressionsMenu menu; public AnimationClip still;
+        public AnimatorStateMachine sticks; public AnimatorState[] stickOwn; public AnimationClip stickGame;
         public string Path(Transform t) { return AnimationUtility.CalculateTransformPath(t, go.transform); }
     }
 
@@ -241,8 +242,8 @@ public static partial class TBRBAvatarBuilder
         Synced(r, On, VRCExpressionParameters.ValueType.Int); Synced(r, Move, VRCExpressionParameters.ValueType.Bool);
         Synced(r, Pin, VRCExpressionParameters.ValueType.Bool, 1, true); Synced(r, Height, VRCExpressionParameters.ValueType.Float, .5f, true);
         var menu = SubMenu(r, r.menu, "Drums");
-        Toggle(menu, "Pin Feet", Pin); Toggle(menu, "Move Kit", Move); Radial(menu, "Kit Height", Height);
-        Paged(r, menu, kits.Select((k, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, k.label, On, i + 1))).ToList(), 3);
+        Toggle(menu, "Pin Feet", Pin); Toggle(menu, "Move Kit", Move); Radial(menu, "Kit Height", Height); var stickMenu = SubMenu(r, menu, "Sticks");
+        Paged(r, menu, kits.Select((k, i) => (Action<VRCExpressionsMenu>)(m => Toggle(m, k.label, On, i + 1))).ToList(), 4);
 
         // the kits: seat under his hips. They follow him until they lock to the world
         var root = Child(r.go.transform, "Drums");
@@ -253,6 +254,7 @@ public static partial class TBRBAvatarBuilder
         var stickMat = StickMaterial(r);
         var stickObjs = new List<Transform>();
         foreach (var side in new[] { "Right", "Left" }) stickObjs.Add(Stick(r, rf, side, stickMat));
+        StickSizes(r, rf, stickObjs, stickMenu);
 
         var kit = new List<Transform>(); var kb = new List<Dictionary<string, Transform>>();
         var hitBy = new Dictionary<string, HashSet<string>>(); var pads = new List<List<Spot>>();
@@ -357,11 +359,7 @@ public static partial class TBRBAvatarBuilder
         var kRest = take("KickRest");
         var kickClip = take("Kick"); var up = State(sm, "Up", kRest); var kick = State(sm, "Kick", kickClip); var held = State(sm, "Held", kRest);
         sm.defaultState = up;
-        // it starts just before the beater lands, and can be let go right after: as fast as you can close your hand
-        var go_ = Go(up, kick, .01f).Eq("GestureRight", 1).On(On); go_.offset = Mathf.Clamp01(Mathf.Max(0, kits[0].part.play.kickAt - .04f) / Mathf.Max(kickClip.length, .1f));
-        Go(kick, up, .05f, go_.offset + .07f / Mathf.Max(kickClip.length, .1f)).Eq("GestureRight", 1, false);
-        Go(kick, held, .05f, 1);
-        Go(held, up, 0).Eq("GestureRight", 1, false);
+        KickMoves(up, kick, held, Mathf.Clamp01(Mathf.Max(0, kits[0].part.play.kickAt - .04f) / Mathf.Max(kickClip.length, .1f)), On);
         sm = Layer(r.fx, "Hi-hat pedal");
         var open = State(sm, "Open", take("HiHatUp")); var shut = State(sm, "Closed", take("HiHatDown"));
         sm.defaultState = open;
@@ -404,6 +402,16 @@ public static partial class TBRBAvatarBuilder
             Go(none, hold, .1f).On(On); Go(hold, none, .1f).Eq(On, 0);
         }
         Log(kits.Length + " drum kit(s): " + string.Join(", ", kits.Select(k => k.label + " " + k.part.play.pads.Length + " pads")));
+    }
+
+    // A fist is a kick, every time, however fast: it starts just before the beater lands, letting go counts at once, and the next fist may cut in while
+    // the beater is still on its way back. (No exit time for letting go: past that moment Unity waits for the clip's next round)
+    static void KickMoves(AnimatorState up, AnimatorState kick, AnimatorState held, float from, string On)
+    {
+        foreach (var s in new[] { up, kick, held }) foreach (var t in s.transitions) s.RemoveTransition(t);
+        var go = Go(up, kick, 0).Eq("GestureRight", 1).On(On); go.offset = from;
+        var gone = Go(kick, up, .08f).Eq("GestureRight", 1, false); var rested = Go(kick, held, .05f, 1); Go(held, up, 0).Eq("GestureRight", 1, false);
+        foreach (var t in new[] { gone, rested }) { t.interruptionSource = TransitionInterruptionSource.Destination; t.orderedInterruption = false; }
     }
 
     // where the sticks can land
@@ -501,17 +509,53 @@ public static partial class TBRBAvatarBuilder
 
     // Sticks are easier to play with when they reach a bit further. Only the shaft grows: the grip and the tip keep their shape.
     // The game's length is a shape key, for when he plays by himself: his arms in those beats were made for it
-    const float LongerSticks = .09f; public const string GameLength = "Game Length";
+    const float LongerSticks = .09f, LongestSticks = .30f, GiantSticks = 4; public const string GameLength = "Game Length", ExtraLength = "Extra Length";
     static void Lengthen(Transform o)
     {
         var mf = o.GetComponent<MeshFilter>(); var mr = o.GetComponent<MeshRenderer>(); var me = mf.sharedMesh; var mat = mr.sharedMaterial;
         var v = me.vertices; var size = me.bounds.size; int ax = size.x > size.y && size.x > size.z ? 0 : size.y > size.z ? 1 : 2;
         float hi = v.Max(p => p[ax]), lo = v.Min(p => p[ax]), tip = Mathf.Max(hi, -lo), from = tip * .05f, to = tip * .85f, dir = hi > -lo ? 1 : -1;
-        var back = new Vector3[v.Length];
-        for (int i = 0; i < v.Length; i++) { float more = LongerSticks * Mathf.Clamp01((v[i][ax] * dir - from) / (to - from)) * dir; v[i][ax] += more; back[i][ax] = -more; }
-        me.ClearBlendShapes(); me.vertices = v; me.RecalculateTangents(); me.RecalculateBounds(); me.AddBlendShapeFrame(GameLength, 100, back, null, null); EditorUtility.SetDirty(me);
+        var back = new Vector3[v.Length]; var extra = new Vector3[v.Length];
+        for (int i = 0; i < v.Length; i++) { float more = LongerSticks * Mathf.Clamp01((v[i][ax] * dir - from) / (to - from)) * dir; v[i][ax] += more; back[i][ax] = -more; extra[i][ax] = more * LongestSticks / LongerSticks; }
+        me.ClearBlendShapes(); me.vertices = v; me.RecalculateTangents(); me.RecalculateBounds(); me.AddBlendShapeFrame(GameLength, 100, back, null, null); me.AddBlendShapeFrame(ExtraLength, 100, extra, null, null); EditorUtility.SetDirty(me);
         UnityEngine.Object.DestroyImmediate(mf); UnityEngine.Object.DestroyImmediate(mr);
-        var sk = o.gameObject.AddComponent<SkinnedMeshRenderer>(); sk.sharedMesh = me; sk.sharedMaterial = mat; sk.localBounds = me.bounds; sk.updateWhenOffscreen = false;
+        var sk = o.gameObject.AddComponent<SkinnedMeshRenderer>(); sk.sharedMesh = me; sk.sharedMaterial = mat; var room = me.bounds; var end = room.center; end[ax] += (room.extents[ax] + LongestSticks) * dir; room.Encapsulate(end); sk.localBounds = room; sk.updateWhenOffscreen = false;
+    }
+
+    // how long his sticks are, on a dial: the game's 39 cm at the bottom, 48 in the middle, 78 at the top. And giant ones, for fun: four times as big,
+    // from where he holds them. They hit what they touch, whatever their size. While he plays by himself they're the game's, in the game's place
+    static void StickSizes(Rig r, Dictionary<string, Transform> rf, List<Transform> sticks, VRCExpressionsMenu menu)
+    {
+        string Len = P + "StickLength", Big = P + "GiantSticks";
+        Param(r.fx, Len, AnimatorControllerParameterType.Float, .5f); Param(r.fx, Big, AnimatorControllerParameterType.Bool);
+        Synced(r, Len, VRCExpressionParameters.ValueType.Float, .5f, true); Synced(r, Big, VRCExpressionParameters.ValueType.Bool);
+        Radial(menu, "Stick Length", Len); Toggle(menu, "Giant Sticks", Big);
+        Func<string, float, float, bool, AnimationClip> clip = (name, more, size, game) =>
+        {
+            var q = new List<object>();
+            foreach (var t in sticks)
+            {
+                string side = t.name.EndsWith("Right") ? "Right" : "Left", path = r.Path(t); var tip = t.Find("Tip"); var way = tip.localRotation * Vector3.up; var end = tip.localPosition;
+                var grip = end - way * (.393f + LongerSticks - .048f);                  // 48 mm up from the thick end
+                var at = t.localPosition; var turn = t.localRotation; Transform hand = rf[side + "Hand"], own;
+                if (game && rf.TryGetValue(side + "StickGame", out own)) { var mesh = rf[side + "Stick"]; at = at + hand.InverseTransformPoint(own.position) - hand.InverseTransformPoint(mesh.position); turn = Quaternion.Inverse(hand.rotation) * own.rotation * Quaternion.Inverse(Quaternion.Inverse(hand.rotation) * mesh.rotation) * turn; }
+                at += turn * (grip * (1 - size)); var there = end + way * more;
+                q.AddRange(new object[] { path, typeof(SkinnedMeshRenderer), "blendShape." + GameLength, more < 0 ? -more / LongerSticks * 100 : 0f, path, typeof(SkinnedMeshRenderer), "blendShape." + ExtraLength, more > 0 ? more / LongestSticks * 100 : 0f });
+                for (int a = 0; a < 3; a++) q.AddRange(new object[] { r.Path(tip), typeof(Transform), "m_LocalPosition." + "xyz"[a], there[a], path, typeof(Transform), "m_LocalPosition." + "xyz"[a], at[a], path, typeof(Transform), "m_LocalScale." + "xyz"[a], size });
+                for (int a = 0; a < 4; a++) q.AddRange(new object[] { path, typeof(Transform), "m_LocalRotation." + "xyzw"[a], turn[a] });
+            }
+            return Const(r, name, q.ToArray());
+        };
+        r.sticks = Layer(r.fx, "Stick length"); r.stickOwn = new AnimatorState[2];
+        for (int i = 0; i < 2; i++)
+        {
+            string name = i == 0 ? "Sticks" : "Giant sticks"; float size = i == 0 ? 1 : GiantSticks;
+            var tree = new BlendTree { name = name, blendParameter = Len, blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy }; AssetDatabase.AddObjectToAsset(tree, r.fx);
+            tree.AddChild(clip(name + " short", -LongerSticks, size, false), 0); tree.AddChild(clip(name + " own length", 0, size, false), .5f); tree.AddChild(clip(name + " long", LongestSticks, size, false), 1);
+            r.stickOwn[i] = State(r.sticks, name, tree);
+        }
+        r.sticks.defaultState = r.stickOwn[0]; Go(r.stickOwn[0], r.stickOwn[1], .25f).If(Big, true); Go(r.stickOwn[1], r.stickOwn[0], .25f).If(Big, false);
+        r.stickGame = clip("Sticks game length", -LongerSticks, 1, true);
     }
 
     static Transform Stick(Rig r, Dictionary<string, Transform> rf, string side, Material mat)
@@ -583,6 +627,8 @@ public static partial class TBRBAvatarBuilder
         foreach (var o in gs) o.SetParent(mount, true);                       // (they stay where they are while the bone moves)
         bone.SetPositionAndRotation(line, stand * Quaternion.Inverse(Quaternion.LookRotation(flat, tail.normalized)));
         foreach (var o in gs) o.SetParent(bone, true);
+        // VRChat pulls the bone's line into the middle of your hand, so that's where the neck has to be: closer to him and a little lower, all of them alike
+        var inHand = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(-r.go.transform.up, along), front).normalized * NeckLower - front * NeckNearer;
         var worn = new List<Vector3>();
         for (int i = 0; i < gs.Count; i++)
         {
@@ -591,7 +637,7 @@ public static partial class TBRBAvatarBuilder
             at_.Add(o.localPosition); turn_.Add(o.localRotation);
             Vector3 there = o.TransformPoint(k.middle);
             o.rotation = stand * Quaternion.Inverse(Quaternion.LookRotation(k.front, k.along));
-            o.position = line - o.TransformVector(k.middle);              // the middle of its body on the bone
+            o.position = line - o.TransformVector(k.middle) + inHand;     // the middle of its body on the bone, all but
             worn.Add(mine.InverseTransformVector(there - line + r.go.transform.up * Worn(all[i].name)));
             Log("  " + all[i].label + ": pivot in the middle of its " + (k.size * 100).ToString("0") + " cm body, neck turned " + Quaternion.Angle(o.rotation, turned).ToString("0.0") + " degrees to match the others, worn " + (worn[i] * 100).ToString("0.0") + " cm from the shared spot" + (k.found ? "" : " (no strings found: lined up by its neck)"));
         }
@@ -659,6 +705,7 @@ public static partial class TBRBAvatarBuilder
         Log(all.Length + " guitar(s) on one bone, " + (reach * 100).ToString("0") + " cm long, " + n + " chord shapes on the " + (fretLeft ? "left" : "right") + " hand");
     }
 
+    const float NeckNearer = .027f, NeckLower = .02f;                       // from that pivot
     const float StringsInFront = .042f;                                     // metres from the pivot to the strings: inside the wood of thin basses and thick acoustics
     // alike. Only the Framus 12 has its strings so high that the pivot is a centimetre in front of its top
 

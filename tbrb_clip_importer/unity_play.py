@@ -402,8 +402,8 @@ def export_play(context, char, member, folder, drums, guitars, log):
     if drums:
         D = os.path.join(char, 'rigging', 'drum', 'gen')
         sticks = {}
-        for side, word in (('R', 'right'), ('L', 'left')):
-            k = c.Bank(os.path.join(D, 'stick_%s_medium.milo_xbox' % word)).get('ready')
+        for side, file in (('R', 'right'), ('L', 'left')):
+            k = c.Bank(os.path.join(D, 'stick_%s_medium.milo_xbox' % file)).get('ready')
             take('Sticks' + dict(ua.SIDES)[side], k.frames[0], side)
             who = owner('bone_%s-stick' % side, 'ringo')
             _pose(who, k.frames[0]); _update()
@@ -411,8 +411,10 @@ def export_play(context, char, member, folder, drums, guitars, log):
             st = who.pose.bones[c.find_bone(who, 'bone_%s-stick' % side)].matrix
             rest_hand = arm.data.bones[c.find_bone(arm, 'bone_%s-hand' % side)].matrix_local
             refs[dict(ua.SIDES)[side] + 'Hand'] = (None, _out(rest_hand))
-            refs[dict(ua.SIDES)[side] + 'Stick'] = (dict(ua.SIDES)[side] + 'Hand', _out(rest_hand @ hand.inverted() @ st))
-            sticks[side] = rest_hand @ hand.inverted() @ st
+            at = rest_hand @ hand.inverted() @ st; word = dict(ua.SIDES)[side]
+            refs[word + 'Stick'] = (word + 'Hand', _out(at) @ _grip(side))
+            refs[word + 'StickGame'] = (word + 'Hand', _out(at))      # the game's own place, for while it plays for him
+            sticks[side] = at
         mesh = _stick_meshes(char, sticks, coll)
         info['stickColor'] = [0.84, 0.77, 0.54, 1.0]          # drum_R-stick.mat (no picture, no shine) under the game's warm lamps
     if guitars:
@@ -435,11 +437,11 @@ def export_play(context, char, member, folder, drums, guitars, log):
         k = s.get('pick_down_slow') or s.get(s.names()[0])
         take('PickHand', k.at(k.impact), pick)
         # The game's pick. Its own bone is no help: in the guitar's rig and in John's skeleton it's 3.4 cm beside the thumb, on the side away
-        # from the fingers (the game never shows it that close). So: between thumb and finger as they are in that shape, its point past the tip
+        # from the fingers (the game never shows it that close). So: pinched between thumb and finger as they are in that shape, its point to the strings
         thumb = c.find_bone(arm, 'bone_%s-thumb03' % pick)
         if thumb:
             rest = arm.data.bones[thumb].matrix_local
-            at = Matrix.Translation(PICK_AT) @ Matrix.Rotation(math.radians(PICK_TURN), 4, 'Z')
+            at = Matrix.Translation(PICK_AT) @ Quaternion(PICK_TURN).to_matrix().to_4x4()
             if pick == 'L':
                 flip = Matrix.Scale(-1, 4, (0, 0, 1)); at = flip @ at @ flip
             refs['Thumb'] = (None, _out(rest)); refs['Pick'] = ('Thumb', _out(rest @ at))
@@ -488,8 +490,18 @@ def export_play(context, char, member, folder, drums, guitars, log):
     return info
 
 
-# in the last thumb bone of a right hand, inches: x goes to its tip, -y away from the palm, -z to the fingers
-PICK_AT, PICK_TURN = (1.42, -0.36, -0.12), -35
+# in the last thumb bone of a right hand, inches: x goes to its tip, -y away from the palm, -z to the fingers. Fitted into the gap between the
+# skin of thumb and finger in that shape. The game's pick is 36 mm long, a real one 30
+PICK_AT, PICK_TURN, PICK_SIZE = (0.961, 0.429, -0.015), (0.1465, -0.6990, -0.5372, -0.4487), 0.85
+# The game's sticks are 20 to 25 mm thick (real ones 14) and go through his fingers. Thinner, and moved to where his closed hand has room:
+# millimetres sideways and degrees of tilt, round a spot 55 mm down the handle
+STICK_THICK = 0.7
+STICK_GRIP = {'R': (16.0, 10.3, 0.0, 7.2), 'L': (1.8, 1.6, 0.0, 0.0)}
+
+
+def _grip(side):
+    x, y, a, b = STICK_GRIP[side]; hold = Matrix.Translation((0, 0, -0.055))
+    return Matrix.Translation((x / 1000, y / 1000, 0)) @ hold @ Matrix.Rotation(math.radians(a), 4, 'X') @ Matrix.Rotation(math.radians(b), 4, 'Y') @ hold.inverted()
 
 
 def _pick_mesh(char, member, at, coll):
@@ -501,7 +513,7 @@ def _pick_mesh(char, member, at, coll):
         if ch is None:
             continue
         o = mi.build_mesh_object(bpy.context, mi.parse_mesh_entry(ch, 'guitar_pick.mesh'), None, who + '.milo_xbox')
-        me = o.data.copy(); me.transform(Matrix.Scale(INCH, 4) @ TURN @ at)
+        me = o.data.copy(); me.transform(Matrix.Scale(INCH, 4) @ TURN @ at @ Matrix.Scale(PICK_SIZE, 4))
         s = bpy.data.objects.new('GuitarPick', me); s.vertex_groups.clear(); coll.objects.link(s)
         s.vertex_groups.new(name='Pick').add(range(len(me.vertices)), 1.0, 'REPLACE')
         me.materials.clear(); me.materials.append(bpy.data.materials.get('guitar_pick') or bpy.data.materials.new('guitar_pick'))
@@ -524,7 +536,8 @@ def _stick_meshes(char, at, coll):
         lx = c._xfm_matrix([float(x) for x in md.get('local_xfm') or [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]])
         word = dict(ua.SIDES)[side]
         me = o.data.copy()
-        me.transform(Matrix.Scale(INCH, 4) @ TURN @ at[side] @ lx)
+        was = _out(at[side]); thin = Matrix.Diagonal((STICK_THICK, STICK_THICK, 1, 1))
+        me.transform(was @ _grip(side) @ thin @ was.inverted() @ Matrix.Scale(INCH, 4) @ TURN @ at[side] @ lx)
         s = bpy.data.objects.new('Stick' + word, me)
         s.vertex_groups.clear(); coll.objects.link(s)
         s.vertex_groups.new(name=word + 'Stick').add(range(len(me.vertices)), 1.0, 'REPLACE')

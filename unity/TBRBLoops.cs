@@ -189,19 +189,10 @@ public static partial class TBRBAvatarBuilder
     // his arms in a beat were made for the game's stick length: the longer ones go back to it while he plays by himself
     static void ShortSticks(Rig r, int[] beats)
     {
-        var o = new List<object>(); var s = new List<object>();
-        foreach (var side in new[] { "Left", "Right" })
-        {
-            var t = r.b[side + "Hand"].Find("Stick " + side); if (t == null) continue; var tip = t.Find("Tip");
-            o.AddRange(new object[] { r.Path(t), typeof(SkinnedMeshRenderer), "blendShape." + GameLength, 0f }); s.AddRange(new object[] { r.Path(t), typeof(SkinnedMeshRenderer), "blendShape." + GameLength, 100f });
-            if (tip == null) continue;
-            var there = tip.localPosition; var back = there - tip.localRotation * Vector3.up * LongerSticks;
-            for (int a = 0; a < 3; a++) { string q = "m_LocalPosition." + "xyz"[a]; o.AddRange(new object[] { r.Path(tip), typeof(Transform), q, there[a] }); s.AddRange(new object[] { r.Path(tip), typeof(Transform), q, back[a] }); }
-        }
-        if (o.Count == 0) return;
-        var sm = Layer(r.fx, "Stick length"); var own = State(sm, "Longer", Const(r, "Sticks longer", o.ToArray())); var game = State(sm, "Game length", Const(r, "Sticks game length", s.ToArray())); sm.defaultState = own;
-        foreach (int b in beats) Go(own, game, .1f).Eq(P + "Play", b);
-        var end = Go(game, own, .1f); foreach (int b in beats) end.Eq(P + "Play", b, false);
+        if (r.stickOwn == null || beats.Length == 0) return;
+        var game = State(r.sticks, "Game length", r.stickGame);
+        foreach (var own in r.stickOwn) foreach (int b in beats) Go(own, game, .1f).Eq(P + "Play", b);
+        var end = Go(game, r.stickOwn[0], .1f); foreach (int b in beats) end.Eq(P + "Play", b, false);
     }
 
     static string[] LoopNames(LoopInfo[] loops) { return loops.Select(l => l.name).Distinct().ToArray(); }

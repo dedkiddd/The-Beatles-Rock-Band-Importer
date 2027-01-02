@@ -23,7 +23,7 @@ public static class TBRBWorldShow
     public static bool Programs()
     {
         bool ready = true;
-        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBFilter", "TBRBMirror", "TBRBPlaces", "TBRBDirector", "TBRBLights", "TBRBVideo" })
+        foreach (var n in new[] { "TBRBShow", "TBRBButton", "TBRBWay", "TBRBRoom", "TBRBGreen", "TBRBFilter", "TBRBMirror", "TBRBPlaces", "TBRBDirector", "TBRBLights", "TBRBVideo", "TBRBStage" })
         {
             string cs = TBRBWorldBuilder.Home + "/" + n + ".cs", at = TBRBWorldBuilder.Home + "/" + n + ".asset"; if (AssetDatabase.LoadAssetAtPath<UdonSharpProgramAsset>(at)) continue;
             var a = ScriptableObject.CreateInstance<UdonSharpProgramAsset>(); a.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(cs); AssetDatabase.CreateAsset(a, at); ready = false;

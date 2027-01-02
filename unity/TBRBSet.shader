@@ -222,6 +222,9 @@ Shader "TBRB/Set"
             float4 frag(v2f i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+            #if defined(UNITY_STEREO_MULTIVIEW_ENABLED)
+                unity_StereoEyeIndex = i.stereoTargetEyeIndex > 0.5 ? 1 : 0;       // a Quest: Unity chops .9999 to the wrong eye and -.0001 to garbage, which is static wherever a pixel asks where the eye is
+            #endif
                 float4 c = tex2D(_MainTex, i.uv) * i.color;                    // every colour here is a display colour, as in the game
             #if defined(_CUT)
                 c.a = saturate((c.a - _CutAt) / max(fwidth(c.a), 0.001) + 0.5); clip(c.a - 0.1);

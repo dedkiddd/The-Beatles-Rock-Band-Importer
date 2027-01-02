@@ -509,12 +509,11 @@ public static class TBRBWorldBuilder
     {
         var raw = box; box = (name, from, to, turn) => raw(name, new Vector3(from.x, from.y, Near(from.z)), new Vector3(to.x, to.y, Near(to.z)), turn); Action<string, Vector3, Vector3, float> slope = (name, a, b, wide) => Slope(raw, name, new Vector3(a.x, a.y, Near(a.z)), new Vector3(b.x, b.y, Near(b.z)), wide);
         Vector3 no = Vector3.zero; Func<float, float> stalls = z => z < 3.5f ? -1.25f : z < 23.8f ? Mathf.Lerp(-1.25f, -.36f, (z - 3.5f) / 20.3f) : z < 25.2f ? Mathf.Lerp(-.36f, -.28f, (z - 23.8f) / 1.4f) : Mathf.Lerp(-.28f, .78f, (z - 25.2f) / 18);
-        box("Stage floor", new Vector3(-13.5f, -.6f, -9), new Vector3(13.5f, -.01f, .2f), no); box("Pit floor", new Vector3(-13.5f, -1.8f, -1), new Vector3(13.5f, -1.26f, 3.6f), no); box("Curtains", new Vector3(-9, 0, -6.9f), new Vector3(9, 6, -6.3f), no);
+        box("Stage floor", new Vector3(-13.5f, -.6f, -9), new Vector3(13.5f, -.01f, .2f), no); box("Pit floor", new Vector3(-13.5f, -1.8f, -1), new Vector3(13.5f, -1.26f, 3.6f), no); box("Back of the stage", new Vector3(-13.5f, -.6f, -9.4f), new Vector3(13.5f, 9, -8.9f), no);      // the curtains themselves let everybody through
         foreach (int q in new[] { -1, 1 })
         {
             string side = q < 0 ? " right" : " left"; Func<float, float, float, float, float, float, Vector3[]> at = (x0, x1, y0, y1, z0, z1) => new[] { new Vector3(Mathf.Min(q * x0, q * x1), y0, z0), new Vector3(Mathf.Max(q * x0, q * x1), y1, z1) };
-            var b = at(13.42f, 14.2f, -2, 11, -9, 43.4f); box("Hall side" + side, b[0], b[1], no); b = at(7.2f, 13.5f, 0, 8, -2.9f, -1.7f); box("House curtain" + side, b[0], b[1], no); b = at(11.5f, 13.5f, -1.3f, 5, -1, 3.2f); box("Beside the stage" + side, b[0], b[1], no);
-            slope("Curtains" + side, new Vector3(q * 8.6f, 3, -2.3f), new Vector3(q * 4.7f, 3, -6.3f), .5f); var c = home.GetChild(home.childCount - 1).GetComponent<BoxCollider>(); c.size = new Vector3(.5f, 6, c.size.z + .4f);
+            var b = at(13.42f, 14.2f, -2, 11, -9, 43.4f); box("Hall side" + side, b[0], b[1], no); b = at(11.5f, 13.5f, -1.3f, 5, -1, 3.2f); box("Beside the stage" + side, b[0], b[1], no);
             slope("Steps to the stage" + side, new Vector3(q * 9.6f, -1.25f, 2.75f), new Vector3(q * 9.6f, 0, .25f), 1.3f);
             // the gallery's two ways up, between the seats, and from each side box to the next
             slope("Circle steps" + side, new Vector3(q * 4.85f, 3.2f, 26.0f), new Vector3(q * 4.85f, 7.95f, 42.34f), 1);

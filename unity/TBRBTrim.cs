@@ -325,7 +325,7 @@ public static partial class TBRBAvatarBuilder
         foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { at }).Select(AssetDatabase.GUIDToAssetPath).Distinct())
         {
             var go = PrefabUtility.LoadPrefabContents(path);
-            try { int n = Refit(go, big) + Rehang(go, big); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
+            try { int n = Refit(go, big) + Rehang(go, big) + Renew(go, big, member); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
             finally { PrefabUtility.UnloadPrefabContents(go); }
         }
         return said.Count == 0 ? "" : "Brought up to date: " + string.Join(", ", said);
@@ -359,6 +359,77 @@ public static partial class TBRBAvatarBuilder
             if (changed) { EditorUtility.SetDirty(c); n++; }
         }
         return n;
+    }
+
+    // His sticks, his pick and the kick pedal, as the big one has them now. A Quest one has meshes of its own: those are stretched to the same size
+    static int Renew(GameObject go, GameObject big, string member)
+    {
+        Func<GameObject, string, Transform> find = (g, name) => g.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name); int n = 0; var sticks = new List<Transform>();
+        Func<Transform, Transform, bool> same = (t, like) => { if ((t.localPosition - like.localPosition).sqrMagnitude < 1e-10f && Quaternion.Angle(t.localRotation, like.localRotation) < .01f) return false; t.localPosition = like.localPosition; t.localRotation = like.localRotation; return true; };
+        Func<Transform, Mesh> on = t => { var sk = t.GetComponent<SkinnedMeshRenderer>(); var f = t.GetComponent<MeshFilter>(); return sk ? sk.sharedMesh : f ? f.sharedMesh : null; };
+        foreach (var name in new[] { "GuitarPick", "Stick Right", "Stick Left" })
+        {
+            Transform mine = find(go, name), his = find(big, name); if (!mine || !his) continue; if (name != "GuitarPick") sticks.Add(mine);
+            if (same(mine, his)) n++; Mesh a = on(mine), b = on(his); if (a && b && a != b && SameSize(a, b)) n++;
+            var tip = mine.Find("Tip"); var like = his.Find("Tip"); if (tip && like && same(tip, like)) n++;
+            var sk = mine.GetComponent<SkinnedMeshRenderer>(); var hers = his.GetComponent<SkinnedMeshRenderer>(); if (sk && hers && sk.localBounds != hers.localBounds) { sk.localBounds = hers.localBounds; n++; }
+        }
+        var d = go.GetComponent<VRCAvatarDescriptor>(); if (sticks.Count == 0 || !d.expressionsMenu || !d.expressionParameters) return n;
+        Func<GameObject, AnimatorController> fxOf = g => g.GetComponent<VRCAvatarDescriptor>().baseAnimationLayers.Where(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).Select(l => l.animatorController as AnimatorController).FirstOrDefault(); AnimatorController fx = fxOf(go), from = fxOf(big); if (!fx || !from || fx == from) return n;
+        var pedal = fx.layers.FirstOrDefault(l => l.name == "Kick");
+        if (pedal != null)
+        {
+            Func<string, AnimatorState> st = x => pedal.stateMachine.states.Select(s => s.state).FirstOrDefault(s => s.name == x); AnimatorState up = st("Up"), kick = st("Kick"), held = st("Held");
+            if (up && kick && held && kick.transitions.Any(t => t.hasExitTime && t.conditions.Length > 0)) { KickMoves(up, kick, held, up.transitions.Length > 0 ? up.transitions[0].offset : 0, P + "Drums"); EditorUtility.SetDirty(fx); n++; }
+        }
+        var drums = d.expressionsMenu.controls.Where(c => c.name == "Drums").Select(c => c.subMenu).FirstOrDefault();
+        if (drums && !fx.parameters.Any(p => p.name == P + "StickLength"))
+        {
+            var beats = new List<int>(); int old = Array.FindIndex(fx.layers, l => l.name == "Stick length");
+            if (old >= 0)
+            {
+                var sm = fx.layers[old].stateMachine; beats = sm.states.SelectMany(s => s.state.transitions).SelectMany(t => t.conditions).Where(c => c.parameter == P + "Play" && c.mode == AnimatorConditionMode.Equals).Select(c => (int)c.threshold).Distinct().ToList();
+                var clips = sm.states.SelectMany(s => Clips(s.state.motion)).Distinct().ToArray(); fx.RemoveLayer(old); foreach (var c in clips) if (AssetDatabase.GetAssetPath(c) == AssetDatabase.GetAssetPath(fx)) UnityEngine.Object.DestroyImmediate(c, true);
+            }
+            var r = new Rig { go = go, fx = fx, menu = d.expressionsMenu }; var refs = (GameObject)UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Home + "/" + member + "/refs.fbx"));
+            try
+            {
+                // his list of kits moves over by one, to make room for "Sticks"
+                var kits = new List<VRCExpressionsMenu.Control>(); Action<VRCExpressionsMenu> take = null;
+                take = m => { foreach (var c in m.controls.ToArray()) if (c.parameter != null && c.parameter.name == P + "Drums") { kits.Add(c); m.controls.Remove(c); } else if (c.name == "More" && c.subMenu) { take(c.subMenu); m.controls.Remove(c); UnityEngine.Object.DestroyImmediate(c.subMenu, true); } };
+                take(drums); var rf = refs.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+                StickSizes(r, rf, sticks, SubMenu(r, drums, "Sticks")); ShortSticks(r, beats.ToArray()); Paged(r, drums, kits.Select(k => (Action<VRCExpressionsMenu>)(m => m.controls.Add(k))).ToList(), drums.controls.Count);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(refs); }
+            d.expressionParameters.parameters = d.expressionParameters.parameters.Concat(r.prms).ToArray();
+            foreach (var o in new UnityEngine.Object[] { fx, d.expressionParameters, d.expressionsMenu, drums }) EditorUtility.SetDirty(o); n++;
+            Log(go.name + ": a dial for his sticks, " + d.expressionParameters.CalcTotalCost() + " of 256 synced bits");
+        }
+        else
+        {
+            var his = from.animationClips.Where(c => c.name.StartsWith("Sticks") || c.name.StartsWith("Giant sticks")).GroupBy(c => c.name).ToDictionary(g => g.Key, g => g.First());
+            foreach (var c in fx.animationClips.Distinct().Where(c => his.ContainsKey(c.name)))
+            {
+                bool changed = false;
+                foreach (var b in AnimationUtility.GetCurveBindings(his[c.name])) { var want = AnimationUtility.GetEditorCurve(his[c.name], b); var has = AnimationUtility.GetEditorCurve(c, b); if (has != null && Mathf.Abs(has.Evaluate(0) - want.Evaluate(0)) < 1e-6f) continue; AnimationUtility.SetEditorCurve(c, b, want); changed = true; }
+                if (changed) { EditorUtility.SetDirty(c); n++; }
+            }
+        }
+        return n;
+    }
+    // a stick's or pick's own mesh, made as big as the big one's, with the same lengths to grow to
+    static bool SameSize(Mesh me, Mesh like)
+    {
+        Func<Mesh, Vector3> size = m => { var b = new Bounds(m.vertices[0], Vector3.zero); foreach (var x in m.vertices) b.Encapsulate(x); return b.size; };
+        Vector3 a = size(me), c = size(like); var k = new Vector3(c.x / a.x, c.y / a.y, c.z / a.z); int game = me.GetBlendShapeIndex(GameLength); bool grow = game >= 0 && me.GetBlendShapeIndex(ExtraLength) < 0 && like.GetBlendShapeIndex(ExtraLength) >= 0;
+        if ((k - Vector3.one).magnitude < .02f && !grow) return false;
+        me.vertices = me.vertices.Select(x => Vector3.Scale(x, k)).ToArray();
+        if (grow)
+        {
+            int all = me.vertexCount; var by = new Vector3[all]; me.GetBlendShapeFrameVertices(game, 0, by, null, null); me.ClearBlendShapes();
+            me.AddBlendShapeFrame(GameLength, 100, by, null, null); me.AddBlendShapeFrame(ExtraLength, 100, by.Select(x => x * (-LongestSticks / LongerSticks)).ToArray(), null, null);
+        }
+        me.RecalculateBounds(); EditorUtility.SetDirty(me); return true;
     }
 
     static int Refit(GameObject go, GameObject big)

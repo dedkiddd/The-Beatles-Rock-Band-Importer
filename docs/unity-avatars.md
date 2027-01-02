@@ -65,14 +65,16 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 **Drums** (Ringo)
 - The kit you pick appears around him and locks to the world after 0.2 seconds. **Move Kit** lets it follow him again, and **Kit Height** moves it up and down.
 - Hit a drum or cymbal with either stick and it reacts with the game's own animation. Resting a stick on a drum doesn't count.
-- His sticks are 9 cm longer than the game's, so you reach the drums easier. They go back to the game's length by themselves while he plays for you (shape key `Game Length`).
-- Right fist kicks, as fast as you can press it, and the kick drum jumps further than in the game so you can see it. Left fist closes the hi-hat.
+- **Sticks > Stick Length** is a dial from the game's 39 cm to 78 cm. In the middle they're 48 cm. **Giant Sticks** makes them four times as big, for fun. While he plays for you they're the game's, in the game's place (shape keys `Game Length` and `Extra Length`).
+- The sticks are 14 mm thick like real ones (the game's are 20 to 25 and go through his fingers) and sit where his closed hand has room (`STICK_GRIP` in `unity_play.py`).
+- Right fist kicks, every time and as fast as you can press it: letting go resets the pedal at once, and the kick drum jumps further than in the game so you can see it. Left fist closes the hi-hat.
 - **Pin Feet** is on to begin with. It keeps both feet on the pedals, and they work the pedals too. Sit down in real life for this: his legs stay at the kit, so if his hips are far from the seat, his trousers stretch.
 
 **The Premier kit.** Ringo's real Cavern kit is only in the Wii version: the other consoles recolour the Ed Sullivan Ludwig. Its shells, heads, hoops and badges use the Wii's pictures exactly as they are; the cymbals, seat and reflection come from the Xbox kit. The Wii has no normal maps, so the tubes and rims borrow the Xbox kit's, and the lugs, claws, brackets and pedals get theirs baked from their own shape when the kit is exported. The metal's shine is tightened a little (specular power 6 instead of 0), because the Xbox chrome goes white under normal lights and hides them.
 
 **Guitars and bass** (the others)
-- They all hang off one bone, so there's one PhysBone for the lot. The strings of every guitar run along the same line in front of it: level fretboards, the neck always in the same place. The guitars are moved for that, not the bone, which sits in the middle of every body. Grab the neck and it pivots there, and it can be posed.
+- They all hang off one bone, so there's one PhysBone for the lot. The strings of every guitar run along the same line in front of it: level fretboards, the neck always in the same place. The guitars are moved for that, not the bone, which sits in the middle of every body. Grab the neck and it pivots there, and it can be posed. All guitars sit 27 mm back and 20 mm down from the bone's line (`NeckNearer`, `NeckLower`), so the neck lands in your palm when you grab it.
+- The pick is pinched between thumb and finger, its point to the strings (`PICK_AT`, `PICK_TURN` in `unity_play.py`).
 - **Chords:** 27 of the game's own hand shapes. Paul's are for his right hand, because he plays left-handed. They only shape the fingers: moving your hand to the neck is up to you.
 - **Pick Hand** shapes his hand for a pick, **Hold a Pick** puts one in it.
 - **Position:** every instrument has its own place on him, because a J-200 is far thicker than a Telecaster: where the game hangs it, early ones higher and later ones lower. The bone goes along. **Up / Down** and **Left / Right** move it to where you want it.

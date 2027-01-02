@@ -244,6 +244,9 @@ Shader "TBRB/Character"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+            #if defined(UNITY_STEREO_MULTIVIEW_ENABLED)
+                unity_StereoEyeIndex = i.stereoTargetEyeIndex > 0.5 ? 1 : 0;       // a Quest: Unity chops .9999 to the wrong eye and -.0001 to garbage, which is static wherever a pixel asks where the eye is
+            #endif
                 float3 V, N;
                 float alpha;
                 TBRBSurface s = Surface(i, V, N, alpha);
@@ -331,6 +334,9 @@ Shader "TBRB/Character"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+            #if defined(UNITY_STEREO_MULTIVIEW_ENABLED)
+                unity_StereoEyeIndex = i.stereoTargetEyeIndex > 0.5 ? 1 : 0;       // a Quest: Unity chops .9999 to the wrong eye and -.0001 to garbage, which is static wherever a pixel asks where the eye is
+            #endif
                 float3 V, N;
                 float alpha;
                 TBRBSurface s = Surface(i, V, N, alpha);

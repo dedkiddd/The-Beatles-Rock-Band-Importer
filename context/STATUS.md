@@ -75,6 +75,7 @@ Not tried: VR, a second player. The kaleidoscope filters bend the view in a head
 - Heads and skinning now follow the game exactly, so teeth, lips and tongues sit right.
 - After a rebuild, `Refit` and `Rehang` in `TBRBTrim.cs` give finished versions the new bones and the guitars' new places.
 - **New on 2027-01-01:** every guitar's strings on one line, one pivot in the middle of the body. All four are rebuilt in the owner's project. His versions still have to be uploaded again.
+- **New on 2027-01-01, later:** stick length dial, giant sticks, a pinched pick, a kick for every fist, guitars closer and lower. The owner's versions are updated and have to be uploaded again.
 - Not tested: VRChat itself, VR, a second player.
 - Ideas for later: a real solo for the Solo animation, emotes.
 

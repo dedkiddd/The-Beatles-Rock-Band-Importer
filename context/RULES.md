@@ -28,4 +28,4 @@ From the owner (dedkiddd).
 - No drum sounds on the avatars.
 - Never stretch bones to make an animation fit. Resize evenly.
 - Roblox is parked: audio uploads are too hard.
-- **Guitars on avatars:** every fretboard on the same level, one pivot in the middle of the body, the same for all, whatever the size of the body. Only how far up the neck starts may differ. Where it hangs on him does change with the instrument. The guitar moves to fit the bone, never the other way round. His own old pack was made like that.
+- **Guitars on avatars:** every fretboard on the same level, one pivot in the middle of the body, the same for all, whatever the size of the body. Only how far up the neck starts may differ. Where it hangs on him does change with the instrument. The guitar moves to fit the bone, never the other way round. Want them somewhere else in the hand? Move all of them alike. His own old pack was made like that.
