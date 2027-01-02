@@ -37,7 +37,7 @@ public static partial class TBRBAvatarBuilder
     [Serializable] class Manifest
     {
         public int format; public string name, member; public bool hasPS3;
-        public Part avatar; public Category[] wardrobe; public Inst[] instruments, props; public Play play; public LoopInfo[] loops; public string[] files;
+        public Part avatar; public Category[] wardrobe; public Inst[] instruments, props; public Play play; public LoopInfo[] loops; public string[] files, songs;
     }
 
     static readonly string[] Visemes = { "sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou" };

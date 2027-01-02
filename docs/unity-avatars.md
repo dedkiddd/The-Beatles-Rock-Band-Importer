@@ -56,6 +56,7 @@ The Quest one is made from the finished PC one, with the same menus and paramete
 - **Clothes:** the outfits.
 - **Hair & Extras:** hairstyles, facial hair, glasses, hats and masks, headphones, jewellery, and long or short hands. Each one follows the outfit until you pick something else.
   Facial Hair also has **Big Beard (Paul's Rooftop)** for John, George and Ringo. The game never gave them one: it's Paul's, fitted to their faces and in their own hair colour.
+- **Clothes from custom songs.** Fan-made songs often bring outfits. Point "Custom songs" (under the game folders) at the folder with `songs.dta`, open "Clothes from custom songs", tick some and press "Get the rest". You need the songs yourself: they aren't in here.
 - **Face:** ready-made faces, and sliders to mix your own. Both are made from the game's own face shapes.
 - **Sing With Hand** (John, Paul and George): rock 'n' roll makes his mouth do an "oh", pointing an "ah". Paul uses his left hand, the others their right.
 - **Guitars** or **Drums**, below.

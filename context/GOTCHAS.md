@@ -129,4 +129,9 @@ Things that cost time once already.
 - Don't copy the other one's mouth movement. Skin came 5 mm through the beard on an "oh". Move it with the skin under it.
 - Hair shines twice in the game, the second time in its own colour (`spec2RGB`). With a grey one a brown beard looks green.
 - **Saved versions share the big prefab's face mesh.** Anything new on the face shows up on all of them, unfolded and with no button. `NewOnFace` takes care of it at every rebuild.
-- The Milo Toolset from 2027-01-01 reads a few normal maps differently (`hair_detail_normals`, George's 1969 trousers and Revolver jacket). Not looked into yet. The avatars still have the earlier ones.
+- The Milo Toolset from 2027-01-01 moves normal maps with a tilted background back to flat (`hair_detail_normals`, George's 1969 trousers, his Revolver jacket, Ludwig rims). The PS3 files have the same tilt, so the game wants it. Use `normal_map` from `unity_avatar.py`, not the toolset's `decode_normal`.
+
+## Custom songs
+- Their pictures are for the PS3: DXT blocks have the other byte order, and normal maps point the other way in green.
+- A look starts from the song's own outfit, and a history or dream version has its own. Which sleeves and hair go with it comes from the newest outfit among its pieces.
+- Only the plain files are read (`.milo_ps3`, `songs.dta`). The encrypted ones stay closed.

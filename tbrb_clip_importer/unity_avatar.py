@@ -93,10 +93,22 @@ def _stem(tex):
     return os.path.splitext(tex)[0] if tex else ''
 
 
+def normal_map(ti, t):
+    """an Xbox normal map (two channels, the down one first) as an ordinary one, green up. The toolset's own decode_normal moves
+    maps with a tilted background back to flat since 2027. The game doesn't, and its PS3 copies have the same tilt"""
+    import numpy as np
+    raw = np.asarray(ti.decode_rgba(t), np.float32)
+    x, y = raw[..., 1] / 127.5 - 1, 1 - raw[..., 0] / 127.5
+    out = np.full(raw.shape, 255, np.float32)
+    for i, v in enumerate((x, y, np.sqrt(np.clip(1 - x * x - y * y, 0, 1)))):
+        out[..., i] = (v + 1) * 127.5
+    return out
+
+
 class Textures:
     """collects materials' textures from a milo (and the milos it shares with) and writes them once"""
     def __init__(self, folder, log):
-        self.folder, self.log, self.done, self.files = folder, log, {}, set()
+        self.folder, self.log, self.done, self.files, self.songs = folder, log, {}, set(), {}
         self.ti = _core().milo_tool('texture_importer')
         os.makedirs(folder, exist_ok=True)
 
@@ -142,7 +154,7 @@ class Textures:
                 px[..., 1] = 255 - px[..., 1]                             # green up, like the Xbox maps we write
             os.makedirs(os.path.join(self.folder, 'PS3'), exist_ok=True)
         elif normal and t['encoding'] == self.ti.ENC_ATI2:
-            px = np.array(self.ti.decode_normal(t, True))
+            px = np.array(normal_map(self.ti, t))
         else:
             px = np.array(self.ti.decode_rgba(t))
         if px.dtype.kind == 'f':
@@ -150,6 +162,34 @@ class Textures:
         write_png(os.path.join(self.folder, *rel.split('/')), px)
         self.done[key] = rel
         self.files.add(rel if ps3 else rel.lower())
+        return rel
+
+    def song(self, path, name, normal, song):
+        """a picture from a custom song's milo, of either console"""
+        import numpy as np
+        if not path:
+            return ''
+        if path not in self.songs:
+            self.songs[path] = self.ti.read_milo_materials(path)[0]
+        t = self.songs[path].get(name)
+        if not t or not t.get('data'):
+            self.log("  %s has no picture %s" % (song, name)); return ''
+        rel = 'dlc_%s_%s.png' % (song, _stem(name))
+        if rel in self.files:
+            return rel
+        ps3 = path.endswith('_ps3')
+        if ps3:
+            t = dict(t, data=bytes(self.ti._byteswap16(t['data'])))       # the decoder expects Xbox byte order
+        if normal and not ps3 and t['encoding'] == self.ti.ENC_ATI2:
+            px = np.array(normal_map(self.ti, t))
+        else:
+            px = np.array(self.ti.decode_rgba(t))
+            if normal and ps3:
+                px[..., 1] = 255 - px[..., 1]                             # green up, like the Xbox maps we write
+        if px.dtype.kind == 'f':
+            px = np.clip(px * (255 if px.max() <= 1.001 else 1), 0, 255)
+        write_png(os.path.join(self.folder, rel), px)
+        self.files.add(rel)
         return rel
 
     def cube(self, path):

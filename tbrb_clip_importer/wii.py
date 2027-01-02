@@ -285,7 +285,8 @@ def premier_rims(texs):
     """the Xbox kit's own rim normals, in the Premier's layout: the same rims, half as wide again"""
     import numpy as np
     from . import milo_tool
-    px = np.array(milo_tool('texture_importer').decode_normal(texs['ludwig_rims_norm.tex'], True), 'f')
+    from .unity_avatar import normal_map
+    px = np.array(normal_map(milo_tool('texture_importer'), texs['ludwig_rims_norm.tex']), 'f')
     px = px * 255.0 if px.max() <= 1.001 else px
     h, w = px.shape[:2]
     out = np.tile(np.array([127.5, 127.5, 255.0, 255.0], 'f'), (h, w * 2, 1))

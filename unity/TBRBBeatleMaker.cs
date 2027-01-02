@@ -63,7 +63,7 @@ public static partial class TBRBAvatarBuilder
     }
     public static string LastLog { get { return log.ToString(); } }
 
-    // what's on the Beatle that's in the project now: { outfits, instruments, props }, or null
+    // what's on the Beatle that's in the project now: { outfits, instruments, props, custom songs }, or null
     static readonly Dictionary<string, KeyValuePair<DateTime, string[][]>> had = new Dictionary<string, KeyValuePair<DateTime, string[][]>>();
     public static string[][] Has(string member)
     {
@@ -75,7 +75,7 @@ public static partial class TBRBAvatarBuilder
         try
         {
             var m = JsonUtility.FromJson<Manifest>(File.ReadAllText(f));
-            v = new[] { m.wardrobe.First(c => c.name == "Outfit").options.SelectMany(o => new[] { o.name }.Concat(o.also ?? new string[0])).ToArray(), m.instruments.Select(i => i.name).ToArray(), m.props.Select(i => i.name).ToArray() };
+            v = new[] { m.wardrobe.First(c => c.name == "Outfit").options.SelectMany(o => new[] { o.name }.Concat(o.also ?? new string[0])).ToArray(), m.instruments.Select(i => i.name).ToArray(), m.props.Select(i => i.name).ToArray(), m.songs ?? new string[0] };
         }
         catch { }                                                       // halfway through being replaced: look again next time
         had[member] = new KeyValuePair<DateTime, string[][]>(t, v);
@@ -442,10 +442,10 @@ public static partial class TBRBAvatarBuilder
 // -------------------------------------------------------------------- the window
 public class TBRBBeatleMaker : EditorWindow
 {
-    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", blender = ""; public bool ps3Look, noSwaps, noPC, noQuest, bright; public int version, polys;       // polys: 0 lighter, 1 every one, 2 lightest
+    [Serializable] class Settings { public string game = "", ps3 = "", wii = "", dlc = "", blender = ""; public bool ps3Look, noSwaps, noPC, noQuest, bright; public int version, polys;       // polys: 0 lighter, 1 every one, 2 lightest
         public List<Picks> picks = new List<Picks>(); }
     [Serializable] class Picks { public string member; public List<string> outfits = new List<string>(), instruments = new List<string>(), props = new List<string>(), extrasOff = new List<string>(), extrasOn = new List<string>(); public string title = ""; }
-    [Serializable] class Job { public string root, ps3_root, wii_root, out_dir, member, log; public string[] outfits, instruments, props; }
+    [Serializable] class Job { public string root, ps3_root, wii_root, dlc_root, out_dir, member, log; public string[] outfits, instruments, props, dlc; }
 
     static readonly string[] Members = { "john", "paul", "george", "ringo" };
     static readonly string[] Classics = { "cavern", "sullivan", "shea", "budokan01", "revolver01", "straw", "sgtpepper", "love", "walrus01", "yellow01", "sixtyeight", "sixtynine", "rooftop" };
@@ -561,6 +561,23 @@ public class TBRBBeatleMaker : EditorWindow
         if (instruments.Length == 0 && swaps.Length == 0) { instruments = has[1].Where(i => own(i) && !i.EndsWith("_mirrored")).ToArray(); swaps = has[1].Except(instruments).ToArray(); }
     }
 
+    // custom songs that bring clothes: id -> title. An outfit of theirs is called dlc_<id>, and dlc_<id>_studio if the studio has one of its own
+    Dictionary<string, string> songs = new Dictionary<string, string>(); string songsFrom = "";
+    void Songs()
+    {
+        if (songsFrom == set.dlc) return; songsFrom = set.dlc; songs.Clear(); string f = set.dlc + "/songs.dta"; if (set.dlc == "" || !File.Exists(f)) return;
+        string t = File.ReadAllText(f, System.Text.Encoding.GetEncoding("iso-8859-1")); var at = System.Text.RegularExpressions.Regex.Matches(t, "\\((\\w+)\\s+\\(name\\s+\"([^\"]+)\"");
+        for (int i = 0; i < at.Count; i++)
+        {
+            string body = t.Substring(at[i].Index, (i + 1 < at.Count ? at[i + 1].Index : t.Length) - at[i].Index);
+            if (body.Contains("chars_dir") && body.Contains("diffuse_tex")) songs[at[i].Groups[1].Value] = at[i].Groups[2].Value;
+        }
+    }
+    static bool OfSong(string o) { return o.StartsWith("dlc_"); }
+    static IEnumerable<string> Both(IEnumerable<string> picked) { return picked.SelectMany(o => OfSong(o) ? new[] { o, o + "_studio" } : new[] { o }); }
+    string SongName(string o) { string n; return songs.TryGetValue(o.Substring(4), out n) ? n : o.Substring(4); }
+    string[] MySongs(Picks p) { return p.outfits.Where(o => OfSong(o) && songs.ContainsKey(o.Substring(4))).Select(o => o.Substring(4)).ToArray(); }
+
     static string OutfitName(string o)
     {
         int i = Array.FindIndex(Order, o.StartsWith); if (i < 0) return o;
@@ -583,7 +600,7 @@ public class TBRBBeatleMaker : EditorWindow
     // more or fewer of these than the outfits bring
     void Extras(Picks p)
     {
-        var all = TBRBAvatarBuilder.Extras(Member, p.outfits, p.extrasOff, p.extrasOn); if (all.Count == 0) return;
+        var all = TBRBAvatarBuilder.Extras(Member, Both(p.outfits).ToArray(), p.extrasOff, p.extrasOn); if (all.Count == 0) return;
         extras = EditorGUILayout.Foldout(extras, "Hair & extras (" + string.Join(", ", all.Select(g => g.items.Count(c => c.on) + " of " + g.items.Count + " " + g.name.ToLower())) + ")", true); if (!extras) return;
         EditorGUILayout.BeginHorizontal(); GUILayout.FlexibleSpace(); GUILayout.Label("All kinds:", EditorStyles.miniLabel); foreach (int k in new[] { 0, 1, 2 }) if (GUILayout.Button(Ways[k], EditorStyles.miniButton)) foreach (var g in all) Way(p, g, k); EditorGUILayout.EndHorizontal();
         foreach (var g in all)
@@ -600,7 +617,7 @@ public class TBRBBeatleMaker : EditorWindow
             EditorGUILayout.EndHorizontal();
         }
     }
-    bool extras; static readonly string[] Ways = { "Match outfits", "All", "None" };
+    bool extras, custom; static readonly string[] Ways = { "Match outfits", "All", "None" };
     static void One(Picks p, TBRBAvatarBuilder.Choice c, bool on)
     {
         p.extrasOff.Remove(c.id); p.extrasOn.Remove(c.id); if (on != c.extra) (on ? p.extrasOn : p.extrasOff).Add(c.id);
@@ -642,7 +659,7 @@ public class TBRBBeatleMaker : EditorWindow
 
     void OnGUI()
     {
-        Scan();
+        Scan(); Songs();
         EditorGUILayout.Space(6);
         int w = GUILayout.Toolbar(who, new[] { "John", "Paul", "George", "Ringo" }, GUILayout.Height(30));
         if (w != who) { who = w; Scan(); }
@@ -654,13 +671,14 @@ public class TBRBBeatleMaker : EditorWindow
             set.game = PathField("Xbox game files", set.game, false);
             set.ps3 = PathField("PS3 game files", set.ps3, false);
             set.wii = PathField("Wii game files", set.wii, false);
+            set.dlc = PathField("Custom songs", set.dlc, false);
             set.blender = PathField("Blender", set.blender, true);
             if (EditorGUI.EndChangeCheck()) { readyAt = 0; Store(); }
         }
-        if (!Ready) EditorGUILayout.HelpBox("Point it at the Xbox game files (the folder that holds \"char\") and at blender.exe. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's real Cavern kit, the Premier.", MessageType.Info);
+        if (!Ready) EditorGUILayout.HelpBox("Point it at the Xbox game files (the folder that holds \"char\") and at blender.exe. The PS3 files are optional: they add the PS3 look. So are the Wii files: they have Ringo's real Cavern kit, the Premier. And so are custom songs, for the clothes in them: the folder with songs.dta.", MessageType.Info);
         var p = Mine; string he = char.ToUpper(Member[0]) + Member.Substring(1);
         var made = AssetDatabase.LoadAssetAtPath<GameObject>(TBRBAvatarBuilder.Home + "/" + Member + "/" + he + ".prefab"); var has = made ? TBRBAvatarBuilder.Has(Member) : null;
-        bool idle = !TBRBMakerJob.Busy && !EditorApplication.isPlayingOrWillChangePlaymode; var every = Every(); bool full = has != null && outfits.All(has[0].Contains) && every.All(has[1].Contains) && AllProps.All(has[2].Contains);
+        bool idle = !TBRBMakerJob.Busy && !EditorApplication.isPlayingOrWillChangePlaymode; var every = Every(); bool full = has != null && outfits.All(has[0].Contains) && every.All(has[1].Contains) && AllProps.All(has[2].Contains) && MySongs(p).All(has[3].Contains);
         EditorGUILayout.Space(6);
         GUILayout.Label("1.  Everything from the game, once", EditorStyles.boldLabel);
         EditorGUILayout.LabelField(has == null ? "Blender reads every outfit, hair, instrument, mic and amp he has and makes one big " + he + ". You only do this once." : he + " has " + Count(has) + (full ? ". That's everything, so Blender isn't needed any more." : ". There's more in the game files."), EditorStyles.wordWrappedMiniLabel);
@@ -675,8 +693,14 @@ public class TBRBBeatleMaker : EditorWindow
         GUILayout.Label("2.  Tick what this one gets", EditorStyles.boldLabel);
         using (new EditorGUI.DisabledScope(TBRBMakerJob.Busy))
         {
-            Title("Outfits", p.outfits, S("Classics", Classics.Where(outfits.Contains)), S("All", outfits), S("None", new string[0]));
+            Title("Outfits", p.outfits, S("Classics", Classics.Where(outfits.Contains).Concat(p.outfits.Where(OfSong))), S("All", outfits.Concat(p.outfits.Where(OfSong))), S("None", new string[0]));
             Grid(outfits, OutfitName, p.outfits);
+            var theirs_ = songs.Keys.Select(x => "dlc_" + x).Union(has == null ? new string[0] : has[3].Select(x => "dlc_" + x)).ToArray();
+            if (theirs_.Length > 0)
+            {
+                custom = EditorGUILayout.Foldout(custom, "Clothes from custom songs (" + theirs_.Count(p.outfits.Contains) + "/" + theirs_.Length + ")", true);
+                if (custom) Grid(theirs_, SongName, p.outfits);
+            }
             EditorGUILayout.LabelField("Hair, moustaches, glasses, hats and headphones go with the outfits you tick, unless you pick your own here:", EditorStyles.miniLabel);
             Extras(p);
             var his = His[Member].Where(CanHave).ToArray(); var theirs = swaps.Except(his).ToArray();
@@ -717,7 +741,7 @@ public class TBRBBeatleMaker : EditorWindow
             int look = EditorGUILayout.Popup("Console look", set.ps3Look && set.ps3 != "" ? 1 : 0, new[] { "Xbox 360", "PS3" });
             if (look == 1 != set.ps3Look && set.ps3 != "") { set.ps3Look = look == 1; Store(); }
         }
-        var lacks = has == null ? new string[0] : outfits.Where(p.outfits.Contains).Except(has[0]).Select(OutfitName).Concat(Wanted(p).Except(has[1]).Select(TBRBAvatarBuilder.InstName)).ToArray();
+        var lacks = has == null ? new string[0] : outfits.Where(p.outfits.Contains).Except(has[0]).Select(OutfitName).Concat(MySongs(p).Except(has[3]).Select(x => songs[x])).Concat(Wanted(p).Except(has[1]).Select(TBRBAvatarBuilder.InstName)).ToArray();
         if (lacks.Length > 0) EditorGUILayout.HelpBox("He hasn't got these yet, so they won't be on him: " + string.Join(", ", lacks.Take(6)) + (lacks.Length > 6 ? " and " + (lacks.Length - 6) + " more" : "") + ". Press \"Get the rest\" at the top for them.", MessageType.Warning);
         if (p.outfits.Count > 6 || Wanted(p).Length > 6) EditorGUILayout.HelpBox("That's a lot to upload. Fewer outfits and instruments make him quicker to load for everybody.", MessageType.None);
         string title = EditorGUILayout.TextField(new GUIContent("Name (optional)", "Empty: he's named after his outfits"), p.title); if (title != p.title) { p.title = title; Store(); }
@@ -730,13 +754,13 @@ public class TBRBBeatleMaker : EditorWindow
         if (EditorGUI.EndChangeCheck()) Store(); EditorGUILayout.EndHorizontal();
         if (!set.noQuest && (p.outfits.Count > 2 || Wanted(p).Length > 3)) EditorGUILayout.HelpBox("Quest avatars can be 10 MB at most. When he's made, it says about how big he came out. Everybody shares one texture for all clothes, so more outfits make each of them blurrier.", MessageType.Info);
         EditorGUILayout.BeginHorizontal();
-        using (new EditorGUI.DisabledScope(has == null || !idle || set.noPC && set.noQuest || !p.outfits.Any(has[0].Contains)))
+        using (new EditorGUI.DisabledScope(has == null || !idle || set.noPC && set.noQuest || !Both(p.outfits).Any(has[0].Contains)))
             if (GUILayout.Button("Put my " + he + " in the scene", GUILayout.Height(34)))
             {
                 Store();
                 try
                 {
-                    var pc = TBRBAvatarBuilder.Version(Member, p.outfits, p.instruments, p.props, p.extrasOff, p.extrasOn, p.title); string said = pc.name; float mb = 0; pc.transform.position = Vector3.zero;
+                    var pc = TBRBAvatarBuilder.Version(Member, Both(p.outfits).ToArray(), p.instruments, p.props, p.extrasOff, p.extrasOn, p.title); string said = pc.name; float mb = 0; pc.transform.position = Vector3.zero;
                     if (!set.noQuest) { said = TBRBAvatarBuilder.Quest(pc, set.bright, new[] { 1, 0, 2 }[Mathf.Clamp(set.polys, 0, 2)]).name; mb = TBRBAvatarBuilder.QuestMB; if (set.noPC) DestroyImmediate(pc); else said = pc.name + " and his Quest one are"; }
                     TBRBMakerJob.Say(said + (said.EndsWith(" are") ? "" : " is") + " in your scene, ready to upload." + (mb > 0 ? " The Quest one is about " + mb.ToString("0.0") + " MB, and 10 is the most." + (mb > 9.5f ? " That's too close: untick something, or pick Fewest polys." : "") : "") + (set.noQuest || set.noPC ? "" : " Upload the PC one first: the Quest one takes over its blueprint ID, then switch the platform to Android and upload that one."), false);
                 }
@@ -763,7 +787,7 @@ public class TBRBBeatleMaker : EditorWindow
     {
         Store(); var has = TBRBAvatarBuilder.Has(Member); var got = has == null ? new string[0] : has[1].Where(i => instruments.Contains(i) || swaps.Contains(i));
         var job = new Job { root = set.game, ps3_root = set.ps3, wii_root = set.wii, out_dir = Work + "/out", member = Member, log = Work + "/" + Member + ".log",
-            outfits = outfits, instruments = Every().Union(got).ToArray(), props = AllProps };
+            outfits = outfits, instruments = Every().Union(got).ToArray(), props = AllProps, dlc_root = set.dlc, dlc = (has == null ? new string[0] : has[3]).Union(MySongs(Mine)).Where(songs.ContainsKey).ToArray() };
         Directory.CreateDirectory(job.out_dir);
         File.WriteAllText(Work + "/" + Member + ".json", JsonUtility.ToJson(job, true));
         TBRBMakerJob.Start(Member, set.blender, Work, set.ps3Look && set.ps3 != "");

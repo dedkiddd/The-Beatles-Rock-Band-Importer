@@ -23,7 +23,7 @@ Free to take. Put your name in the table above first.
 ## Avatars, the owner's next list
 
 1. Big beards for everybody: done, not tried in VRChat yet.
-2. Outfits and texture swaps from the fan-made custom DLC.
+2. Outfits from the fan-made custom DLC: works (`unity_dlc.py`), Your Mother Should Know is on all four. 37 more songs can be ticked.
 3. His old avatars remade on the new ones, with extra parts to tick. Those parts and his own avatars stay out of this repo.
 
 ## Green Day in Blender

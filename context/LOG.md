@@ -3,6 +3,10 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2027-01-02, dedkiddd's Claude
+- **Clothes from custom songs** (add-on 2.12.0, `unity_dlc.py`): fan-made songs dress the Beatles with a small program in their `songs.dta`. This runs that program without the game and makes each look an outfit, with the hair, moustache and sleeves that go with it. In the Beatle Maker: folder "Custom songs" (the one with `songs.dta`), then "Clothes from custom songs".
+  38 of the owner's songs have clothes. All 54 programs that touch the Beatles run without an error. New outfits go at the end, so the menu numbers of saved versions stay.
+  Tested: Your Mother Should Know on all four, built in Unity, George's switched on through his real controller and looked at. His other 20 outfits came out identical to before, every picture. Not tested: the other 37 songs in Unity, VRChat.
+- **Normal maps no longer depend on the Milo Toolset's version** (`normal_map` in `unity_avatar.py`). See GOTCHAS.
 - **Paul's big Rooftop beard for John, George and Ringo** (add-on 2.11.0, `unity_beard.py`): "Big Beard (Paul's Rooftop)" in Facial Hair. It's read from Paul's files, fitted to each face, follows that face's own skin in every mouth shape, and takes the colour of his own facial hair and hair shine.
   Saved versions get it too (`NewOnFace` in `TBRBTrim.cs`): those that wear the big one's face get the button, and it stays folded away until it's picked. Ones with a face cut to size stay as they are.
   `QuestAgain` in `TBRBQuest.cs` brings a Quest version up to date without replacing its prefab, so what somebody set on it in a scene still fits. Making it again from scratch broke one link of George's.

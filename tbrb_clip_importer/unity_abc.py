@@ -956,7 +956,7 @@ def collect(tbrb, gdrb, file, log=print):
         for n, d in hx['texs'].items():
             if n not in tex and (n in used or key == 'space01'):
                 try:
-                    t = ti.parse_tex(d, n); a = np.asarray(ti.decode_normal(t, True) if t['encoding'] == ti.ENC_ATI2 else ti.decode_rgba(t)).astype('f'); tex[n] = np.clip(a if a.max() > 1.001 else a * 255, 0, 255).astype('u1')
+                    t = ti.parse_tex(d, n); a = np.asarray(ua.normal_map(ti, t) if t['encoding'] == ti.ENC_ATI2 else ti.decode_rgba(t)).astype('f'); tex[n] = np.clip(a if a.max() > 1.001 else a * 255, 0, 255).astype('u1')
                 except Exception as x:
                     log('  no picture %s: %s' % (n, x))
     pickle.dump({'parts': parts, 'tex': tex}, open(file, 'wb'), 4)

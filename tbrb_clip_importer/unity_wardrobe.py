@@ -8,7 +8,7 @@ Unity starts it and reads the log. By hand:
 
 job.json: {"root": <folder with char>, "ps3_root": "", "out_dir": <folder in Assets>, "member": "john",
            "outfits": ["sullivan", ...], "instruments": ["guitar_rh_ricken_325bigsby", ...], "props": ["mic_sullivan", ...],
-           "wii_root": "", "log": <file>}
+           "wii_root": "", "dlc_root": <folder with custom songs and their songs.dta>, "dlc": ["yourmothershould", ...], "log": <file>}
 Instruments can be swapped: anyone can have a drum_*, and a guitar for the other hand works with _mirrored after its name.
 
     <out_dir>/<member>/avatar.fbx     Body (head, facial hair, shape keys), Hands_*, Outfit_*, and a mesh per hairstyle etc.
@@ -26,7 +26,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from . import unity_avatar as ua
-from . import unity_beard
+from . import unity_beard, unity_dlc
 from . import wii
 
 CATS = [   # first match wins, anything else is the outfit itself
@@ -141,7 +141,7 @@ def with_variants(outfits, there):
     return sorted((o for o in there if VARIANT.sub('', o) in want and not o.startswith(NOT_WORN)), key=c._pm_outfit_key)
 
 
-def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, log, beard=None):
+def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, log, beard=None, songs=None):
     import numpy as np
     c = ua._core()
     sc = context.scene
@@ -157,32 +157,41 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
 
     named = {b.name for b in arm.data.bones}
 
-    def bring(path):
-        """a game file's meshes, with library materials"""
+    def known(e):
+        """entry e as a library material"""
+        f, fresh = lib.add(e)
+        if fresh or f not in mats:
+            mats[f] = bpy.data.materials.new('lib:' + f)
+            mat_list.append(dict(e, name=f)); look['lib:' + f] = e['diffuse'] or f
+        return mats[f]
+
+    def bring(path, want=None, paint=None):
+        """a game file's meshes, with library materials. want: only these meshes, paint(mesh, material name, entry) -> entry"""
         obs = [o for o in c._pm_import(arm, path, raw, member, None) if not SKIP.search(_name(o))]
+        if want is not None:
+            for o in [o for o in obs if re.sub(r'\.\d{3}$', '', _name(o)) not in want]:
+                obs.remove(o); bpy.data.objects.remove(o)
         # nearly every hairstyle has a bone_hair_left01 of its own, each somewhere else on his head
         for b in arm.data.bones:
             if b.name not in named:
                 b.name = '%s_%s.mesh' % (ua._short(b.name), os.path.basename(path).split('.')[0]); named.add(b.name)
         game = lambda m: m.name.split('.mat')[0] + '.mat'
         used = {game(m) for o in obs for m in o.data.materials if m}
-        to, fur = {}, _fur(path)
+        to, fur, plain = {}, _fur(path), {}
         for e in ua.material_entries(path, ps(path), tx, used):
             was = e['name'] + '.mat'
             if was in fur:
                 e.update(fur=fur[was])
-            f, fresh = lib.add(e)
-            if fresh or f not in mats:
-                mats[f] = bpy.data.materials.new('lib:' + f)
-                mat_list.append(dict(e, name=f)); look['lib:' + f] = e['diffuse'] or f
-            to[was] = mats[f]
+            plain[was] = dict(e)
+            to[was] = known(e)
         for o in obs:
             slots = {i: fur[game(m)] for i, m in enumerate(o.data.materials) if m and game(m) in fur}
             if slots:
                 _grow_fur(o, slots)
             for i, m in enumerate(o.data.materials):
                 if m and game(m) in to:
-                    o.data.materials[i] = to[game(m)]
+                    new = paint(re.sub(r'\.\d{3}$', '', _name(o)), game(m), plain[game(m)]) if paint else None
+                    o.data.materials[i] = known(new) if new else to[game(m)]
         return obs
 
     pieces, order = {}, {}                                    # signature -> piece name; category -> [names]
@@ -218,9 +227,10 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
     also = {}                                             # outfit: others that are the very same clothes
     cats = {k: [] for k in ['Outfit', 'Hair', 'Facial Hair', 'Glasses', 'Hats & Masks', 'Headphones', 'Jewellery']}   # options: (name, label, pieces)
     suits = []                                                # (outfit, signature, objects, {category: option index})
-    for of in outfits:
-        t0 = time.time()
-        obs = bring(os.path.join(char, member, 'outfit', 'gen', of + '.milo_xbox'))
+    label = lambda o: called[o][0] if o in called else outfit_label(o)
+    called = {}                                               # a custom song's outfit -> (its name, the game outfits it's made of)
+
+    def put_on(of, obs, t0):
         obs = [o for o in obs if re.sub(r'\.\d+$', '', _name(o)).lower() not in base | hand_names]
         mine = {}
         for o in obs:
@@ -238,7 +248,7 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
             if opt is None:
                 txt = ' '.join(re.sub(r'\.\d+$', '', _name(o)).lower() for o in os_)
                 kinds = [v for k, v in KINDS if k in txt] if cat in ('Facial Hair', 'Hats & Masks') else []
-                era = next((e for e in (_era(_name(o)) for o in os_) if e), '') or outfit_label(VARIANT.sub('', of))
+                era = next((e for e in (_era(_name(o)) for o in os_) if e), '') or label(VARIANT.sub('', of))
                 lab = (' + '.join(dict.fromkeys(kinds)) + ' (%s)' % era) if kinds else era
                 n, k = lab, 1
                 while any(x['label'] == n for x in cats[cat]):
@@ -261,15 +271,34 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
         gone = [o for o in obs if not any(o in s[2] for s in suits) and not any(o in v for v in worn.values())]
         for o in gone:
             bpy.data.objects.remove(o)
-        log("  %s: %s (%.0f s)" % (outfit_label(of), 'new clothes' if suits and suits[-1][0] == of else 'same clothes, extras only', time.time() - t0))
+        log("  %s: %s (%.0f s)" % (label(of), 'new clothes' if suits and suits[-1][0] == of else 'same clothes, extras only', time.time() - t0))
+    for of in outfits:
+        t = time.time()
+        put_on(of, bring(os.path.join(char, member, 'outfit', 'gen', of + '.milo_xbox')), t)
+    if beard:                                                 # in its place already: what comes after may bring moustaches of its own
+        cats['Facial Hair'].append({'name': 'big_beard', 'label': unity_beard.LABEL, 'pieces': [unity_beard.HIDE], 'of': []})
+    for song in (songs.wanted if songs else ()):
+        try:
+            dressed = songs.worn(song, member)
+        except Exception:
+            log("  %s didn't work: %s" % (song, traceback.format_exc())); continue
+        if not dressed:
+            log("  %s: nothing of his own in it" % songs.titles.get(song, song))
+        for of, lab, files, changes in dressed:
+            t = time.time(); called[of] = (lab, sorted(files))
+            got = []
+            for f in sorted(files):
+                got += bring(os.path.join(char, member, 'outfit', 'gen', f + '.milo_xbox'), files[f],
+                             lambda mesh, mat, e, f=f: unity_dlc.paint(e, changes[(f, mesh)][mat], song, songs, tx, char) if changes.get((f, mesh), {}).get(mat) else None)
+            put_on(of, got, t)
     longs = [k for k in ('short', 'long') if hands.get(k)]
     if len(longs) > 1:
         cats['Hands'] = [{'name': k, 'label': k.capitalize(), 'pieces': ['Hands_' + k]} for k in longs]
     for of, _, clothes, auto in suits:
-        hh = 'short' if c._pm_outfit_key(of)[0] < late else 'long'
+        hh = 'short' if max(c._pm_outfit_key(x)[0] for x in (called[of][1] if of in called else [of])) < late else 'long'
         if len(longs) > 1:
             auto = dict(auto, Hands=longs.index(hh))
-        cats['Outfit'].append({'name': of, 'also': also.get(of, []), 'label': outfit_label(of), 'pieces': ['Outfit_' + of] + ['Hands_' + k for k in longs if len(longs) == 1],
+        cats['Outfit'].append({'name': of, 'also': also.get(of, []), 'label': label(of), 'pieces': ['Outfit_' + of] + ['Hands_' + k for k in longs if len(longs) == 1],
                                'auto': [{'category': k, 'option': v} for k, v in auto.items()]})
 
     # the face at rest and in every shape, with whatever sits on it
@@ -336,10 +365,14 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
             mats[f] = bpy.data.materials.new('lib:' + f); mat_list.append(dict(e, name=f))
             eyes = [ao.data.bones[s + 'Eye'].head_local for s in ('Left', 'Right')]
             B.append(unity_beard.grow(beard, unity_beard.skin_of(body), rest, shapes, eyes, turn, ao, new, B[0].data.uv_layers[0].name, mats[f], inside, log))
-            cats['Facial Hair'].append({'name': 'big_beard', 'label': unity_beard.LABEL, 'pieces': [unity_beard.HIDE], 'of': []})
             moving.add(unity_beard.HIDE)
         except Exception:                                     # he's still worth having without it
             log("  the big beard didn't work: " + traceback.format_exc())
+            i = next(i for i, x in enumerate(cats['Facial Hair']) if x['name'] == 'big_beard')
+            cats['Facial Hair'].pop(i)
+            for x in cats['Outfit']:
+                for a in x['auto']:
+                    a['option'] -= a['category'] == 'Facial Hair' and a['option'] > i
     for of, _, clothes, _a in suits:
         out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in clothes], 'Outfit_' + of))
     for hh, v in hands.items():
@@ -445,7 +478,7 @@ def _wipe():
             d.remove(x)
 
 
-def export_member(context, root, ps3_root, member, outfits, instruments, props, out_dir, log, wii_root=''):
+def export_member(context, root, ps3_root, member, outfits, instruments, props, out_dir, log, wii_root='', dlc_root='', dlc=()):
     from . import unity_loops, unity_play
     char = os.path.join(root, 'char')
     ps3 = os.path.join(ps3_root, 'char') if ps3_root and os.path.isdir(os.path.join(ps3_root, 'char')) else ''
@@ -459,7 +492,13 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
     there = [os.path.splitext(f)[0] for f in os.listdir(os.path.join(char, member, 'outfit', 'gen')) if f.endswith('.milo_xbox')]
     tx, lib = ua.Textures(os.path.join(folder, 'Textures'), log), _Library()
     _wipe()
-    man = {'format': 2, 'name': member, 'member': member, 'hasPS3': bool(ps3)}
+    man = {'format': 2, 'name': member, 'member': member, 'hasPS3': bool(ps3), 'songs': list(dlc) if dlc_root else []}
+    songs = None
+    if dlc and dlc_root:
+        try:
+            songs = unity_dlc.Songs(dlc_root, char, ua._core(), log); songs.wanted = list(dlc)
+        except OSError as e:
+            log("  no custom songs: %s" % e)
     beard = None
     if member != 'paul':                                      # he has it already
         try:
@@ -467,7 +506,7 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
         except Exception:
             log("  couldn't read Paul's beard: " + traceback.format_exc())
         _wipe()
-    man['avatar'], man['wardrobe'] = export_wardrobe(context, char, ps3, member, with_variants(outfits, there), folder, tx, lib, log, beard)
+    man['avatar'], man['wardrobe'] = export_wardrobe(context, char, ps3, member, with_variants(outfits, there), folder, tx, lib, log, beard, songs)
     man['instruments'] = []
     for i in instruments:
         _wipe()
@@ -524,7 +563,8 @@ def run_job(path):
         log("%s: %d outfits, %d instruments" % (job['member'].capitalize(), len(job['outfits']), len(job['instruments'])))
         t = time.time()
         folder, man = export_member(bpy.context, job['root'], job.get('ps3_root') or '', job['member'], job['outfits'],
-                                    job['instruments'], job.get('props') or [], job['out_dir'], log, job.get('wii_root') or '')
+                                    job['instruments'], job.get('props') or [], job['out_dir'], log, job.get('wii_root') or '',
+                                    job.get('dlc_root') or '', job.get('dlc') or ())
         log("DONE in %.0f s" % (time.time() - t))
     except Exception:
         log("FAILED\n" + traceback.format_exc())
