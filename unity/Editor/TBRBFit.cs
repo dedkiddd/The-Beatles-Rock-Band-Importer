@@ -112,9 +112,13 @@ public static class TBRBFit
         foreach (var n in new[] { "Button Lights", "Button Gear", "Video" })
         {
             var t = desk ? desk.Find(n) : null; if (!t) { Log("PROBLEM: no " + n + " on the cinema's panel"); continue; } foreach (var x in t.GetComponentsInChildren<Transform>(true)) x.gameObject.isStatic = false;
-            var o = new GameObject("Backstage: " + n).transform; o.SetParent(home.transform, false); o.SetPositionAndRotation(root.TransformPoint(new Vector3(.5f - .5f * k++, 1.36f, back)), turn); o.localScale = Vector3.one * (big / t.parent.lossyScale.x); move.Add(t); spots.Add(o);
+            var o = new GameObject("Backstage: " + n).transform; o.SetParent(home.transform, false); o.SetPositionAndRotation(root.TransformPoint(new Vector3(.75f - .5f * k++, 1.36f, back)), turn); o.localScale = Vector3.one * (big / t.parent.lossyScale.x); move.Add(t); spots.Add(o);
         }
         var other = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Video button"); if (other) foreach (Transform t in other.transform) gone.Add(t.gameObject);      // the second one on the front of the stage
+        // and one that's only there then: the cast's voices through the whole hall
+        var amp = Press(home.transform, "Voice amp for the cast", s, "Amp"); amp.transform.SetPositionAndRotation(root.TransformPoint(new Vector3(-.75f, 1.36f, back)), turn); amp.transform.localScale = Vector3.one * big; var loud = new List<GameObject>(); var quiet = new List<GameObject>();
+        for (int i = 0; i < 2; i++) { var q = TBRBWorldShow.Quad(dir, amp.transform, "Stage " + (2 + i), 2 + i, Vector3.zero, .4f, .2f, 1, mat); q.SetActive(i == 1); (i == 0 ? loud : quiet).Add(q); }
+        s.ampButton = amp; s.ampOn = loud.ToArray(); s.ampOff = quiet.ToArray(); amp.SetActive(false);
         s.backstage = move.ToArray(); s.spots = spots.ToArray(); s.away = gone.ToArray();
         s.closedFaces = shut.ToArray(); s.openFaces = open.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(s); Log("stage for the cast: " + names.Length + " names, starts open");
     }
