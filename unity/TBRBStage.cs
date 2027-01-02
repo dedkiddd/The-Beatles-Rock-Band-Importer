@@ -1,5 +1,5 @@
 // A stage only the cast can walk onto, for performances. Starts open to all. The wall is there for everybody else only, so the cast walks right
-// through it. Who isn't in the cast and is on the stage when it closes (or gets there some other way) is put back in the hall.
+// through it, and the buttons that would change the show for everybody go behind the curtains with them. Who isn't in the cast and is on the stage when it closes (or gets there some other way) is put back in the hall.
 #if UDONSHARP
 using UdonSharp;
 using UnityEngine;
@@ -19,11 +19,14 @@ public class TBRBStage : UdonSharpBehaviour
     public Transform hall;                        // where the others are put
     public Vector3 from, to;                      // the stage, in the world
     public GameObject[] closedFaces, openFaces;
-    bool _cast; float _next; string[] _more = new string[0];
+    public Transform[] backstage, spots;          // the buttons that go behind the curtains while it's closed, and where to
+    public GameObject[] away;                     // what's just gone while it's closed
+    bool _cast, _ready; float _next; string[] _more = new string[0]; Vector3[] _at, _big; Quaternion[] _turn;
 
     void Start()
     {
-        Who(); Show(); if (castList != null && castList.Get() != "") VRCStringDownloader.LoadUrl(castList, (IUdonEventReceiver)this);
+        int n = backstage.Length; _at = new Vector3[n]; _big = new Vector3[n]; _turn = new Quaternion[n]; for (int i = 0; i < n; i++) { _at[i] = backstage[i].position; _turn[i] = backstage[i].rotation; _big[i] = backstage[i].localScale; }
+        _ready = true; Who(); Show(); if (castList != null && castList.Get() != "") VRCStringDownloader.LoadUrl(castList, (IUdonEventReceiver)this);
     }
     public override void OnStringLoadSuccess(IVRCStringDownload got) { _more = got.Result.Replace("\r", "").Split('\n'); Who(); Show(); }
     public override void OnStringLoadError(IVRCStringDownload got) { Debug.Log("[TBRB] the cast list didn't load: " + got.Error); }
@@ -38,6 +41,9 @@ public class TBRBStage : UdonSharpBehaviour
     bool May() { return _cast || cast.Length == 0 && _more.Length == 0 && Networking.LocalPlayer.isMaster; }
     void Show()
     {
+        if (!_ready) return;
+        for (int i = 0; i < backstage.Length; i++) { backstage[i].SetPositionAndRotation(closed ? spots[i].position : _at[i], closed ? spots[i].rotation : _turn[i]); backstage[i].localScale = closed ? spots[i].localScale : _big[i]; }
+        for (int i = 0; i < away.Length; i++) away[i].SetActive(!closed);
         wall.SetActive(closed && !_cast); for (int i = 0; i < closedFaces.Length; i++) { closedFaces[i].SetActive(closed); openFaces[i].SetActive(!closed); }
     }
     public void Toggle() { if (!May()) return; Networking.SetOwner(Networking.LocalPlayer, gameObject); closed = !closed; RequestSerialization(); Show(); }

@@ -100,17 +100,22 @@ public static class TBRBFit
         var gap = root.Find("Wings floor"); if (gap) Object.DestroyImmediate(gap.gameObject); var dark = TBRBWorldBuilder.Asset(TBRBWorldBuilder.Home + "/abc/Materials/wings.mat", "TBRB/Set"); dark.SetFloat("_Lit", 0); dark.DisableKeyword("_LIT"); dark.SetFloat("_Cull", 0);
         var v = new List<Vector3>(); var t3 = new List<int>(); foreach (int q in new[] { -1, 1 }) { int i = v.Count; v.AddRange(new[] { new Vector3(q * 10.8f, -.012f, -9.1f), new Vector3(q * 13.6f, -.012f, -9.1f), new Vector3(q * 10.8f, -.012f, -.6f), new Vector3(q * 13.6f, -.012f, -.6f) }); t3.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 }); }
         TBRBWorldBuilder.Put(TBRBWorldBuilder.Home + "/abc", root, "Wings floor", v, v.Select(x => Vector2.zero).ToList(), t3, null, v.Select(x => new Color32(13, 11, 10, 255)).ToArray(), dark);
-        var names = new string[0]; var list = VRC.SDKBase.VRCUrl.Empty; var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Stage for the cast"); if (old) { var was = old.GetComponent<TBRBStage>(); if (was) { UdonSharpEditorUtility.CopyUdonToProxy(was); names = was.cast; list = was.castList; } Object.DestroyImmediate(old); }
+        var names = new string[0]; var list = VRC.SDKBase.VRCUrl.Empty; var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Stage for the cast"); if (old) { var was = old.GetComponent<TBRBStage>(); if (was) { if (was.cast == null || was.cast.Length == 0) UdonSharpEditorUtility.CopyUdonToProxy(was); names = was.cast ?? names; list = was.castList ?? list; } Object.DestroyImmediate(old); }
         var home = new GameObject("Stage for the cast"); SceneManager.MoveGameObjectToScene(home, scene); var s = home.AddUdonSharpComponent<TBRBStage>(); s.cast = names; s.castList = list; s.closed = false;
         var wall = new GameObject("Wall for the others"); wall.transform.SetParent(home.transform, false); wall.transform.position = root.TransformPoint(new Vector3(0, 4.9f, 2.1f)); var c = wall.AddComponent<BoxCollider>(); c.size = new Vector3(27, 13, .2f); s.wall = wall; wall.SetActive(false);
         var hall = new GameObject("Back to the hall"); hall.transform.SetParent(home.transform, false); hall.transform.SetPositionAndRotation(root.TransformPoint(new Vector3(0, -1.2f, 4)), Quaternion.Euler(0, 180, 0)); s.hall = hall.transform; s.from = root.TransformPoint(new Vector3(-13.5f, -1, -9.5f)); s.to = root.TransformPoint(new Vector3(13.5f, 11, 1.95f));
-        // its button: beside the others on the front of the stage, and a second one behind the curtains for the cast
-        string dir = TBRBWorldBuilder.Home + "/abc"; var mat = TBRBWorldShow.Picture("TBRBStage", "Panel stage"); var shut = new List<GameObject>(); var open = new List<GameObject>(); var desk = root.Find("Switches"); int k = 0;
-        foreach (var at in new[] { desk ? new Pose(desk.TransformPoint(new Vector3(-1.13f, 0, 0)), desk.rotation) : new Pose(root.TransformPoint(new Vector3(3.3f, -.67f, 1.95f)), Quaternion.Euler(0, 180, 0)), new Pose(root.TransformPoint(new Vector3(0, 1.5f, -8.85f)), Quaternion.Euler(0, 180, 0)) })
+        // its button, behind the curtains. While it's closed, LIGHTS, STAGE GEAR and VIDEO come there too: the hall keeps only MOOD and what's "just for you"
+        string dir = TBRBWorldBuilder.Home + "/abc"; var mat = TBRBWorldShow.Picture("TBRBStage", "Panel stage"); var shut = new List<GameObject>(); var open = new List<GameObject>(); const float big = 1.2f, back = -8.85f; var turn = root.rotation * Quaternion.Euler(0, 180, 0);
+        var b = Press(home.transform, "Stage: cast only or open to all", s, "Toggle"); b.transform.SetPositionAndRotation(root.TransformPoint(new Vector3(0, 1.63f, back)), turn); b.transform.localScale = Vector3.one * big;
+        for (int i = 0; i < 2; i++) { var q = TBRBWorldShow.Quad(dir, b.transform, "Stage " + i, i, Vector3.zero, .4f, .2f, 1, mat); q.SetActive(i == 1); (i == 0 ? shut : open).Add(q); }
+        var move = new List<Transform>(); var spots = new List<Transform>(); var desk = root.Find("Switches"); var gone = new List<GameObject>(); int k = 0;
+        foreach (var n in new[] { "Button Lights", "Button Gear", "Video" })
         {
-            var b = Press(home.transform, "Stage: cast only or open to all", s, "Toggle"); b.transform.SetPositionAndRotation(at.position, at.rotation); b.transform.localScale = Vector3.one * (k++ == 0 ? .9f : 1.2f);
-            for (int i = 0; i < 2; i++) { var q = TBRBWorldShow.Quad(dir, b.transform, "Stage " + i, i, Vector3.zero, .4f, .2f, 1, mat); q.SetActive(i == 1); (i == 0 ? shut : open).Add(q); }
+            var t = desk ? desk.Find(n) : null; if (!t) { Log("PROBLEM: no " + n + " on the cinema's panel"); continue; } foreach (var x in t.GetComponentsInChildren<Transform>(true)) x.gameObject.isStatic = false;
+            var o = new GameObject("Backstage: " + n).transform; o.SetParent(home.transform, false); o.SetPositionAndRotation(root.TransformPoint(new Vector3(.5f - .5f * k++, 1.36f, back)), turn); o.localScale = Vector3.one * (big / t.parent.lossyScale.x); move.Add(t); spots.Add(o);
         }
+        var other = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Video button"); if (other) foreach (Transform t in other.transform) gone.Add(t.gameObject);      // the second one on the front of the stage
+        s.backstage = move.ToArray(); s.spots = spots.ToArray(); s.away = gone.ToArray();
         s.closedFaces = shut.ToArray(); s.openFaces = open.ToArray(); UdonSharpEditorUtility.CopyProxyToUdon(s); Log("stage for the cast: " + names.Length + " names, starts open");
     }
 
