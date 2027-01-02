@@ -325,7 +325,7 @@ public static partial class TBRBAvatarBuilder
         foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { at }).Select(AssetDatabase.GUIDToAssetPath).Distinct())
         {
             var go = PrefabUtility.LoadPrefabContents(path);
-            try { int n = Refit(go, big) + Rehang(go, big) + Renew(go, big, member); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
+            try { int n = Refit(go, big) + Rehang(go, big) + Renew(go, big, member) + NewOnFace(go, big, member); if (n > 0) { PrefabUtility.SaveAsPrefabAsset(go, path); said.Add(go.name + " (" + n + " pieces)"); } }
             finally { PrefabUtility.UnloadPrefabContents(go); }
         }
         return said.Count == 0 ? "" : "Brought up to date: " + string.Join(", ", said);
@@ -357,6 +357,38 @@ public static partial class TBRBAvatarBuilder
                 AnimationUtility.SetEditorCurve(c, b, want); changed = true;
             }
             if (changed) { EditorUtility.SetDirty(c); n++; }
+        }
+        return n;
+    }
+
+    // A new moustache or beard is part of the face, and a version that still wears the big one's face gets it too, like it or not: unfolded,
+    // and with no way to take it off. So it's folded away there, and his menu gets a button for it. A face that was cut to size has none of it
+    static int NewOnFace(GameObject go, GameObject big, string member)
+    {
+        Func<GameObject, SkinnedMeshRenderer> face = g => g.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(r => r.name == "Body"); var mine = face(go); var his = face(big); var man = Read(member);
+        var d = go.GetComponent<VRCAvatarDescriptor>(); if (!mine || !his || man == null || !mine.sharedMesh || mine.sharedMesh != his.sharedMesh || !d || !d.expressionsMenu) return 0;
+        var fx = d.baseAnimationLayers.Where(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).Select(l => l.animatorController as AnimatorController).FirstOrDefault(); if (!fx) return 0;
+        var known = new HashSet<string>(fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c)).Select(x => x.propertyName)); int n = 0;
+        var old = mine.sharedMaterials; var now = his.sharedMaterials; if (old.Length < now.Length) { mine.sharedMaterials = old.Concat(now.Skip(old.Length)).ToArray(); n++; }
+        var r = new Rig { go = go, fx = fx, menu = d.expressionsMenu, b = new Dictionary<string, Transform> { { "Body", mine.transform } } };
+        var menus = new List<VRCExpressionsMenu>(); Action<VRCExpressionsMenu> walk = null; walk = m => { if (!m || menus.Contains(m)) return; menus.Add(m); foreach (var c in m.controls) if (c.type == VRCExpressionsMenu.Control.ControlType.SubMenu) walk(c.subMenu); }; walk(d.expressionsMenu);
+        foreach (var c in man.wardrobe.Where(c => c.name != "Outfit"))
+        {
+            string prm = P + c.name.Replace(" ", "").Replace("&", "And"); var all = c.options.SelectMany(o => o.pieces).Distinct().ToArray();
+            for (int k = 0; k < c.options.Length; k++)
+            {
+                var o = c.options[k]; var fresh = o.pieces.Where(x => x.StartsWith("hide_") && !known.Contains("blendShape." + x) && mine.sharedMesh.GetBlendShapeIndex(x) >= 0).ToArray(); if (fresh.Length == 0) continue;
+                foreach (var x in fresh) mine.SetBlendShapeWeight(mine.sharedMesh.GetBlendShapeIndex(x), 100); n++;
+                var layer = fx.layers.FirstOrDefault(l => l.name == c.name); var page = menus.LastOrDefault(m => m.controls.Any(x => x.parameter != null && x.parameter.name == prm)); if (layer == null || !page) continue;
+                var q = new List<object>(); foreach (var x in all.Where(x => x.StartsWith("hide_") && mine.sharedMesh.GetBlendShapeIndex(x) >= 0)) Wear(r, q, x, o.pieces.Contains(x));
+                foreach (var x in all.Where(x => !x.StartsWith("hide_"))) { var t = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(y => y.name == x); if (t) { r.b[x] = t; Wear(r, q, x, o.pieces.Contains(x)); } }
+                Any(layer.stateMachine, State(layer.stateMachine, o.label, Const(r, c.name + " " + o.label, q.ToArray())), 0, false).Eq(prm, k + 2);
+                if (page.controls.Count > 7)
+                {
+                    var last = page.controls[page.controls.Count - 1]; page.controls.RemoveAt(page.controls.Count - 1); var more = SubMenu(r, page, "More"); more.controls.Add(last); EditorUtility.SetDirty(page); page = more; menus.Add(more);
+                }
+                Toggle(page, o.label, prm, k + 2); EditorUtility.SetDirty(page); EditorUtility.SetDirty(fx); EditorUtility.SetDirty(d.expressionsMenu);
+            }
         }
         return n;
     }

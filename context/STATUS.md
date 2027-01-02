@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2027-01-01. Work happens on the branch `unity-avatars`.
+Last updated: 2027-01-02. Work happens on the branch `unity-avatars`.
 
 ## Who is on what
 
@@ -19,6 +19,12 @@ Free to take. Put your name in the table above first.
 | Budokan as a new world | the scripts Abbey Road uses, so better after it |
 
 `unity-avatars` stays its own branch and isn't merged into `main`. Start your own branch from it.
+
+## Avatars, the owner's next list
+
+1. Big beards for everybody: done, not tried in VRChat yet.
+2. Outfits and texture swaps from the fan-made custom DLC.
+3. His old avatars remade on the new ones, with extra parts to tick. Those parts and his own avatars stay out of this repo.
 
 ## Green Day in Blender
 

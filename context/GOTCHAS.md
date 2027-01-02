@@ -123,3 +123,10 @@ Things that cost time once already.
 
 ## Pictures
 - Solid view needs alpha "Straight" to cut a picture out. Don't set it on everything: most alphas are shine, and shiny things get holes. In Rendered view both look the same as long as the alpha is used.
+
+## One Beatle's things on another
+- Their heads differ in shape, not just size. To carry a beard over (`unity_beard.py`), match eyes, ears, nose, chin and the spots the face shapes move, then lay it on the skin. The lip rolls, open smiles and open puckers move other spots on each face, and John frowns and puckers inside his mouth: leave those out.
+- Don't copy the other one's mouth movement. Skin came 5 mm through the beard on an "oh". Move it with the skin under it.
+- Hair shines twice in the game, the second time in its own colour (`spec2RGB`). With a grey one a brown beard looks green.
+- **Saved versions share the big prefab's face mesh.** Anything new on the face shows up on all of them, unfolded and with no button. `NewOnFace` takes care of it at every rebuild.
+- The Milo Toolset from 2027-01-01 reads a few normal maps differently (`hair_detail_normals`, George's 1969 trousers and Revolver jacket). Not looked into yet. The avatars still have the earlier ones.

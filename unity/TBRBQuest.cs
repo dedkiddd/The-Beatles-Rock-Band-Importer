@@ -87,6 +87,44 @@ public static partial class TBRBAvatarBuilder
         return go;
     }
 
+    // A Quest version that's there already, brought up to date with its PC one. A new one is made on the side and only its meshes and pictures
+    // move over, so the prefab stays itself: the eyes, colliders, extras and VRChat ID somebody gave it in a scene all still fit
+    public static string QuestAgain(string pc, bool bright, int light = 1)
+    {
+        string home = Path.GetDirectoryName(pc).Replace('\\', '/'), name = Path.GetFileNameWithoutExtension(pc) + (bright ? " Quest Bright" : " Quest"), mine = home + "/" + name + ".prefab", kind = bright ? "Quest Bright" : "Quest", side = home + "/_new";
+        if (!AssetDatabase.LoadAssetAtPath<GameObject>(mine)) return "";
+        AssetDatabase.DeleteAsset(side); AssetDatabase.CreateFolder(home, "_new"); GameObject fresh = null, old = null;
+        try
+        {
+            if (!AssetDatabase.CopyAsset(pc, side + "/" + Path.GetFileName(pc))) throw new Exception("couldn't copy " + pc);
+            fresh = Quest(AssetDatabase.LoadAssetAtPath<GameObject>(side + "/" + Path.GetFileName(pc)), bright, light); old = PrefabUtility.LoadPrefabContents(mine);
+            Func<Transform, GameObject, string> path = (t, g) => AnimationUtility.CalculateTransformPath(t, g.transform);
+            var has = old.GetComponentsInChildren<Renderer>(true).GroupBy(r => path(r.transform, old)).ToDictionary(g => g.Key, g => g.First()); var bones = old.GetComponentsInChildren<Transform>(true).GroupBy(t => path(t, old)).ToDictionary(g => g.Key, g => g.First());
+            var now = fresh.GetComponentsInChildren<Renderer>(true).Where(r => MeshOf(r)).ToArray(); var lost = now.Where(r => !has.ContainsKey(path(r.transform, fresh))).Select(r => r.name).ToArray();
+            if (lost.Length > 0) throw new Exception("these aren't on the old one: " + string.Join(", ", lost));
+            int a = 0, b = 0; Func<Renderer, int> tris = r => { var m = MeshOf(r); int n = 0; if (m) for (int i = 0; i < m.subMeshCount; i++) n += (int)m.GetIndexCount(i) / 3; return n; };
+            foreach (var r in now)
+            {
+                var to = has[path(r.transform, fresh)]; a += tris(to); b += tris(r); var sk = r as SkinnedMeshRenderer; var mk = to as SkinnedMeshRenderer;
+                if (sk && mk)
+                {
+                    var bs = sk.bones.Select(x => { Transform t; return x && bones.TryGetValue(path(x, fresh), out t) ? t : null; }).ToArray(); if (sk.bones.Zip(bs, (x, y) => x && !y).Any(x => x)) throw new Exception(r.name + " hangs on a bone the old one doesn't have");
+                    var w = new Dictionary<string, float>(); if (mk.sharedMesh) for (int i = 0; i < mk.sharedMesh.blendShapeCount; i++) w[mk.sharedMesh.GetBlendShapeName(i)] = mk.GetBlendShapeWeight(i);
+                    mk.sharedMesh = sk.sharedMesh; mk.bones = bs; mk.localBounds = sk.localBounds;
+                    for (int i = 0; i < sk.sharedMesh.blendShapeCount; i++) { float v; mk.SetBlendShapeWeight(i, w.TryGetValue(sk.sharedMesh.GetBlendShapeName(i), out v) ? v : sk.GetBlendShapeWeight(i)); }
+                }
+                else { var f = r.GetComponent<MeshFilter>(); var g = to.GetComponent<MeshFilter>(); if (f && g) g.sharedMesh = f.sharedMesh; }
+                to.sharedMaterials = r.sharedMaterials;
+            }
+            PrefabUtility.SaveAsPrefabAsset(old, mine);
+            UnityEngine.Object.DestroyImmediate(fresh); fresh = null;
+            AssetDatabase.DeleteAsset(home + "/" + kind); string moved = AssetDatabase.MoveAsset(side + "/" + kind, home + "/" + kind); if (moved != "") throw new Exception(moved);
+            AssetDatabase.SaveAssets();
+            return name + ": " + now.Length + " meshes, " + a + " triangles before, " + b + " now, about " + QuestMB.ToString("0.0") + " MB";
+        }
+        finally { if (fresh) UnityEngine.Object.DestroyImmediate(fresh); if (old) PrefabUtility.UnloadPrefabContents(old); AssetDatabase.DeleteAsset(side); }
+    }
+
     // What he'll weigh. Only VRChat's own build knows for sure, but that takes minutes: this is what its parts came to when they were built
     public static float QuestMB;
     static bool Tighter(string path)

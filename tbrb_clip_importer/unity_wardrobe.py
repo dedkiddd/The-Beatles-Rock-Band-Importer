@@ -26,6 +26,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from . import unity_avatar as ua
+from . import unity_beard
 from . import wii
 
 CATS = [   # first match wins, anything else is the outfit itself
@@ -140,7 +141,7 @@ def with_variants(outfits, there):
     return sorted((o for o in there if VARIANT.sub('', o) in want and not o.startswith(NOT_WORN)), key=c._pm_outfit_key)
 
 
-def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, log):
+def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, log, beard=None):
     import numpy as np
     c = ua._core()
     sc = context.scene
@@ -320,6 +321,25 @@ def export_wardrobe(context, char, ps3_char, member, outfits, folder, tx, lib, l
                 B.append(m)
         else:
             out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in v], n))
+    if beard:
+        try:                                                  # his own moustaches and sideburns say what colour it is
+            by = {m: e for e in mat_list for m in ['lib:' + e['name']]}
+            own = {}
+            for n in sorted(worn):
+                for o in worn[n] if n.startswith('Facial') else ():
+                    uv = o.data.uv_layers[0].data
+                    for q in o.data.polygons:
+                        own.setdefault(o.data.materials[q.material_index].name, []).extend(tuple(uv[i].uv) for i in q.loop_indices)
+            locks = {m.name for n in worn if n.startswith('Hair') for o in worn[n] for m in o.data.materials if m}
+            e = unity_beard.recolour(beard, member, [(by[m], np.array(u)) for m, u in own.items() if m in by], [by[m] for m in sorted(locks) if m in by], folder, tx, log)
+            f, _ = lib.add(e)
+            mats[f] = bpy.data.materials.new('lib:' + f); mat_list.append(dict(e, name=f))
+            eyes = [ao.data.bones[s + 'Eye'].head_local for s in ('Left', 'Right')]
+            B.append(unity_beard.grow(beard, unity_beard.skin_of(body), rest, shapes, eyes, turn, ao, new, B[0].data.uv_layers[0].name, mats[f], inside, log))
+            cats['Facial Hair'].append({'name': 'big_beard', 'label': unity_beard.LABEL, 'pieces': [unity_beard.HIDE], 'of': []})
+            moving.add(unity_beard.HIDE)
+        except Exception:                                     # he's still worth having without it
+            log("  the big beard didn't work: " + traceback.format_exc())
     for of, _, clothes, _a in suits:
         out.append(ua._join([ua._new_mesh(o, rest, None, turn, vmap, ao, new) for o in clothes], 'Outfit_' + of))
     for hh, v in hands.items():
@@ -440,7 +460,14 @@ def export_member(context, root, ps3_root, member, outfits, instruments, props, 
     tx, lib = ua.Textures(os.path.join(folder, 'Textures'), log), _Library()
     _wipe()
     man = {'format': 2, 'name': member, 'member': member, 'hasPS3': bool(ps3)}
-    man['avatar'], man['wardrobe'] = export_wardrobe(context, char, ps3, member, with_variants(outfits, there), folder, tx, lib, log)
+    beard = None
+    if member != 'paul':                                      # he has it already
+        try:
+            beard = unity_beard.borrow(context, char, ps3, tx, log)
+        except Exception:
+            log("  couldn't read Paul's beard: " + traceback.format_exc())
+        _wipe()
+    man['avatar'], man['wardrobe'] = export_wardrobe(context, char, ps3, member, with_variants(outfits, there), folder, tx, lib, log, beard)
     man['instruments'] = []
     for i in instruments:
         _wipe()

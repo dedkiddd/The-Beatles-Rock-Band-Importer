@@ -2,6 +2,12 @@
 
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
+## 2027-01-02, dedkiddd's Claude
+- **Paul's big Rooftop beard for John, George and Ringo** (add-on 2.11.0, `unity_beard.py`): "Big Beard (Paul's Rooftop)" in Facial Hair. It's read from Paul's files, fitted to each face, follows that face's own skin in every mouth shape, and takes the colour of his own facial hair and hair shine.
+  Saved versions get it too (`NewOnFace` in `TBRBTrim.cs`): those that wear the big one's face get the button, and it stays folded away until it's picked. Ones with a face cut to size stay as they are.
+  `QuestAgain` in `TBRBQuest.cs` brings a Quest version up to date without replacing its prefab, so what somebody set on it in a scene still fits. Making it again from scratch broke one link of George's.
+  Tested: fit measured on all three (no point under the skin at rest, at most a few by 1.4 mm in some mouth shapes), looked at in Unity with the game's shader on PC and on Quest versions, and the menu value fed through the real controllers of the saved versions, PC and Quest: on, swapped for a moustache, off. About 8 MB for George's Quest version. Not tested: VRChat, an upload.
+
 ## 2027-01-01, dedkiddd's Claude
 - **Quest static in Shea and the Cavern** (people said the walls look like static): Unity chops the eye's number, so pixels asked for the haze from a garbage eye. Fixed in `TBRBSet`, `TBRBBeam`, `TBRBGreenSky` and `TBRBCharacter`. See GOTCHAS, Quest. It fits everything in the headset pictures, and the compiled Quest shader does index a list of two eyes with that number. Compiles for Android with both eyes. **Not tested on a Quest.**
 - **Sticks, pick, kick and guitars on avatars** (add-on 2.10.1): a dial for stick length, giant sticks, sticks and pick fitted into the real gaps of his hands, a kick that answers every fist, and all guitars 27 mm back and 20 mm down. `Renew` in `TBRBTrim.cs` brings saved versions up to date, Quest too, with their VRChat IDs.
