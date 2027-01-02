@@ -34,6 +34,18 @@ It matters: John with everything is hundreds of thousands of triangles and well 
 
 **Take pictures** makes contact sheets of all of it (outfits, heads, faces, instruments, playing, props) in `TBRB Renders`, next to the builder's folder.
 
+## Photo Studio
+
+**TBRB > Photo Studio** takes pictures of the Beatles you've made, without touching your scene or the avatars.
+
+- **Who:** any of the four, in the same clothes or each in his own.
+- **Clothes:** every outfit on the avatar, custom songs' too (tick those in the Beatle Maker first).
+- **Your own textures:** drop a picture on Torso, Pants or Shoes, from the project or any folder. Save the picture again in your paint program and the studio updates by itself. With "Same clothes" on, one picture dresses all four.
+- **Doing:** standing, waving, dancing, sitting, singing, playing guitar or drums with the avatar's own animations, or any animation clip of yours. **Moment** picks the frame.
+- **Picture:** drag to look around, scroll to get closer, Shift + drag to move. Background color or none (see-through PNG), light, up to 8K.
+
+Pictures go to `TBRB Renders` in the project's folder, next to `Assets`.
+
 ## Quest
 
 The Quest one is made from the finished PC one, with the same menus and parameters (`TBRBQuest.cs`). Upload the PC one first. The Quest one then takes over its blueprint ID by itself; switch the platform to Android and upload that one. To make one from a PC Beatle you already have, select him and use **TBRB > Quest Version of the Selected Beatle**.

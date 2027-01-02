@@ -86,6 +86,7 @@ Things that cost time once already.
 - To check C# without touching the owner's project: run Unity's own `csc.dll` with a copy of `Library/Bee/artifacts/*/Assembly-CSharp.rsp` that points at the new files.
 
 **Editor windows**
+- Don't change `QualitySettings.globalTextureMipmapLimit` for a preview that redraws all the time, only for a final picture.
 - `AssetDatabase.FindAssets` searches the whole project: 91 ms in the owner's. `OnGUI` runs several times per redraw, so nothing in it may search, not even hidden in a property (`TBRBAvatarBuilder.Home` did). Look things up once and keep them.
 
 **Unity in the background**

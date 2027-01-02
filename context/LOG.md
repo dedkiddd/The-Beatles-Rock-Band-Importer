@@ -3,6 +3,8 @@
 Newest first. Date, who, what changed, what was tested, what wasn't.
 
 ## 2027-01-02, dedkiddd's Claude
+- **Photo Studio** (`TBRBStudio.cs`, TBRB > Photo Studio): pictures of the Beatles in any outfit, custom songs' included, with your own textures, standing or playing, up to 8K, with or without a background. Manual in `docs/unity-avatars.md`.
+  Tested in the owner's project: all four in the Sullivan suit with two own textures, the band playing, Ringo sitting at a kit, a custom song's outfit, the Rooftop clothes, see-through, 4K in under a second, and the window's buttons. Not tested: an animation clip of your own, 8K.
 - **Clothes from custom songs** (add-on 2.12.0, `unity_dlc.py`): fan-made songs dress the Beatles with a small program in their `songs.dta`. This runs that program without the game and makes each look an outfit, with the hair, moustache and sleeves that go with it. In the Beatle Maker: folder "Custom songs" (the one with `songs.dta`), then "Clothes from custom songs".
   38 of the owner's songs have clothes. All 54 programs that touch the Beatles run without an error. New outfits go at the end, so the menu numbers of saved versions stay.
   Tested: Your Mother Should Know on all four, built in Unity, George's switched on through his real controller and looked at. His other 20 outfits came out identical to before, every picture. Not tested: the other 37 songs in Unity, VRChat.
